@@ -1,13 +1,16 @@
 package com.data.datasource.provider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.data.datasource.DataSourceTypeDescriptor;
 import com.data.metadata.DBType;
 import com.data.metadata.DatabaseConverter;
+import com.data.metadata.TypeConverter;
+import com.data.metadata.impl.PostgresqlConverter;
+import com.data.metadata.impl.YmatrixConverter;
 import org.junit.jupiter.api.Test;
 
 class YMatrixDataSourceProviderTest {
@@ -28,8 +31,10 @@ class YMatrixDataSourceProviderTest {
     }
 
     @Test
-    void reusesPostgresqlDialect() {
-        assertNotNull(DatabaseConverter.getConverter("YMATRIX"));
-        assertSame(DatabaseConverter.getConverter("POSTGRESQL"), DatabaseConverter.getConverter("YMATRIX"));
+    void usesYMatrixDialectExtendingPostgresql() {
+        TypeConverter converter = DatabaseConverter.getConverter("YMATRIX");
+        assertNotNull(converter);
+        assertInstanceOf(YmatrixConverter.class, converter);
+        assertInstanceOf(PostgresqlConverter.class, converter);
     }
 }

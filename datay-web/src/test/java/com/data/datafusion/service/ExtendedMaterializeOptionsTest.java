@@ -18,10 +18,12 @@ import com.data.datafusion.service.materialize.DuckLakeMaterializeOptions;
 import com.data.datafusion.service.materialize.GreenplumMaterializeOptions;
 import com.data.datafusion.service.materialize.MaterializeOptionsProvider;
 import com.data.datafusion.service.materialize.MaterializeOptionsService;
+import com.data.datafusion.service.materialize.YmatrixMaterializeOptions;
 import com.data.job.DatasourceInfo;
 import com.data.metadata.impl.ClickHouseConverter;
 import com.data.metadata.impl.DuckLakeConverter;
 import com.data.metadata.impl.GreenplumConverter;
+import com.data.metadata.impl.YmatrixConverter;
 import com.data.metadata.util.DBUtils;
 import java.sql.Connection;
 import java.util.ArrayList;
@@ -41,12 +43,14 @@ class ExtendedMaterializeOptionsTest {
     private final ClickHouseMaterializeOptions clickHouseOptions = new ClickHouseMaterializeOptions();
     private final GreenplumMaterializeOptions greenplumOptions = new GreenplumMaterializeOptions();
     private final DuckLakeMaterializeOptions duckLakeOptions = new DuckLakeMaterializeOptions();
+    private final YmatrixMaterializeOptions ymatrixOptions = new YmatrixMaterializeOptions();
     private final MaterializeOptionsService optionsService = new MaterializeOptionsService(
         List.of(
             new DorisMaterializeOptions(),
             clickHouseOptions,
             greenplumOptions,
-            duckLakeOptions
+            duckLakeOptions,
+            ymatrixOptions
         )
     );
     private final DataModelMaterializeService service = new DataModelMaterializeService(dataSourceService, optionsService);
@@ -195,10 +199,64 @@ class ExtendedMaterializeOptionsTest {
             DuckLakeConverter.OPTION_AUTO_COMPACT,
             DuckLakeConverter.OPTION_HIVE_FILE_PATTERN
         );
+        assertDescriptorKeys(
+            ymatrixOptions,
+            YmatrixConverter.OPTION_STORAGE_ENGINE,
+            YmatrixConverter.OPTION_ORDER_BY,
+            YmatrixConverter.OPTION_UNIQUE_MODE,
+            YmatrixConverter.OPTION_DISTRIBUTION_POLICY,
+            YmatrixConverter.OPTION_DISTRIBUTION_COLUMNS,
+            YmatrixConverter.OPTION_COMPRESSION_TYPE,
+            YmatrixConverter.OPTION_COMPRESSION_LEVEL,
+            YmatrixConverter.OPTION_AUTO_MODE,
+            YmatrixConverter.OPTION_COMPRESS_THRESHOLD,
+            YmatrixConverter.OPTION_ENCODE_CHAIN,
+            YmatrixConverter.OPTION_ROWSTORE_SIZE,
+            YmatrixConverter.OPTION_PREFER_LOAD_MODE,
+            YmatrixConverter.OPTION_LEVEL_SIZE_AMPLIFIER,
+            YmatrixConverter.OPTION_NBUCKETS,
+            YmatrixConverter.OPTION_EXTRA_MARS3_OPTIONS
+        );
         assertThat(optionsService.supports("CLICKHOUSE")).isTrue();
         assertThat(optionsService.supports("GREENPLUM")).isTrue();
         assertThat(optionsService.supports("DUCKLAKE")).isTrue();
+        assertThat(optionsService.supports("YMATRIX")).isTrue();
         assertThat(optionsService.supports("mysql")).isFalse();
+    }
+
+    @Test
+    void ymatrixOptionsAreAppliedToDdl() {
+        stub("ds-ym", "YMATRIX", "jdbc:postgresql://127.0.0.1:5432/dw");
+        MaterializeRequestDTO request = request("ds-ym", "metrics");
+        request.setFields(
+            List.of(field("id", "BIGINT", true), field("dev_id", "BIGINT", false), field("ts", "TIMESTAMP", false))
+        );
+        Map<String, String> dbOptions = new LinkedHashMap<>();
+        dbOptions.put(YmatrixConverter.OPTION_STORAGE_ENGINE, "mars3");
+        dbOptions.put(YmatrixConverter.OPTION_DISTRIBUTION_POLICY, "hash");
+        dbOptions.put(YmatrixConverter.OPTION_DISTRIBUTION_COLUMNS, "dev_id");
+        dbOptions.put(YmatrixConverter.OPTION_ORDER_BY, "ts,dev_id");
+        dbOptions.put(YmatrixConverter.OPTION_COMPRESSION_TYPE, "zstd");
+        dbOptions.put(YmatrixConverter.OPTION_COMPRESSION_LEVEL, "3");
+        dbOptions.put(YmatrixConverter.OPTION_COMPRESS_THRESHOLD, "1200");
+        dbOptions.put(YmatrixConverter.OPTION_UNIQUE_MODE, "true");
+        dbOptions.put(YmatrixConverter.OPTION_ROWSTORE_SIZE, "64");
+        dbOptions.put(YmatrixConverter.OPTION_PREFER_LOAD_MODE, "bulk");
+        dbOptions.put(YmatrixConverter.OPTION_LEVEL_SIZE_AMPLIFIER, "8");
+        dbOptions.put(YmatrixConverter.OPTION_NBUCKETS, "2");
+        request.setDbOptions(dbOptions);
+
+        MaterializeResponseDTO response = service.generateDDL(request);
+
+        assertThat(response.isSuccess()).as(response.getMessage()).isTrue();
+        assertThat(response.getDdl()).startsWith("CREATE TABLE dw.metrics");
+        assertThat(response.getDdl()).doesNotContain("CREATE EXTENSION");
+        assertThat(response.getDdl())
+            .contains(
+                "USING MARS3 WITH (compresstype=ZSTD, compresslevel=3, compress_threshold=1200, uniquemode=true, " +
+                "mars3options='rowstore_size=64,prefer_load_mode=bulk,level_size_amplifier=8,nbuckets=2')"
+            );
+        assertThat(response.getDdl()).contains("DISTRIBUTED BY (\"dev_id\") ORDER BY (\"ts\", \"dev_id\")");
     }
 
     @Test

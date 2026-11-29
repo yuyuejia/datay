@@ -141,7 +141,12 @@ public class DataModelMaterializeService {
             String ddl = DatabaseConverter.generateTableDDL(dbType, tableMeta);
             List<String> postStatements = DatabaseConverter.generatePostCreateStatements(dbType, tableMeta);
             if (!postStatements.isEmpty()) {
-                ddl = ddl + ";\n" + String.join(";\n", postStatements) + ";";
+                StringBuilder script = new StringBuilder();
+                script.append(ensureSemicolon(ddl));
+                for (String statement : postStatements) {
+                    script.append("\n").append(ensureSemicolon(statement));
+                }
+                ddl = script.toString();
             }
             response.setSuccess(true);
             response.setDdl(ddl);
@@ -156,8 +161,7 @@ public class DataModelMaterializeService {
     /**
      * 把物化请求转换为目标库的表元数据，并应用数据库特定的建表配置。
      */
-    private TableMeta buildTableMeta(MaterializeRequestDTO request, String dbType, String catalog) {
-        List<ColumnMeta> columns = new ArrayList<>();
+    private TableMeta buildTableMeta(MaterializeRequestDTO request, String dbType, String catalog) {        List<ColumnMeta> columns = new ArrayList<>();
         for (MaterializeFieldDTO fieldDTO : request.getFields()) {
             ColumnMeta column = new ColumnMeta(fieldDTO.getFieldName(), fieldDTO.getPhysicalType());
             column.setLength(fieldDTO.getFieldLength() != null ? fieldDTO.getFieldLength() : 0);
@@ -175,6 +179,11 @@ public class DataModelMaterializeService {
         tableMeta.setCatalog(catalog);
         materializeOptionsService.apply(dbType, tableMeta, request.getDbOptions());
         return tableMeta;
+    }
+
+    private static String ensureSemicolon(String sql) {
+        String trimmed = sql == null ? "" : sql.trim();
+        return trimmed.endsWith(";") ? trimmed : trimmed + ";";
     }
 
     public MaterializeResponseDTO materialize(MaterializeRequestDTO request) {

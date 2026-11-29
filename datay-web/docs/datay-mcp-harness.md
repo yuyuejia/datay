@@ -127,7 +127,7 @@ TABLE、SQL 与 DATASET 来源是取数、归入只读工具，**关闭写开关
 | `data_model_dimension_values` | | 分页浏览维度取值 |
 | `data_model_logical_types` | | 列出支持的逻辑字段类型 |
 | `data_model_materialize_types` | | 列出目标数据源支持的物理字段类型 |
-| `data_model_materialize_options` | | 列出目标数据源支持的物化配置（Doris / ClickHouse / Greenplum / DuckLake）及模型已保存取值 |
+| `data_model_materialize_options` | | 列出目标数据源支持的物化配置（Doris / ClickHouse / Greenplum / DuckLake / YMatrix）及模型已保存取值 |
 | `data_model_materialize_fields` | | 生成物化字段定义预览（含 `isNullable`，ClickHouse TTL/版本列需非空） |
 | `data_model_materialize_check` | | 检查目标表是否已存在 |
 | `data_model_materialize_ddl` | | 生成建表 DDL（不执行） |
@@ -268,6 +268,7 @@ data_model_materialize      {id:7, dataSourceId:1, schemaName:"dw", tableName:"d
 - ClickHouse：`clickhouse.engine` / `clickhouse.engineArgs` / `clickhouse.orderBy` / `clickhouse.partitionBy` / `clickhouse.ttl` / `clickhouse.settings`
 - Greenplum：`greenplum.distributionPolicy` / `greenplum.distributionColumns` / `greenplum.storageMode` / 压缩参数
 - DuckLake：`ducklake.parquetCompression` / `ducklake.targetFileSize` / `ducklake.dataInliningRowLimit` 等，建表后通过 `CALL ducklake.set_option(...)` 应用
+- YMatrix：`ymatrix.storageEngine`（MARS3）/ `ymatrix.orderBy` / `ymatrix.distributionPolicy` / `ymatrix.compressionType` / MARS3 参数；使用 MARS3 前需手动执行 `CREATE EXTENSION matrixts`
 
 ---
 

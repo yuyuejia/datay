@@ -48,8 +48,8 @@ public class DatabaseConverter {
         converters.put("gaussdb", converters.get("postgresql"));
         // Greenplum 在 PostgreSQL 协议之上扩展了分布与存储参数，使用专属方言
         converters.put("greenplum", new GreenplumConverter());
-        // YMatrix 为 PostgreSQL 协议，复用 PostgreSQL 方言
-        converters.put("ymatrix", converters.get("postgresql"));
+        // YMatrix 在 PostgreSQL/Greenplum 之上扩展了 MARS3、ORDER BY 与分布策略
+        converters.put("ymatrix", new YmatrixConverter());
         converters.put("sqlite", new SqliteConverter());
     }
 
