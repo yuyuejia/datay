@@ -5,7 +5,13 @@ import com.data.metadata.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 public class DorisConverter implements TypeConverter {
 
@@ -13,6 +19,33 @@ public class DorisConverter implements TypeConverter {
     private static final int DORIS_VARCHAR_MAX_BYTES = 65533;
     /** Doris CHAR(M) 中 M 为 UTF-8 字节长度，最大 255。 */
     private static final int DORIS_CHAR_MAX_BYTES = 255;
+
+    /** 表模型：UNIQUE / DUPLICATE。 */
+    public static final String OPTION_TABLE_MODEL = "doris.tableModel";
+    /** 逗号分隔的 KEY 列，必须按建表列顺序排列。 */
+    public static final String OPTION_KEY_COLUMNS = "doris.keyColumns";
+    /** 分桶方式：HASH / RANDOM。 */
+    public static final String OPTION_DISTRIBUTION_TYPE = "doris.distributionType";
+    /** 逗号分隔的分桶列，HASH 分桶时生效。 */
+    public static final String OPTION_DISTRIBUTION_COLUMNS = "doris.distributionColumns";
+    /** 分桶数，正整数或 AUTO。 */
+    public static final String OPTION_BUCKETS = "doris.buckets";
+    /** 副本数，默认 1。 */
+    public static final String OPTION_REPLICATION_NUM = "doris.replicationNum";
+    /** 存储介质：SSD / HDD。 */
+    public static final String OPTION_STORAGE_MEDIUM = "doris.storageMedium";
+    /** 存储冷却时间，格式 yyyy-MM-dd HH:mm:ss。 */
+    public static final String OPTION_STORAGE_COOLDOWN_TIME = "doris.storageCooldownTime";
+    /** 压缩算法：LZ4 / ZSTD / ZLIB / SNAPPY。 */
+    public static final String OPTION_COMPRESSION = "doris.compression";
+    /** UNIQUE 模型是否开启 merge on write。 */
+    public static final String OPTION_MERGE_ON_WRITE = "doris.enableUniqueKeyMergeOnWrite";
+    /** 是否开启 light schema change。 */
+    public static final String OPTION_LIGHT_SCHEMA_CHANGE = "doris.lightSchemaChange";
+    /** 附加 PROPERTIES，多行 key=value。 */
+    public static final String OPTION_EXTRA_PROPERTIES = "doris.extraProperties";
+
+    private static final Pattern PROPERTY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_]+");
 
     enum DorisType {
         // 数值类型
@@ -265,6 +298,39 @@ public class DorisConverter implements TypeConverter {
     }
 
     public String generateTableDDL(TableMeta table) {
+        Map<String, String> options = table.getOptions() != null ? table.getOptions() : Collections.emptyMap();
+        String tableModelOption = upper(option(options, OPTION_TABLE_MODEL));
+        boolean hasExplicitKeyColumns = !parseColumnNames(option(options, OPTION_KEY_COLUMNS)).isEmpty();
+        boolean hasPrimaryKey = table.columns().stream().anyMatch(ColumnMeta::isPrimaryKey);
+
+        String tableModel;
+        if (tableModelOption == null || tableModelOption.isEmpty()) {
+            tableModel = hasPrimaryKey ? "UNIQUE" : "DUPLICATE";
+        } else if ("UNIQUE".equals(tableModelOption) || "DUPLICATE".equals(tableModelOption)) {
+            tableModel = tableModelOption;
+        } else {
+            throw new IllegalArgumentException("Doris 表模型仅支持 UNIQUE / DUPLICATE，当前值：" + tableModelOption);
+        }
+
+        List<ColumnMeta> keyColumns = resolveColumns(table, option(options, OPTION_KEY_COLUMNS), "KEY");
+        if (keyColumns.isEmpty() && "UNIQUE".equals(tableModel)) {
+            for (ColumnMeta col : table.columns()) {
+                if (col.isPrimaryKey()) {
+                    keyColumns.add(col);
+                }
+            }
+        }
+        if ("UNIQUE".equals(tableModel) && keyColumns.isEmpty()) {
+            throw new IllegalArgumentException("Doris UNIQUE 模型需要至少一个 KEY 列");
+        }
+        String configuredDistributionType = upper(option(options, OPTION_DISTRIBUTION_TYPE));
+        if ("RANDOM".equals(configuredDistributionType) && !"DUPLICATE".equals(tableModel)) {
+            throw new IllegalArgumentException("Doris RANDOM 分桶仅支持 DUPLICATE 表模型");
+        }
+        if ("DUPLICATE".equals(tableModel) && hasExplicitKeyColumns && keyColumns.isEmpty()) {
+            throw new IllegalArgumentException("Doris DUPLICATE 模型配置了 KEY 列，但未匹配到任何字段");
+        }
+
         StringBuilder ddl = new StringBuilder("CREATE TABLE IF NOT EXISTS ");
         if (table.getSchema() != null) {
             ddl.append(table.getSchema()).append(".");
@@ -272,22 +338,8 @@ public class DorisConverter implements TypeConverter {
         ddl.append(table.getTable().toLowerCase()).append(" (\n");
 
         // Doris 要求 KEY 列必须是列定义的有序前缀：从第一列开始、顺序一致且连续。
-        // 源表的主键列可能散落在普通列之间，直接按原顺序建表并单独声明 UNIQUE KEY 会报：
-        // Key columns should be a ordered prefix of the schema. KeyColumns[i] ...
-        // 因此把主键列按原有相对顺序前置，普通列依次后移。
-        List<ColumnMeta> orderedColumns = new ArrayList<>(table.columns().size());
-        for (ColumnMeta col : table.columns()) {
-            if (col.isPrimaryKey()) {
-                orderedColumns.add(col);
-            }
-        }
-        for (ColumnMeta col : table.columns()) {
-            if (!col.isPrimaryKey()) {
-                orderedColumns.add(col);
-            }
-        }
-
-        List<String> primaryKeys = new ArrayList<>();
+        // 因此把 KEY 列按配置顺序前置，普通列依次后移。
+        List<ColumnMeta> orderedColumns = orderColumns(table.columns(), keyColumns);
 
         for (ColumnMeta col : orderedColumns) {
             String columnDDL = generateColumnDDL(col);
@@ -299,42 +351,232 @@ public class DorisConverter implements TypeConverter {
             }
 
             ddl.append(",\n");
-
-            // 收集主键（列名统一小写，与列定义保持一致）
-            if (col.isPrimaryKey()) {
-                primaryKeys.add("`" + col.getName().toLowerCase() + "`");
-            }
         }
         ddl.deleteCharAt(ddl.lastIndexOf(",")); // 没有主键时移除最后一个逗号
         ddl.append(")\n");
 
-        // Doris主键模型使用UNIQUE KEY
-        if (!primaryKeys.isEmpty()) {
-            ddl.append("UNIQUE KEY (").append(String.join(", ", primaryKeys)).append(")\n");
+        if ("UNIQUE".equals(tableModel) && !keyColumns.isEmpty()) {
+            ddl.append("UNIQUE KEY (").append(joinColumnNames(keyColumns)).append(")\n");
+        } else if ("DUPLICATE".equals(tableModel) && hasExplicitKeyColumns && !keyColumns.isEmpty()) {
+            ddl.append("DUPLICATE KEY (").append(joinColumnNames(keyColumns)).append(")\n");
         }
-        
-        // Doris分布式配置
-        ddl.append("DISTRIBUTED BY HASH(");
-        if (!primaryKeys.isEmpty()) {
-            // 如果有主键，使用第一个主键作为分布键
-            ddl.append(primaryKeys.get(0).replace("`", ""));
-        } else if (!table.columns().isEmpty()) {
-            // 如果没有主键，使用第一个列作为分布键
-            ddl.append(table.columns().get(0).getName());
-        } else {
-            ddl.append("id"); // 默认使用id作为分布键
+
+        String tableComment = table.getComment();
+        if (tableComment != null && !tableComment.isBlank()) {
+            ddl.append("COMMENT \"").append(escapePropertyValue(tableComment.trim())).append("\"\n");
         }
-        ddl.append(") BUCKETS 10\n");
-        
-        // Doris表属性
-        ddl.append("PROPERTIES (\n");
-        ddl.append("    \"replication_num\" = \"1\"\n");
-//        if (table.getComment() != null && !table.getComment().isEmpty()) {
-//            ddl.append("  \"table_comment\" = \"").append(table.getComment().replace("\"", "\\\"")).append("\"\n");
-//        }
-        ddl.append(")");
+
+        appendDistribution(ddl, table, options, keyColumns);
+        appendProperties(ddl, table, tableModel, options);
 
         return ddl.toString();
+    }
+
+    /**
+     * 按 KEY 列顺序前置列定义，其余列保持原有相对顺序。
+     */
+    private List<ColumnMeta> orderColumns(List<ColumnMeta> columns, List<ColumnMeta> keyColumns) {
+        if (keyColumns.isEmpty()) {
+            return new ArrayList<>(columns);
+        }
+        Set<String> keyNames = new LinkedHashSet<>();
+        for (ColumnMeta key : keyColumns) {
+            keyNames.add(key.getName().toLowerCase(Locale.ROOT));
+        }
+        List<ColumnMeta> ordered = new ArrayList<>(columns.size());
+        ordered.addAll(keyColumns);
+        for (ColumnMeta column : columns) {
+            if (!keyNames.contains(column.getName().toLowerCase(Locale.ROOT))) {
+                ordered.add(column);
+            }
+        }
+        return ordered;
+    }
+
+    private void appendDistribution(StringBuilder ddl, TableMeta table, Map<String, String> options, List<ColumnMeta> keyColumns) {
+        String distributionType = upper(option(options, OPTION_DISTRIBUTION_TYPE));
+        if (distributionType == null || distributionType.isEmpty()) {
+            distributionType = "HASH";
+        }
+        if (!"HASH".equals(distributionType) && !"RANDOM".equals(distributionType)) {
+            throw new IllegalArgumentException("Doris 分桶方式仅支持 HASH / RANDOM，当前值：" + distributionType);
+        }
+
+        if ("RANDOM".equals(distributionType)) {
+            ddl.append("DISTRIBUTED BY RANDOM");
+        } else {
+            List<ColumnMeta> distributionColumns = resolveColumns(table, option(options, OPTION_DISTRIBUTION_COLUMNS), "分桶");
+            String distributionColumn;
+            if (!distributionColumns.isEmpty()) {
+                List<String> names = new ArrayList<>();
+                for (ColumnMeta column : distributionColumns) {
+                    names.add(column.getName().toLowerCase(Locale.ROOT));
+                }
+                distributionColumn = String.join(", ", names);
+            } else if (!keyColumns.isEmpty()) {
+                distributionColumn = keyColumns.get(0).getName().toLowerCase(Locale.ROOT);
+            } else if (!table.columns().isEmpty()) {
+                distributionColumn = table.columns().get(0).getName();
+            } else {
+                distributionColumn = "id"; // 默认使用id作为分布键
+            }
+            ddl.append("DISTRIBUTED BY HASH(").append(distributionColumn).append(")");
+        }
+
+        String buckets = option(options, OPTION_BUCKETS);
+        if (buckets == null || buckets.isEmpty()) {
+            buckets = "10";
+        }
+        validateBuckets(buckets);
+        ddl.append(" BUCKETS ").append(buckets.toUpperCase(Locale.ROOT)).append("\n");
+    }
+
+    private void appendProperties(StringBuilder ddl, TableMeta table, String tableModel, Map<String, String> options) {
+        Map<String, String> properties = new LinkedHashMap<>();
+        String replicationNum = option(options, OPTION_REPLICATION_NUM);
+        properties.put("replication_num", replicationNum == null || replicationNum.isEmpty() ? "1" : replicationNum);
+        putIfPresent(properties, "storage_medium", option(options, OPTION_STORAGE_MEDIUM));
+        putIfPresent(properties, "storage_cooldown_time", option(options, OPTION_STORAGE_COOLDOWN_TIME));
+        putIfPresent(properties, "compression", option(options, OPTION_COMPRESSION));
+        putIfPresent(properties, "light_schema_change", option(options, OPTION_LIGHT_SCHEMA_CHANGE));
+
+        String mergeOnWrite = option(options, OPTION_MERGE_ON_WRITE);
+        if (mergeOnWrite != null && !mergeOnWrite.isEmpty()) {
+            if (!"UNIQUE".equals(tableModel)) {
+                throw new IllegalArgumentException("enable_unique_key_merge_on_write 仅适用于 UNIQUE 表模型");
+            }
+            properties.put("enable_unique_key_merge_on_write", mergeOnWrite.toLowerCase(Locale.ROOT));
+        }
+
+        String extraProperties = option(options, OPTION_EXTRA_PROPERTIES);
+        if (extraProperties != null && !extraProperties.isEmpty()) {
+            parseExtraProperties(extraProperties).forEach(properties::put);
+        }
+
+        ddl.append("PROPERTIES (\n");
+        int index = 0;
+        for (Map.Entry<String, String> entry : properties.entrySet()) {
+            if (index > 0) {
+                ddl.append(",\n");
+            }
+            ddl.append("    \"").append(entry.getKey()).append("\" = \"").append(escapePropertyValue(entry.getValue())).append("\"");
+            index++;
+        }
+        ddl.append("\n)");
+    }
+
+    private Map<String, String> parseExtraProperties(String raw) {
+        Map<String, String> properties = new LinkedHashMap<>();
+        for (String line : raw.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            int separator = trimmed.indexOf('=');
+            if (separator <= 0) {
+                throw new IllegalArgumentException("附加 PROPERTIES 需要按 key=value 格式填写，无法解析：" + trimmed);
+            }
+            String key = unquotePropertyToken(trimmed.substring(0, separator).trim());
+            String value = unquotePropertyToken(trimmed.substring(separator + 1).trim());
+            if (!PROPERTY_KEY_PATTERN.matcher(key).matches()) {
+                throw new IllegalArgumentException("附加 PROPERTIES 的 key 只能包含字母、数字和下划线：" + key);
+            }
+            properties.put(key, value);
+        }
+        return properties;
+    }
+
+    /**
+     * 兼容 Doris 常见的 {@code "key" = "value"} 写法，去掉最外层引号。
+     */
+    private String unquotePropertyToken(String token) {
+        if (token.length() >= 2) {
+            char first = token.charAt(0);
+            char last = token.charAt(token.length() - 1);
+            if ((first == '"' && last == '"') || (first == '\'' && last == '\'')) {
+                return token.substring(1, token.length() - 1);
+            }
+        }
+        return token;
+    }
+
+    private void validateBuckets(String buckets) {
+        if ("AUTO".equalsIgnoreCase(buckets)) {
+            return;
+        }
+        try {
+            int value = Integer.parseInt(buckets);
+            if (value <= 0) {
+                throw new NumberFormatException("non-positive");
+            }
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Doris 分桶数必须为正整数或 AUTO，当前值：" + buckets);
+        }
+    }
+
+    /**
+     * 解析逗号分隔的列名，并按表列定义匹配（大小写不敏感）。
+     */
+    private List<ColumnMeta> resolveColumns(TableMeta table, String rawColumnNames, String optionLabel) {
+        List<String> names = parseColumnNames(rawColumnNames);
+        if (names.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<String, ColumnMeta> columnMap = new HashMap<>();
+        for (ColumnMeta column : table.columns()) {
+            columnMap.put(column.getName().toLowerCase(Locale.ROOT), column);
+        }
+        List<ColumnMeta> columns = new ArrayList<>();
+        for (String name : names) {
+            ColumnMeta column = columnMap.get(name.toLowerCase(Locale.ROOT));
+            if (column == null) {
+                throw new IllegalArgumentException("Doris " + optionLabel + " 列不存在：" + name);
+            }
+            columns.add(column);
+        }
+        return columns;
+    }
+
+    private List<String> parseColumnNames(String rawColumnNames) {
+        List<String> names = new ArrayList<>();
+        if (rawColumnNames == null || rawColumnNames.isBlank()) {
+            return names;
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        for (String name : rawColumnNames.split(",")) {
+            String trimmed = name.trim();
+            if (!trimmed.isEmpty() && seen.add(trimmed.toLowerCase(Locale.ROOT))) {
+                names.add(trimmed);
+            }
+        }
+        return names;
+    }
+
+    private String joinColumnNames(List<ColumnMeta> columns) {
+        List<String> names = new ArrayList<>();
+        for (ColumnMeta column : columns) {
+            names.add("`" + column.getName().toLowerCase(Locale.ROOT) + "`");
+        }
+        return String.join(", ", names);
+    }
+
+    private void putIfPresent(Map<String, String> properties, String key, String value) {
+        if (value != null && !value.isEmpty()) {
+            properties.put(key, value);
+        }
+    }
+
+    private String option(Map<String, String> options, String key) {
+        String value = options.get(key);
+        return value == null ? null : value.trim();
+    }
+
+    private String upper(String value) {
+        return value == null ? null : value.toUpperCase(Locale.ROOT);
+    }
+
+    private String escapePropertyValue(String value) {
+        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     // 生成INSERT语句

@@ -467,7 +467,7 @@ public class StreamJdbcOutput extends FlowComponent {
      * 映射结果按目标表缓存，后续批次直接复用。</p>
      */
     private Map<String, String> resolveColumnMapping(TableMeta targetTable, FlowFile flowFile) {
-        String tableKey = targetTable.getCatalog() + "." + targetTable.getSchema() + "." + targetTable.getTable();
+        String tableKey = joinTableKey(targetTable.getCatalog(), targetTable.getSchema(), targetTable.getTable());
         Map<String, String> cached = this.columnMappingCache.get(tableKey);
         if (cached != null) {
             return cached;
@@ -478,6 +478,26 @@ public class StreamJdbcOutput extends FlowComponent {
             this.logDebug("未配置 header_map，按字段名忽略大小写自动匹配，表：" + tableKey + "，映射：" + columnMapping);
         }
         return columnMapping;
+    }
+
+    /**
+     * 组合 catalog/schema/table，自动跳过空值，避免 ClickHouse 这类把 schema 回读为 catalog 时
+     * 生成 {@code db.db.table} 的重复限定名。
+     */
+    private String joinTableKey(String catalog, String schema, String table) {
+        StringBuilder key = new StringBuilder();
+        String previous = null;
+        for (String part : new String[] { catalog, schema, table }) {
+            if (part == null || part.isBlank() || part.equals(previous)) {
+                continue;
+            }
+            if (key.length() > 0) {
+                key.append('.');
+            }
+            key.append(part);
+            previous = part;
+        }
+        return key.toString();
     }
 
     /**

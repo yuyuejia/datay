@@ -127,10 +127,11 @@ TABLE、SQL 与 DATASET 来源是取数、归入只读工具，**关闭写开关
 | `data_model_dimension_values` | | 分页浏览维度取值 |
 | `data_model_logical_types` | | 列出支持的逻辑字段类型 |
 | `data_model_materialize_types` | | 列出目标数据源支持的物理字段类型 |
-| `data_model_materialize_fields` | | 生成物化字段定义预览 |
+| `data_model_materialize_options` | | 列出目标数据源支持的物化配置（Doris / ClickHouse / Greenplum / DuckLake）及模型已保存取值 |
+| `data_model_materialize_fields` | | 生成物化字段定义预览（含 `isNullable`，ClickHouse TTL/版本列需非空） |
 | `data_model_materialize_check` | | 检查目标表是否已存在 |
 | `data_model_materialize_ddl` | | 生成建表 DDL（不执行） |
-| `data_model_materialize` | ✔ | 物化落表，回写物理位置，可选生成时间维度预置数据 |
+| `data_model_materialize` | ✔ | 物化落表，回写物理位置与 `dbOptions`，可选生成时间维度预置数据 |
 | `data_model_directory_list` | | 列出模型目录 |
 | `data_model_directory_create` | ✔ | 创建模型目录 |
 
@@ -256,9 +257,17 @@ data_model_directory_create {name:"电商域"}
 data_model_create           {name:"日期维度", modelType:"DIMENSION", dimensionKind:"TIME", timeLevels:"YEAR,MONTH,DAY", timeStart:"2024-01-01", timeEnd:"2026-12-31"}
 data_model_save_fields      {id:7, fields:[{fieldName:"date_key",fieldType:"STRING",isPrimaryKey:true}, ...]}
 data_model_materialize_check{id:7, dataSourceId:1, schemaName:"dw", tableName:"dim_date"}
-data_model_materialize_ddl  {id:7, dataSourceId:1, schemaName:"dw", tableName:"dim_date"}
-data_model_materialize      {id:7, dataSourceId:1, schemaName:"dw", tableName:"dim_date", overwrite:false, generateData:true, dataStart:"2024-01-01", dataEnd:"2026-12-31"}
+data_model_materialize_options{id:7, dataSourceId:1}
+data_model_materialize_ddl  {id:7, dataSourceId:1, schemaName:"dw", tableName:"dim_date", dbOptions:{"doris.tableModel":"UNIQUE","doris.buckets":"4"}}
+data_model_materialize      {id:7, dataSourceId:1, schemaName:"dw", tableName:"dim_date", overwrite:false, generateData:true, dataStart:"2024-01-01", dataEnd:"2026-12-31", dbOptions:{"doris.tableModel":"UNIQUE","doris.replicationNum":"3"}}
 ```
+
+物化高级配置按数据源类型自动切换，键名以 `data_model_materialize_options` 返回为准：
+
+- Doris：`doris.tableModel` / `doris.keyColumns` / `doris.buckets` / `doris.replicationNum` / 存储压缩等
+- ClickHouse：`clickhouse.engine` / `clickhouse.engineArgs` / `clickhouse.orderBy` / `clickhouse.partitionBy` / `clickhouse.ttl` / `clickhouse.settings`
+- Greenplum：`greenplum.distributionPolicy` / `greenplum.distributionColumns` / `greenplum.storageMode` / 压缩参数
+- DuckLake：`ducklake.parquetCompression` / `ducklake.targetFileSize` / `ducklake.dataInliningRowLimit` 等，建表后通过 `CALL ducklake.set_option(...)` 应用
 
 ---
 

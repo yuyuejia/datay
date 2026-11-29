@@ -2,6 +2,7 @@ package com.data.datafusion.service.dto;
 
 import java.io.Serializable;
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.Objects;
 
 @SuppressWarnings("common-java:DuplicatedBlocks")
@@ -27,6 +28,8 @@ public class DataModelDTO implements Serializable {
     private String tableName;
     /** 维度模型的默认显示字段（图表/筛选优先展示，通常为名称字段）。 */
     private String displayFieldName;
+    /** 上次物化使用的数据库特定配置。 */
+    private Map<String, String> materializeOptions;
     private ZonedDateTime createTime;
     private ZonedDateTime updateTime;
 
@@ -180,6 +183,14 @@ public class DataModelDTO implements Serializable {
 
     public void setDisplayFieldName(String displayFieldName) {
         this.displayFieldName = displayFieldName;
+    }
+
+    public Map<String, String> getMaterializeOptions() {
+        return materializeOptions;
+    }
+
+    public void setMaterializeOptions(Map<String, String> materializeOptions) {
+        this.materializeOptions = materializeOptions;
     }
 
     public ZonedDateTime getCreateTime() {

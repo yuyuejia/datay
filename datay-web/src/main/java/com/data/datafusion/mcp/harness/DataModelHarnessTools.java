@@ -9,6 +9,7 @@ import static com.data.datafusion.mcp.harness.DatayHarnessSchema.integer;
 import static com.data.datafusion.mcp.harness.DatayHarnessSchema.object;
 import static com.data.datafusion.mcp.harness.DatayHarnessSchema.properties;
 import static com.data.datafusion.mcp.harness.DatayHarnessSchema.string;
+import static com.data.datafusion.mcp.harness.DatayHarnessSchema.stringMap;
 
 import com.data.datafusion.service.DataModelMaterializeService;
 import com.data.datafusion.service.DataModelService;
@@ -19,10 +20,12 @@ import com.data.datafusion.service.ModelFieldService;
 import com.data.datafusion.service.TimeDimensionDataService;
 import com.data.datafusion.service.dto.DataModelDTO;
 import com.data.datafusion.service.dto.MaterializeFieldDTO;
+import com.data.datafusion.service.dto.MaterializeOptionsDTO;
 import com.data.datafusion.service.dto.MaterializeRequestDTO;
 import com.data.datafusion.service.dto.ModelDirectoryDTO;
 import com.data.datafusion.service.dto.ModelFieldDTO;
 import com.data.datafusion.service.dto.TimeDataRequestDTO;
+import com.data.datafusion.service.materialize.MaterializeOptionsService;
 import com.data.metadata.DatabaseConverter;
 import com.data.metadata.impl.LogicConverter;
 import com.data.metadata.util.DBUtils;
@@ -52,6 +55,7 @@ public class DataModelHarnessTools {
     private final TimeDimensionDataService timeDimensionDataService;
     private final DataSourceService dataSourceService;
     private final ObjectMapper objectMapper;
+    private final MaterializeOptionsService materializeOptionsService;
 
     public DataModelHarnessTools(
         DataModelService dataModelService,
@@ -61,7 +65,8 @@ public class DataModelHarnessTools {
         DataModelMaterializeService materializeService,
         TimeDimensionDataService timeDimensionDataService,
         DataSourceService dataSourceService,
-        ObjectMapper objectMapper
+        ObjectMapper objectMapper,
+        MaterializeOptionsService materializeOptionsService
     ) {
         this.dataModelService = dataModelService;
         this.modelFieldService = modelFieldService;
@@ -71,6 +76,7 @@ public class DataModelHarnessTools {
         this.timeDimensionDataService = timeDimensionDataService;
         this.dataSourceService = dataSourceService;
         this.objectMapper = objectMapper;
+        this.materializeOptionsService = materializeOptionsService;
     }
 
     @Bean
@@ -326,6 +332,41 @@ public class DataModelHarnessTools {
     }
 
     @Bean
+    DatayHarnessTool dataModelMaterializeOptionsTool() {
+        return DatayHarnessTool.read(
+            "data_model_materialize_options",
+            "列出指定数据源支持的物化建表配置（如 Doris 表模型、分桶、副本数），并返回模型已保存的取值。",
+            object(properties("id", string("数据模型 ID"), "dataSourceId", string("目标数据源 ID")), "id", "dataSourceId"),
+            (args, context) -> {
+                String id = DatayHarnessArgs.reqStr(args, "id");
+                String dataSourceId = DatayHarnessArgs.reqStr(args, "dataSourceId");
+                DataModelDTO model = requireModel(id);
+                String dbType = dataSourceService
+                    .findOne(dataSourceId)
+                    .map(ds -> DBUtils.getDBType(ds.getType(), ds.getUrl()))
+                    .orElseThrow(() -> new IllegalArgumentException("数据源不存在: " + dataSourceId));
+                var options = materializeOptionsService.describe(dbType);
+                Map<String, String> values = new LinkedHashMap<>();
+                for (var option : options) {
+                    values.put(option.getKey(), option.getDefaultValue() != null ? option.getDefaultValue() : "");
+                }
+                if (
+                    java.util.Objects.equals(model.getDataSourceId(), dataSourceId) &&
+                    model.getMaterializeOptions() != null &&
+                    !model.getMaterializeOptions().isEmpty()
+                ) {
+                    values.putAll(model.getMaterializeOptions());
+                }
+                MaterializeOptionsDTO response = new MaterializeOptionsDTO();
+                response.setDbType(dbType);
+                response.setOptions(options);
+                response.setValues(values);
+                return response;
+            }
+        );
+    }
+
+    @Bean
     DatayHarnessTool dataModelMaterializeFieldsTool() {
         return DatayHarnessTool.read(
             "data_model_materialize_fields",
@@ -367,7 +408,9 @@ public class DataModelHarnessTools {
             (args, context) -> {
                 String id = DatayHarnessArgs.reqStr(args, "id");
                 requireModel(id);
-                return materializeService.generateDDL(toMaterializeRequest(args));
+                var request = toMaterializeRequest(args);
+                applySavedDbOptions(id, request);
+                return materializeService.generateDDL(request);
             }
         );
     }
@@ -386,7 +429,8 @@ public class DataModelHarnessTools {
                     "overwrite", bool("目标表已存在时是否覆盖，默认 false"),
                     "generateData", bool("是否生成时间维度预置数据，默认 false"),
                     "dataStart", string("预置数据起始日期 yyyy-MM-dd（可选）"),
-                    "dataEnd", string("预置数据结束日期 yyyy-MM-dd（可选）")
+                    "dataEnd", string("预置数据结束日期 yyyy-MM-dd（可选）"),
+                    "dbOptions", stringMap("数据库特定的建表配置，如 Doris 的 doris.tableModel / doris.buckets（可选）")
                 ),
                 "id",
                 "dataSourceId"
@@ -395,6 +439,7 @@ public class DataModelHarnessTools {
                 String id = DatayHarnessArgs.reqStr(args, "id");
                 requireModel(id);
                 var request = toMaterializeRequest(args);
+                applySavedDbOptions(id, request);
                 var response = materializeService.materialize(request);
                 if (!response.isSuccess()) {
                     throw new IllegalStateException("物化失败: " + response.getMessage());
@@ -403,6 +448,9 @@ public class DataModelHarnessTools {
                     existing.setDataSourceId(request.getDataSourceId());
                     existing.setSchemaName(request.getSchemaName());
                     existing.setTableName(request.getTableName());
+                    existing.setMaterializeOptions(
+                        request.getDbOptions() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(request.getDbOptions())
+                    );
                     dataModelService.partialUpdate(existing);
                 });
                 if (Boolean.TRUE.equals(request.getGenerateData())) {
@@ -469,7 +517,8 @@ public class DataModelHarnessTools {
             "dataSourceId", string("目标数据源 ID"),
             "schemaName", string("目标 schema"),
             "tableName", string("目标表名"),
-            "overwrite", bool("目标表已存在时是否覆盖（可选）")
+            "overwrite", bool("目标表已存在时是否覆盖（可选）"),
+            "dbOptions", stringMap("数据库特定的建表配置，如 Doris 的 doris.tableModel / doris.buckets（可选）")
         );
     }
 
@@ -485,6 +534,7 @@ public class DataModelHarnessTools {
                 "sortOrder", integer("排序值（可选）"),
                 "isPartitionKey", bool("是否分区键（可选）"),
                 "isPrimaryKey", bool("是否主键（可选）"),
+                "isNullable", bool("是否允许为空，默认 true；ClickHouse 的 TTL / 版本列需要设为 false（可选）"),
                 "dimensionModelId", string("关联维度模型 ID（可选）"),
                 "dimensionFieldId", string("关联维度字段 ID（可选）"),
                 "dimensionRole", string("维度角色编码（可选，需先在维度模型中定义）"),
@@ -509,7 +559,32 @@ public class DataModelHarnessTools {
         if (rawFields != null) {
             request.setFields(rawFields.stream().map(item -> objectMapper.convertValue(item, MaterializeFieldDTO.class)).toList());
         }
+        Map<String, Object> rawOptions = DatayHarnessArgs.mapVal(args, "dbOptions");
+        if (rawOptions != null) {
+            Map<String, String> dbOptions = new LinkedHashMap<>();
+            rawOptions.forEach((key, value) -> {
+                if (key != null && value != null) {
+                    dbOptions.put(key, String.valueOf(value));
+                }
+            });
+            request.setDbOptions(dbOptions);
+        }
         return request;
+    }
+
+    /**
+     * 未显式提供 dbOptions 时沿用模型上次物化保存的配置（仅当目标数据源一致）。
+     */
+    private void applySavedDbOptions(String modelId, MaterializeRequestDTO request) {
+        if (request.getDbOptions() != null) {
+            return;
+        }
+        dataModelService
+            .findOne(modelId)
+            .filter(model -> java.util.Objects.equals(model.getDataSourceId(), request.getDataSourceId()))
+            .map(DataModelDTO::getMaterializeOptions)
+            .filter(saved -> saved != null && !saved.isEmpty())
+            .ifPresent(saved -> request.setDbOptions(new LinkedHashMap<>(saved)));
     }
 
     /**

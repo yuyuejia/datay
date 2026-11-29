@@ -1,11 +1,13 @@
 package com.data.datafusion.domain;
 
+import com.data.datafusion.config.StringMapConverter;
 import com.data.datafusion.util.entity.UuidV7Id;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.Filter;
 import java.io.Serializable;
 import java.time.ZonedDateTime;
+import java.util.Map;
 
 @Entity
 @Filter(name = "tenantFilter", condition = "tenant_id = :tenantId")
@@ -78,6 +80,11 @@ public class DataModel implements Serializable, TenantAware {
     /** 维度模型的默认显示字段：图表/筛选优先展示的字段，通常为业务名称字段。 */
     @Column(name = "display_field_name")
     private String displayFieldName;
+
+    /** 上次物化使用的数据库特定配置，键名由目标方言约定。 */
+    @Convert(converter = StringMapConverter.class)
+    @Column(name = "materialize_options", columnDefinition = "TEXT")
+    private Map<String, String> materializeOptions;
 
     @Column(name = "create_time")
     private ZonedDateTime createTime;
@@ -330,6 +337,19 @@ public class DataModel implements Serializable, TenantAware {
 
     public void setDisplayFieldName(String displayFieldName) {
         this.displayFieldName = displayFieldName;
+    }
+
+    public Map<String, String> getMaterializeOptions() {
+        return this.materializeOptions;
+    }
+
+    public DataModel materializeOptions(Map<String, String> materializeOptions) {
+        this.setMaterializeOptions(materializeOptions);
+        return this;
+    }
+
+    public void setMaterializeOptions(Map<String, String> materializeOptions) {
+        this.materializeOptions = materializeOptions;
     }
 
     public ZonedDateTime getCreateTime() {

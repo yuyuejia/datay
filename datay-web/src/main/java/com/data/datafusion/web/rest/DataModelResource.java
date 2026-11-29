@@ -12,12 +12,15 @@ import com.data.datafusion.service.TimeDimensionDataService;
 import com.data.datafusion.service.dto.DataModelDTO;
 import com.data.datafusion.service.dto.DataSourceDTO;
 import com.data.datafusion.service.dto.MaterializeFieldDTO;
+import com.data.datafusion.service.dto.MaterializeOptionDTO;
+import com.data.datafusion.service.dto.MaterializeOptionsDTO;
 import com.data.datafusion.service.dto.MaterializeRequestDTO;
 import com.data.datafusion.service.dto.MaterializeResponseDTO;
 import com.data.datafusion.service.dto.ModelFieldDTO;
 import com.data.datafusion.service.dto.ModelLineageDTO;
 import com.data.datafusion.service.dto.ModelPreviewDTO;
 import com.data.datafusion.service.dto.TimeDataRequestDTO;
+import com.data.datafusion.service.materialize.MaterializeOptionsService;
 import com.data.datafusion.web.rest.errors.BadRequestAlertException;
 import com.data.metadata.DatabaseConverter;
 import com.data.metadata.impl.LogicConverter;
@@ -26,6 +29,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -58,6 +62,7 @@ public class DataModelResource {
     private final DimensionValueService dimensionValueService;
     private final DataModelPreviewService dataModelPreviewService;
     private final DataModelLineageService dataModelLineageService;
+    private final MaterializeOptionsService materializeOptionsService;
 
     public DataModelResource(
         DataModelService dataModelService,
@@ -68,7 +73,8 @@ public class DataModelResource {
         TimeDimensionDataService timeDimensionDataService,
         DimensionValueService dimensionValueService,
         DataModelPreviewService dataModelPreviewService,
-        DataModelLineageService dataModelLineageService
+        DataModelLineageService dataModelLineageService,
+        MaterializeOptionsService materializeOptionsService
     ) {
         this.dataModelService = dataModelService;
         this.dataModelRepository = dataModelRepository;
@@ -79,6 +85,7 @@ public class DataModelResource {
         this.dimensionValueService = dimensionValueService;
         this.dataModelPreviewService = dataModelPreviewService;
         this.dataModelLineageService = dataModelLineageService;
+        this.materializeOptionsService = materializeOptionsService;
     }
 
     @PostMapping("")
@@ -271,6 +278,38 @@ public class DataModelResource {
         return ResponseEntity.ok().body(result);
     }
 
+    @GetMapping("/{id}/materialize-options")
+    public ResponseEntity<MaterializeOptionsDTO> getMaterializeOptions(
+        @PathVariable("id") String id,
+        @RequestParam String dataSourceId
+    ) {
+        LOG.debug("REST request to get materialize options for DataModel : {} and DataSource : {}", id, dataSourceId);
+        Optional<DataSourceDTO> dsOpt = dataSourceService.findOne(dataSourceId);
+        if (dsOpt.isEmpty()) {
+            throw new BadRequestAlertException("数据源不存在", ENTITY_NAME, "datasource not found");
+        }
+        String dbType = DBUtils.getDBType(dsOpt.get().getType(), dsOpt.get().getUrl());
+        List<MaterializeOptionDTO> options = materializeOptionsService.describe(dbType);
+
+        Map<String, String> values = new LinkedHashMap<>();
+        for (MaterializeOptionDTO option : options) {
+            values.put(option.getKey(), option.getDefaultValue() != null ? option.getDefaultValue() : "");
+        }
+        // 只有目标数据源与上次物化一致时才回填已保存配置，避免把其他数据库的参数套到新数据源上。
+        dataModelService
+            .findOne(id)
+            .filter(model -> Objects.equals(model.getDataSourceId(), dataSourceId))
+            .map(DataModelDTO::getMaterializeOptions)
+            .filter(saved -> saved != null && !saved.isEmpty())
+            .ifPresent(values::putAll);
+
+        MaterializeOptionsDTO response = new MaterializeOptionsDTO();
+        response.setDbType(dbType);
+        response.setOptions(options);
+        response.setValues(values);
+        return ResponseEntity.ok().body(response);
+    }
+
     @GetMapping("/{id}/materialize-fields")
     public ResponseEntity<List<MaterializeFieldDTO>> getMaterializeFields(
         @PathVariable("id") String id,
@@ -305,6 +344,7 @@ public class DataModelResource {
         @RequestBody MaterializeRequestDTO request
     ) {
         LOG.debug("REST request to generate materialize DDL for DataModel : {}", id);
+        applySavedDbOptions(id, request);
         MaterializeResponseDTO response = materializeService.generateDDL(request);
         return ResponseEntity.ok().body(response);
     }
@@ -315,12 +355,16 @@ public class DataModelResource {
         @RequestBody MaterializeRequestDTO request
     ) {
         LOG.debug("REST request to materialize DataModel : {} to table : {}", id, request.getTableName());
+        applySavedDbOptions(id, request);
         MaterializeResponseDTO response = materializeService.materialize(request);
         if (response.isSuccess()) {
             dataModelService.findOne(id).ifPresent(existing -> {
                 existing.setDataSourceId(request.getDataSourceId());
                 existing.setSchemaName(request.getSchemaName());
                 existing.setTableName(request.getTableName());
+                existing.setMaterializeOptions(
+                    request.getDbOptions() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(request.getDbOptions())
+                );
                 dataModelService.partialUpdate(existing);
             });
             if (Boolean.TRUE.equals(request.getGenerateData())) {
@@ -355,5 +399,20 @@ public class DataModelResource {
         } catch (IllegalArgumentException | IllegalStateException e) {
             throw new BadRequestAlertException(e.getMessage(), ENTITY_NAME, "timeDataError");
         }
+    }
+
+    /**
+     * 请求未显式携带数据库配置时，沿用模型上次物化保存的配置（仅当目标数据源一致）。
+     */
+    private void applySavedDbOptions(String modelId, MaterializeRequestDTO request) {
+        if (request.getDbOptions() != null) {
+            return;
+        }
+        dataModelService
+            .findOne(modelId)
+            .filter(model -> Objects.equals(model.getDataSourceId(), request.getDataSourceId()))
+            .map(DataModelDTO::getMaterializeOptions)
+            .filter(saved -> saved != null && !saved.isEmpty())
+            .ifPresent(saved -> request.setDbOptions(new LinkedHashMap<>(saved)));
     }
 }

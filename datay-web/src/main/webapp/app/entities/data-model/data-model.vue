@@ -501,7 +501,7 @@
     <app-modal
       v-model="materializeDialogVisible"
       title="模型物化"
-      size="lg"
+      size="xl"
       class="materialize-modal"
     >
       <div class="modal-body">
@@ -509,36 +509,36 @@
           <el-row :gutter="16">
             <el-col :span="12">
               <el-form-item label="目标数据源" required>
-                <select
-                  class="form-control"
+                <el-select
                   v-model="materializeForm.dataSourceId"
+                  placeholder="请选择数据源"
                   style="width: 100%"
                   @change="onDataSourceChange"
                 >
-                  <option :value="null" disabled>请选择数据源</option>
-                  <option v-for="ds in dataSources" :key="ds.id" :value="ds.id">
-                    {{ ds.name }} ({{ ds.type }})
-                  </option>
-                </select>
+                  <el-option
+                    v-for="ds in dataSources"
+                    :key="ds.id"
+                    :label="`${ds.name} (${ds.type})`"
+                    :value="ds.id"
+                  />
+                </el-select>
               </el-form-item>
             </el-col>
             <el-col :span="12">
               <el-form-item label="Schema">
-                <select
+                <el-select
                   v-if="materializeSchemas.length > 0"
-                  class="form-control"
                   v-model="materializeForm.schemaName"
                   style="width: 100%"
                   @change="checkMaterializeTableExists"
                 >
-                  <option
+                  <el-option
                     v-for="schema in materializeSchemas"
                     :key="schema"
+                    :label="schema"
                     :value="schema"
-                  >
-                    {{ schema }}
-                  </option>
-                </select>
+                  />
+                </el-select>
                 <el-input
                   v-else
                   v-model="materializeForm.schemaName"
@@ -592,116 +592,251 @@
           </el-row>
         </div>
 
-        <div class="materialize-section">
-          <div class="materialize-section-header">
-            <span>字段类型映射（可调整）</span>
-            <el-button
-              link
-              type="primary"
-              size="small"
-              @click="previewMaterializeDDL"
-            >
-              <font-awesome-icon icon="eye" /> 预览DDL
-            </el-button>
-          </div>
-          <el-table
-            :data="materializeFields"
-            border
-            size="small"
-            v-loading="materializeLoading"
-            max-height="300"
-          >
-            <el-table-column prop="fieldName" label="字段名" width="140" />
-            <el-table-column prop="logicalType" label="逻辑类型" width="100">
-              <template #default="{ row }">
-                <el-tag size="small">{{ row.logicalType }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="物理类型" width="180">
-              <template #default="{ row }">
-                <select
-                  class="form-control form-control-sm"
-                  v-model="row.physicalType"
-                  style="width: 100%"
-                >
-                  <option v-if="!row.physicalType" value="" disabled>
-                    选择类型
-                  </option>
-                  <option
-                    v-for="pt in materializePhysicalTypes"
-                    :key="pt"
-                    :value="pt"
+        <el-tabs v-model="activeMaterializeTab" class="materialize-tabs">
+          <el-tab-pane label="字段类型映射" name="fields">
+            <div class="materialize-section materialize-tab-body">
+              <el-table
+                :data="materializeFields"
+                border
+                size="small"
+                v-loading="materializeLoading"
+                max-height="340"
+              >
+                <el-table-column prop="fieldName" label="字段名" width="140" />
+                <el-table-column prop="logicalType" label="逻辑类型" width="100">
+                  <template #default="{ row }">
+                    <el-tag size="small">{{ row.logicalType }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="物理类型" width="180">
+                  <template #default="{ row }">
+                    <el-select
+                      v-model="row.physicalType"
+                      placeholder="选择类型"
+                      style="width: 100%"
+                    >
+                      <el-option
+                        v-for="pt in materializePhysicalTypes"
+                        :key="pt"
+                        :label="pt"
+                        :value="pt"
+                      />
+                    </el-select>
+                  </template>
+                </el-table-column>
+                <el-table-column label="长度" width="100">
+                  <template #default="{ row }">
+                    <el-input
+                      v-if="needsMaterializeLength(row.logicalType)"
+                      v-model="row.fieldLength"
+                      type="number"
+                      size="sm"
+                      min="0"
+                      max="65535"
+                      style="width: 90px"
+                    />
+                    <span v-else class="muted">-</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="精度" width="100">
+                  <template #default="{ row }">
+                    <el-input
+                      v-if="needsMaterializePrecision(row.logicalType)"
+                      v-model="row.fieldPrecision"
+                      type="number"
+                      size="sm"
+                      min="0"
+                      max="38"
+                      style="width: 90px"
+                    />
+                    <span v-else class="muted">-</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="小数位" width="100">
+                  <template #default="{ row }">
+                    <el-input
+                      v-if="needsMaterializeScale(row.logicalType)"
+                      v-model="row.fieldScale"
+                      type="number"
+                      size="sm"
+                      min="0"
+                      max="38"
+                      style="width: 90px"
+                    />
+                    <span v-else class="muted">-</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="主键" width="70">
+                  <template #default="{ row }">
+                    <input
+                      type="checkbox"
+                      :checked="!!row.isPrimaryKey"
+                      @change="row.isPrimaryKey = !!$event.target.checked"
+                      style="width: 16px; height: 16px; cursor: pointer; margin: 0"
+                    />
+                  </template>
+                </el-table-column>
+                <el-table-column label="非空" width="70">
+                  <template #default="{ row }">
+                    <input
+                      type="checkbox"
+                      :checked="row.isNullable === false"
+                      @change="row.isNullable = !$event.target.checked"
+                      style="width: 16px; height: 16px; cursor: pointer; margin: 0"
+                    />
+                  </template>
+                </el-table-column>
+                <el-table-column
+                  prop="description"
+                  label="描述"
+                  min-width="150"
+                />
+              </el-table>
+            </div>
+          </el-tab-pane>
+          <el-tab-pane name="advanced">
+            <template #label>
+              <span class="materialize-advanced-tab-label">
+                高级设置
+                <span
+                  v-if="hasCustomizedAdvancedOptions"
+                  class="materialize-advanced-dot"
+                  title="已启用数据库特定配置"
+                />
+              </span>
+            </template>
+            <div class="materialize-section materialize-tab-body">
+              <div
+                v-if="!hasAdvancedOptions"
+                class="materialize-option-empty"
+              >
+                当前数据源暂无数据库特定设置。
+              </div>
+              <div
+                v-for="group in materializeOptionGroups"
+                :key="group.name"
+                class="materialize-option-group"
+              >
+                <div class="materialize-option-group-title">{{ group.name }}</div>
+                <el-row :gutter="16">
+                  <el-col
+                    v-for="option in group.options"
+                    :key="option.key"
+                    v-show="isMaterializeOptionVisible(option)"
+                    :span="option.type === 'textarea' ? 24 : 12"
                   >
-                    {{ pt }}
-                  </option>
-                </select>
-              </template>
-            </el-table-column>
-            <el-table-column label="长度" width="100">
-              <template #default="{ row }">
-                <el-input
-                  v-if="needsMaterializeLength(row.logicalType)"
-                  v-model="row.fieldLength"
-                  type="number"
-                  size="sm"
-                  min="0"
-                  max="65535"
-                  style="width: 90px"
-                />
-                <span v-else class="muted">-</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="精度" width="100">
-              <template #default="{ row }">
-                <el-input
-                  v-if="needsMaterializePrecision(row.logicalType)"
-                  v-model="row.fieldPrecision"
-                  type="number"
-                  size="sm"
-                  min="0"
-                  max="38"
-                  style="width: 90px"
-                />
-                <span v-else class="muted">-</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="小数位" width="100">
-              <template #default="{ row }">
-                <el-input
-                  v-if="needsMaterializeScale(row.logicalType)"
-                  v-model="row.fieldScale"
-                  type="number"
-                  size="sm"
-                  min="0"
-                  max="38"
-                  style="width: 90px"
-                />
-                <span v-else class="muted">-</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="主键" width="70">
-              <template #default="{ row }">
-                <input
-                  type="checkbox"
-                  :checked="!!row.isPrimaryKey"
-                  @change="row.isPrimaryKey = !!$event.target.checked"
-                  style="width: 16px; height: 16px; cursor: pointer; margin: 0"
-                />
-              </template>
-            </el-table-column>
-            <el-table-column prop="description" label="描述" min-width="150" />
-          </el-table>
-        </div>
-
-        <div v-if="materializeDDLPreview" class="materialize-ddl-preview">
-          <div class="materialize-ddl-header">
-            <span>DDL 预览</span>
-            <el-button link size="small" @click="materializeDDLPreview = ''">
-              <font-awesome-icon icon="times" />
-            </el-button>
-          </div>
-          <pre class="ddl-code">{{ materializeDDLPreview }}</pre>
-        </div>
+                    <el-form-item
+                      :label="option.label"
+                      label-width="120px"
+                      class="materialize-option-item"
+                    >
+                      <el-select
+                        v-if="option.type === 'select'"
+                        v-model="materializeDbOptions[option.key]"
+                        style="width: 100%"
+                      >
+                        <el-option
+                          v-for="choice in option.choices || []"
+                          :key="choice.value"
+                          :label="choice.label"
+                          :value="choice.value"
+                        />
+                      </el-select>
+                      <el-select
+                        v-else-if="option.type === 'fields'"
+                        :model-value="getMaterializeFieldOptionValue(option)"
+                        multiple
+                        filterable
+                        placeholder="默认"
+                        style="width: 100%"
+                        @update:model-value="
+                          (value) => setMaterializeFieldOptionValue(option, value)
+                        "
+                      >
+                        <el-option
+                          v-for="field in materializeFields"
+                          :key="field.fieldName"
+                          :label="field.fieldName"
+                          :value="field.fieldName"
+                        />
+                      </el-select>
+                      <el-input
+                        v-else-if="option.type === 'textarea'"
+                        v-model="materializeDbOptions[option.key]"
+                        type="textarea"
+                        :rows="3"
+                        :placeholder="option.placeholder"
+                      />
+                      <el-input
+                        v-else-if="option.type === 'number'"
+                        v-model="materializeDbOptions[option.key]"
+                        type="number"
+                        :min="option.min"
+                        :max="option.max"
+                        :placeholder="option.placeholder"
+                        style="width: 160px"
+                      />
+                      <el-input
+                        v-else
+                        v-model="materializeDbOptions[option.key]"
+                        :placeholder="option.placeholder"
+                      />
+                      <div
+                        v-if="option.description"
+                        class="materialize-option-desc"
+                      >
+                        {{ option.description }}
+                      </div>
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+              </div>
+            </div>
+          </el-tab-pane>
+          <el-tab-pane label="SQL 预览" name="sql">
+            <div class="materialize-section materialize-tab-body">
+              <div
+                v-if="materializeDDLPreviewLoading"
+                class="materialize-ddl-loading"
+              >
+                <font-awesome-icon icon="sync" spin />
+                正在生成 SQL...
+              </div>
+              <div
+                v-else-if="materializeDDLPreviewError"
+                class="materialize-ddl-error"
+              >
+                {{ materializeDDLPreviewError }}
+              </div>
+              <div
+                v-else-if="!canMaterialize"
+                class="materialize-option-empty"
+              >
+                请先完善物化信息后查看 SQL 预览。
+              </div>
+              <div
+                v-else-if="materializeDDLPreview"
+                class="materialize-ddl-preview"
+              >
+                <div class="materialize-ddl-header">
+                  <span>DDL 预览</span>
+                  <el-button
+                    link
+                    size="small"
+                    class="materialize-ddl-refresh"
+                    @click="previewMaterializeDDL()"
+                  >
+                    <font-awesome-icon icon="sync" /> 刷新
+                  </el-button>
+                </div>
+                <pre class="ddl-code">{{ materializeDDLPreview }}</pre>
+              </div>
+              <div v-else class="materialize-option-empty">
+                暂无 SQL 预览。
+              </div>
+            </div>
+          </el-tab-pane>
+        </el-tabs>
       </div>
       <template #modal-footer>
         <div>
@@ -935,12 +1070,92 @@
   font-weight: 600;
 }
 
-.materialize-ddl-preview {
+.materialize-tabs {
   margin-top: 16px;
+}
+
+.materialize-tabs :deep(.el-tabs__header) {
+  margin-bottom: 12px;
+}
+
+.materialize-tab-body {
+  margin-top: 0;
+}
+
+.materialize-advanced-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.materialize-advanced-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #409eff;
+}
+
+.materialize-option-group + .materialize-option-group {
+  margin-top: 12px;
+}
+
+.materialize-option-group-title {
+  margin-bottom: 8px;
+  color: #606266;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.materialize-option-item {
+  margin-bottom: 14px;
+}
+
+.materialize-option-item :deep(.el-form-item__label) {
+  font-size: 13px;
+}
+
+.materialize-option-desc {
+  margin-top: 4px;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.materialize-option-empty {
+  padding: 24px;
+  color: #909399;
+  text-align: center;
+  font-size: 13px;
+}
+
+.materialize-ddl-preview {
+  margin-top: 0;
   border: 1px solid #dcdfe6;
   border-radius: 4px;
   background: #1e1e1e;
   overflow: hidden;
+}
+
+.materialize-ddl-refresh {
+  color: #d4d4d4;
+}
+
+.materialize-ddl-loading,
+.materialize-ddl-error {
+  padding: 24px;
+  text-align: center;
+  font-size: 13px;
+  border-radius: 4px;
+}
+
+.materialize-ddl-loading {
+  color: #606266;
+  background: #f5f7fa;
+}
+
+.materialize-ddl-error {
+  color: #f56c6c;
+  background: #fef0f0;
 }
 
 .materialize-ddl-header {

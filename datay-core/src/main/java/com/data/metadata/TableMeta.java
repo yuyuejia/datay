@@ -3,8 +3,10 @@ package com.data.metadata;
 import com.data.metadata.ColumnMeta;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 
 public class TableMeta {
 
@@ -16,6 +18,14 @@ public class TableMeta {
     private String comment;
     private List<ColumnMeta> columns;
     private List<IndexMeta> indexes = new ArrayList<>();
+
+    /**
+     * 目标数据库方言的建表参数，例如 Doris 的表模型、分桶方式、副本数等。
+     *
+     * <p>键名由各方言自行约定（如 {@code doris.buckets}），未识别的键会被忽略，
+     * 因此同一份元数据可以安全地交给不同方言生成 DDL。</p>
+     */
+    private Map<String, String> options = new LinkedHashMap<>();
 
     public TableMeta() {
         columns = new ArrayList<>();
@@ -130,5 +140,23 @@ public class TableMeta {
 
     public void setCatalog(String catalog) {
         this.catalog = catalog;
+    }
+
+    public Map<String, String> getOptions() {
+        return options;
+    }
+
+    public void setOptions(Map<String, String> options) {
+        this.options = options != null ? options : new LinkedHashMap<>();
+    }
+
+    public void putOption(String key, String value) {
+        if (key == null || key.isBlank()) {
+            return;
+        }
+        if (options == null) {
+            options = new LinkedHashMap<>();
+        }
+        options.put(key, value);
     }
 }

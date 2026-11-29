@@ -74,8 +74,70 @@ public class ClickHouseConverterTest {
     }
 
     @Test
-    public void testClickHouseUpsertIsRejected() {
+    public void testClickHouseAdvancedOptions() {
+        TableMeta table = new TableMeta("events");
+        table.setSchema("dw");
+        ColumnMeta id = new ColumnMeta("id", "UInt64");
+        id.setPrimaryKey(true);
+        table.addColumn(id);
+        ColumnMeta dt = new ColumnMeta("dt", "DateTime");
+        table.addColumn(dt);
+        ColumnMeta ver = new ColumnMeta("ver", "UInt64");
+        table.addColumn(ver);
+
+        table.putOption(ClickHouseConverter.OPTION_ENGINE, "ReplacingMergeTree");
+        table.putOption(ClickHouseConverter.OPTION_ENGINE_ARGS, "ver");
+        table.putOption(ClickHouseConverter.OPTION_ON_CLUSTER, "cluster_a");
+        table.putOption(ClickHouseConverter.OPTION_PARTITION_BY, "toYYYYMM(dt)");
+        table.putOption(ClickHouseConverter.OPTION_PRIMARY_KEY, "dt,id");
+        table.putOption(ClickHouseConverter.OPTION_ORDER_BY, "dt,id");
+        table.putOption(ClickHouseConverter.OPTION_SAMPLE_BY, "id");
+        table.putOption(ClickHouseConverter.OPTION_TTL, "dt + INTERVAL 30 DAY");
+        table.putOption(ClickHouseConverter.OPTION_SETTINGS, "index_granularity = 8192\nmax_partitions_to_read = 100");
+
+        String ddl = new ClickHouseConverter().generateTableDDL(table);
+
+        assertTrue(ddl.startsWith("CREATE TABLE `dw`.`events` ON CLUSTER cluster_a ("), ddl);
+        assertTrue(ddl.contains("ENGINE = ReplacingMergeTree(ver)"), ddl);
+        assertTrue(ddl.contains("PARTITION BY toYYYYMM(dt)"), ddl);
+        assertTrue(ddl.contains("PRIMARY KEY (`dt`, `id`)"), ddl);
+        assertTrue(ddl.contains("ORDER BY (`dt`, `id`)"), ddl);
+        assertTrue(ddl.contains("SAMPLE BY `id`"), ddl);
+        assertTrue(ddl.contains("TTL dt + INTERVAL 30 DAY"), ddl);
+        assertTrue(ddl.contains("SETTINGS index_granularity = 8192, max_partitions_to_read = 100"), ddl);
+    }
+
+    @Test
+    public void testClickHouseDefaultDdlUnchanged() {
         TableMeta table = new TableMeta("t1");
+        ColumnMeta id = new ColumnMeta("id", "UInt64");
+        id.setPrimaryKey(true);
+        table.addColumn(id);
+
+        String ddl = new ClickHouseConverter().generateTableDDL(table);
+
+        assertTrue(ddl.endsWith(") ENGINE = MergeTree\nORDER BY (`id`)"), ddl);
+        assertFalse(ddl.contains("PARTITION BY"), ddl);
+        assertFalse(ddl.contains("SETTINGS"), ddl);
+    }
+
+    @Test
+    public void testClickHouseRejectsInvalidAdvancedOptions() {
+        TableMeta table = new TableMeta("t1");
+        table.addColumn(new ColumnMeta("id", "UInt64"));
+        table.putOption(ClickHouseConverter.OPTION_ENGINE, "Log");
+
+        assertThrows(IllegalArgumentException.class, () -> new ClickHouseConverter().generateTableDDL(table));
+
+        TableMeta second = new TableMeta("t2");
+        second.addColumn(new ColumnMeta("id", "UInt64"));
+        second.putOption(ClickHouseConverter.OPTION_SETTINGS, "index_granularity = 8192; DROP TABLE x");
+
+        assertThrows(IllegalArgumentException.class, () -> new ClickHouseConverter().generateTableDDL(second));
+    }
+
+    @Test
+    public void testClickHouseUpsertIsRejected() {        TableMeta table = new TableMeta("t1");
         table.addColumn(new ColumnMeta("id", "Int64"));
         assertThrows(UnsupportedOperationException.class, () -> new ClickHouseConverter().generateUpsertSQL(table));
     }

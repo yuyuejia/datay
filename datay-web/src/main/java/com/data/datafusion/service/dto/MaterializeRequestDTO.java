@@ -2,6 +2,7 @@ package com.data.datafusion.service.dto;
 
 import java.io.Serializable;
 import java.util.List;
+import java.util.Map;
 
 public class MaterializeRequestDTO implements Serializable {
 
@@ -10,6 +11,9 @@ public class MaterializeRequestDTO implements Serializable {
     private String tableName;
     private Boolean overwrite;
     private List<MaterializeFieldDTO> fields;
+
+    /** 数据库特定的建表配置，键名由目标方言约定（如 doris.buckets）。 */
+    private Map<String, String> dbOptions;
 
     /** 时间维度：物化成功后是否生成预置数据。 */
     private Boolean generateData;
@@ -82,5 +86,13 @@ public class MaterializeRequestDTO implements Serializable {
 
     public void setDataEnd(String dataEnd) {
         this.dataEnd = dataEnd;
+    }
+
+    public Map<String, String> getDbOptions() {
+        return dbOptions;
+    }
+
+    public void setDbOptions(Map<String, String> dbOptions) {
+        this.dbOptions = dbOptions;
     }
 }

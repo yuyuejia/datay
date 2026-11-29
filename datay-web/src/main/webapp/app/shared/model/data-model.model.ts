@@ -22,6 +22,8 @@ export interface IDataModel {
   tableName?: string | null;
   /** 维度模型的默认显示字段（图表/筛选优先展示，通常为名称字段）。 */
   displayFieldName?: string | null;
+  /** 上次物化使用的数据库特定配置。 */
+  materializeOptions?: Record<string, string> | null;
   createTime?: Date | null;
   updateTime?: Date | null;
 }
@@ -47,6 +49,7 @@ export class DataModel implements IDataModel {
     public schemaName?: string | null,
     public tableName?: string | null,
     public displayFieldName?: string | null,
+    public materializeOptions?: Record<string, string> | null,
     public createTime?: Date | null,
     public updateTime?: Date | null,
   ) {}

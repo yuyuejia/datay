@@ -6,8 +6,40 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 public class DuckLakeConverter implements TypeConverter {
+
+    /** Parquet 压缩算法。 */
+    public static final String OPTION_PARQUET_COMPRESSION = "ducklake.parquetCompression";
+    /** Parquet 压缩级别（zstd）。 */
+    public static final String OPTION_PARQUET_COMPRESSION_LEVEL = "ducklake.parquetCompressionLevel";
+    /** Parquet 每个 row group 的行数。 */
+    public static final String OPTION_PARQUET_ROW_GROUP_SIZE = "ducklake.parquetRowGroupSize";
+    /** 目标数据文件大小，如 512MB。 */
+    public static final String OPTION_TARGET_FILE_SIZE = "ducklake.targetFileSize";
+    /** 小批量数据内联到元数据的行数上限。 */
+    public static final String OPTION_DATA_INLINING_ROW_LIMIT = "ducklake.dataInliningRowLimit";
+    /** 插入时是否按 SORTED BY 排序。 */
+    public static final String OPTION_SORT_ON_INSERT = "ducklake.sortOnInsert";
+    /** 并行写入时是否每个线程独立输出文件。 */
+    public static final String OPTION_PER_THREAD_OUTPUT = "ducklake.perThreadOutput";
+    /** 是否允许该表参与自动 compaction。 */
+    public static final String OPTION_AUTO_COMPACT = "ducklake.autoCompact";
+    /** 分区数据是否使用 Hive 风格目录结构。 */
+    public static final String OPTION_HIVE_FILE_PATTERN = "ducklake.hiveFilePattern";
+
+    private static final Set<String> PARQUET_COMPRESSIONS = Set.of(
+        "uncompressed",
+        "snappy",
+        "gzip",
+        "zstd",
+        "brotli",
+        "lz4",
+        "lz4_raw"
+    );
 
     enum DuckLakeType {
         CHAR,
@@ -194,6 +226,167 @@ public class DuckLakeConverter implements TypeConverter {
         }
 
         return ddl.toString();
+    }
+
+    /**
+     * DuckLake 的表级选项通过 {@code CALL <catalog>.set_option(...)} 持久化。
+     *
+     * <p>部分 DuckDB/ducklake 版本不支持 CREATE TABLE ... WITH，因此统一使用建表后置语句，
+     * 兼容性更稳定。</p>
+     */
+    @Override
+    public List<String> generatePostCreateStatements(TableMeta table) {
+        Map<String, String> options = table.getOptions() == null ? Collections.emptyMap() : table.getOptions();
+        List<String> statements = new ArrayList<>();
+        String function = setOptionFunction(table);
+        String target = setOptionTarget(table);
+
+        String compression = lower(option(options, OPTION_PARQUET_COMPRESSION));
+        if (compression != null) {
+            if (!PARQUET_COMPRESSIONS.contains(compression)) {
+                throw new IllegalArgumentException(
+                    "DuckLake Parquet 压缩算法仅支持 " + String.join(" / ", PARQUET_COMPRESSIONS) + "，当前值：" + compression
+                );
+            }
+            addSetOption(statements, function, "parquet_compression", quoteLiteral(compression), target);
+        }
+        addSetOption(
+            statements,
+            function,
+            "parquet_compression_level",
+            intValue(option(options, OPTION_PARQUET_COMPRESSION_LEVEL), 1, 22, "Parquet 压缩级别"),
+            target
+        );
+        addSetOption(
+            statements,
+            function,
+            "parquet_row_group_size",
+            longValue(option(options, OPTION_PARQUET_ROW_GROUP_SIZE), "Parquet row group 行数"),
+            target
+        );
+
+        String targetFileSize = option(options, OPTION_TARGET_FILE_SIZE);
+        if (targetFileSize != null) {
+            if (!targetFileSize.matches("(?i)\\d+(\\.\\d+)?\\s*(B|KB|MB|GB|TB|KIB|MIB|GIB|TIB)")) {
+                throw new IllegalArgumentException("DuckLake 目标文件大小格式示例：512MB、1GB，当前值：" + targetFileSize);
+            }
+            addSetOption(statements, function, "target_file_size", quoteLiteral(targetFileSize), target);
+        }
+        addSetOption(
+            statements,
+            function,
+            "data_inlining_row_limit",
+            intValue(option(options, OPTION_DATA_INLINING_ROW_LIMIT), 0, Integer.MAX_VALUE, "数据内联行数上限"),
+            target
+        );
+        addSetOption(statements, function, "sort_on_insert", booleanValue(option(options, OPTION_SORT_ON_INSERT), "sort_on_insert"), target);
+        addSetOption(
+            statements,
+            function,
+            "per_thread_output",
+            booleanValue(option(options, OPTION_PER_THREAD_OUTPUT), "per_thread_output"),
+            target
+        );
+        addSetOption(statements, function, "auto_compact", booleanValue(option(options, OPTION_AUTO_COMPACT), "auto_compact"), target);
+        addSetOption(
+            statements,
+            function,
+            "hive_file_pattern",
+            booleanValue(option(options, OPTION_HIVE_FILE_PATTERN), "hive_file_pattern"),
+            target
+        );
+        return statements;
+    }
+
+    private void addSetOption(List<String> statements, String function, String option, String value, String target) {
+        if (value == null) {
+            return;
+        }
+        statements.add("CALL " + function + "(" + quoteLiteral(option) + ", " + value + target + ")");
+    }
+
+    private String setOptionFunction(TableMeta table) {
+        String catalog = table.getCatalog();
+        if (catalog == null || catalog.isBlank()) {
+            return "set_option";
+        }
+        if (catalog.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            return catalog + ".set_option";
+        }
+        return "\"" + catalog.replace("\"", "\"\"") + "\".set_option";
+    }
+
+    private String setOptionTarget(TableMeta table) {
+        StringBuilder target = new StringBuilder();
+        if (table.getSchema() != null && !table.getSchema().isBlank()) {
+            target.append(", schema => ").append(quoteLiteral(table.getSchema()));
+        }
+        target.append(", table_name => ").append(quoteLiteral(table.getTable()));
+        return target.toString();
+    }
+
+    private String intValue(String rawValue, int min, int max, String label) {
+        if (rawValue == null) {
+            return null;
+        }
+        int value;
+        try {
+            value = Integer.parseInt(rawValue);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("DuckLake " + label + "必须为整数，当前值：" + rawValue);
+        }
+        if (value < min || value > max) {
+            throw new IllegalArgumentException("DuckLake " + label + "范围为 " + min + "-" + max + "，当前值：" + value);
+        }
+        return String.valueOf(value);
+    }
+
+    private String longValue(String rawValue, String label) {
+        if (rawValue == null) {
+            return null;
+        }
+        long value;
+        try {
+            value = Long.parseLong(rawValue);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("DuckLake " + label + "必须为整数，当前值：" + rawValue);
+        }
+        if (value <= 0) {
+            throw new IllegalArgumentException("DuckLake " + label + "必须大于 0，当前值：" + value);
+        }
+        return String.valueOf(value);
+    }
+
+    private String booleanValue(String rawValue, String label) {
+        if (rawValue == null) {
+            return null;
+        }
+        String value = rawValue.toLowerCase(Locale.ROOT);
+        if (!"true".equals(value) && !"false".equals(value)) {
+            throw new IllegalArgumentException("DuckLake " + label + "仅支持 true / false，当前值：" + rawValue);
+        }
+        return value;
+    }
+
+    private String quoteLiteral(String value) {
+        return "'" + escapeString(value) + "'";
+    }
+
+    private String option(Map<String, String> options, String key) {
+        String value = options.get(key);
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String lower(String value) {
+        return value == null ? null : value.toLowerCase(Locale.ROOT);
+    }
+
+    private String escapeString(String value) {
+        return value.replace("'", "''");
     }
 
     private String qualifiedTableName(TableMeta tableMeta) {

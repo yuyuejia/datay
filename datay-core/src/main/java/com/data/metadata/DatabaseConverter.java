@@ -46,8 +46,9 @@ public class DatabaseConverter {
         converters.put("oceanbase", converters.get("mysql"));
         converters.put("polardb", converters.get("mysql"));
         converters.put("gaussdb", converters.get("postgresql"));
-        // Greenplum / YMatrix 均为 PostgreSQL 协议，复用 PostgreSQL 方言
-        converters.put("greenplum", converters.get("postgresql"));
+        // Greenplum 在 PostgreSQL 协议之上扩展了分布与存储参数，使用专属方言
+        converters.put("greenplum", new GreenplumConverter());
+        // YMatrix 为 PostgreSQL 协议，复用 PostgreSQL 方言
         converters.put("ymatrix", converters.get("postgresql"));
         converters.put("sqlite", new SqliteConverter());
     }
@@ -148,6 +149,14 @@ public class DatabaseConverter {
     public static String generateTableDDL(String dbType, TableMeta table) {
         TypeConverter converter = converters.get(dbType.toLowerCase());
         return converter.generateTableDDL(table);
+    }
+
+    /**
+     * 建表后需要执行的附加语句，未实现的方言返回空列表。
+     */
+    public static List<String> generatePostCreateStatements(String dbType, TableMeta table) {
+        TypeConverter converter = converters.get(dbType.toLowerCase());
+        return converter == null ? List.of() : converter.generatePostCreateStatements(table);
     }
 
     // 新增：根据写入模式生成相应的SQL语句

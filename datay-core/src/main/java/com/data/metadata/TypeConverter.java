@@ -40,6 +40,14 @@ public interface TypeConverter {
 
     String generateTableDDL(TableMeta tableMeta);
 
+    /**
+     * 建表之后需要执行的附加语句（如 DuckLake 的表级 set_option）。
+     * 默认没有附加语句。
+     */
+    default List<String> generatePostCreateStatements(TableMeta tableMeta) {
+        return Collections.emptyList();
+    }
+
     // 新增：生成INSERT语句（append模式）
     String generateInsertSQL(TableMeta tableMeta);
 

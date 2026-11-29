@@ -467,7 +467,17 @@ public class PostgresqlConverter implements TypeConverter {
         }
 
         ddl.append(String.join(",\n", columns));
-        ddl.append("\n);");
+        ddl.append("\n)");
+
+        String storageClause = buildTableStorageClause(table);
+        if (storageClause != null && !storageClause.isBlank()) {
+            ddl.append(" ").append(storageClause);
+        }
+        String distributionClause = buildTableDistributionClause(table);
+        if (distributionClause != null && !distributionClause.isBlank()) {
+            ddl.append(" ").append(distributionClause);
+        }
+        ddl.append(";");
 
         // 表注释
         if (table.getComment() != null && !table.getComment().isEmpty()) {
@@ -494,6 +504,22 @@ public class PostgresqlConverter implements TypeConverter {
         }
 
         return ddl.toString();
+    }
+
+    /**
+     * 目标方言的额外存储参数（如 Greenplum 的 WITH (appendoptimized=...)）。
+     * 默认返回空，保持 PostgreSQL 原生 DDL 不变。
+     */
+    protected String buildTableStorageClause(TableMeta table) {
+        return null;
+    }
+
+    /**
+     * 目标方言的分布策略子句（如 Greenplum 的 DISTRIBUTED BY / RANDOMLY / REPLICATED）。
+     * 默认返回空，保持 PostgreSQL 原生 DDL 不变。
+     */
+    protected String buildTableDistributionClause(TableMeta table) {
+        return null;
     }
 
     // 生成INSERT语句（append模式）

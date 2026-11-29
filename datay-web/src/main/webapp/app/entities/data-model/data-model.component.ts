@@ -6,6 +6,7 @@ import {
   onMounted,
   ref,
   computed,
+  watch,
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -121,7 +122,12 @@ export default defineComponent({
     const materializeSchemas: Ref<string[]> = ref([]);
     const materializeTableExists = ref(false);
     const materializeDDLPreview = ref("");
+    const materializeDDLPreviewError = ref("");
+    const materializeDDLPreviewLoading = ref(false);
     const materializePhysicalTypes: Ref<string[]> = ref([]);
+    const activeMaterializeTab = ref<"fields" | "advanced" | "sql">("fields");
+    const materializeOptionDefs: Ref<any[]> = ref([]);
+    const materializeDbOptions: Ref<Record<string, string>> = ref({});
 
     const materializeForm = ref({
       dataSourceId: null as string | null,
@@ -172,6 +178,53 @@ export default defineComponent({
       );
     });
 
+    const hasAdvancedOptions = computed(
+      () => materializeOptionDefs.value.length > 0,
+    );
+
+    const hasCustomizedAdvancedOptions = computed(() =>
+      materializeOptionDefs.value.some((option) => {
+        const current = (materializeDbOptions.value[option.key] ?? "").trim();
+        const defaultValue = (option.defaultValue ?? "").trim();
+        return current !== defaultValue;
+      }),
+    );
+
+    /** 按 group 汇总配置项，保持后端返回顺序。 */
+    const materializeOptionGroups = computed(() => {
+      const groups: { name: string; options: any[] }[] = [];
+      for (const option of materializeOptionDefs.value) {
+        const name = option.group || "高级设置";
+        let group = groups.find((item) => item.name === name);
+        if (!group) {
+          group = { name, options: [] };
+          groups.push(group);
+        }
+        group.options.push(option);
+      }
+      return groups;
+    });
+
+    const isMaterializeOptionVisible = (option: any): boolean => {
+      if (!option.visibleWhenKey) {
+        return true;
+      }
+      const current = materializeDbOptions.value[option.visibleWhenKey] ?? "";
+      return (option.visibleWhenValues || []).includes(current);
+    };
+
+    const getMaterializeFieldOptionValue = (option: any): string[] => {
+      const raw = materializeDbOptions.value[option.key] || "";
+      return raw
+        .split(",")
+        .map((item: string) => item.trim())
+        .filter((item: string) => item !== "");
+    };
+
+    const setMaterializeFieldOptionValue = (option: any, value: string[]) => {
+      materializeDbOptions.value[option.key] = (value || []).join(",");
+    };
+
     const modelTypeLabel = computed(() => {
       const type = selectedModel.value?.modelType;
       if (!type) return "-";
@@ -209,6 +262,7 @@ export default defineComponent({
       }
       materializeDialogVisible.value = true;
       materializeDDLPreview.value = "";
+      materializeDDLPreviewError.value = "";
       materializeTableExists.value = false;
       materializeForm.value = {
         dataSourceId: selectedModel.value.dataSourceId ?? null,
@@ -222,6 +276,9 @@ export default defineComponent({
       materializeFields.value = [];
       materializeSchemas.value = [];
       materializePhysicalTypes.value = [];
+      materializeOptionDefs.value = [];
+      materializeDbOptions.value = {};
+      activeMaterializeTab.value = "fields";
       defaultWarehouseId.value = null;
       materializeGenerateData.value = isTimeDimensionModel.value;
       materializeDataStart.value = selectedModel.value.timeStart || "";
@@ -262,6 +319,10 @@ export default defineComponent({
       materializeLoading.value = true;
       materializeTableExists.value = false;
       materializeDDLPreview.value = "";
+      materializeDDLPreviewError.value = "";
+      materializeOptionDefs.value = [];
+      materializeDbOptions.value = {};
+      activeMaterializeTab.value = "fields";
 
       try {
         const res = await dataModelService().getMaterializeFields(
@@ -269,6 +330,18 @@ export default defineComponent({
           dsId,
         );
         materializeFields.value = res.data || [];
+
+        try {
+          const optionRes = await dataModelService().getMaterializeOptions(
+            selectedModel.value!.id!,
+            dsId,
+          );
+          materializeOptionDefs.value = optionRes.data?.options || [];
+          materializeDbOptions.value = { ...(optionRes.data?.values || {}) };
+        } catch (e) {
+          materializeOptionDefs.value = [];
+          materializeDbOptions.value = {};
+        }
 
         try {
           const typeRes =
@@ -342,12 +415,16 @@ export default defineComponent({
       }
     };
 
-    const previewMaterializeDDL = async () => {
+    const previewMaterializeDDL = async (silent = false) => {
+      materializeDDLPreviewError.value = "";
       if (!canMaterialize.value) {
-        alertService.showWarning("请先完善物化信息");
+        materializeDDLPreview.value = "";
+        if (!silent) {
+          alertService.showWarning("请先完善物化信息");
+        }
         return;
       }
-      materializeLoading.value = true;
+      materializeDDLPreviewLoading.value = true;
       try {
         const res = await dataModelService().generateMaterializeDDL(
           selectedModel.value!.id!,
@@ -356,15 +433,34 @@ export default defineComponent({
             schemaName: materializeForm.value.schemaName,
             tableName: materializeForm.value.tableName,
             fields: materializeFields.value,
+            dbOptions: { ...materializeDbOptions.value },
           },
         );
-        materializeDDLPreview.value = res.data?.ddl || res.data || "";
-      } catch (err) {
-        alertService.showHttpError(err.response);
+        if (res.data?.success === false) {
+          materializeDDLPreview.value = "";
+          materializeDDLPreviewError.value =
+            res.data?.message || "生成 DDL 失败";
+        } else {
+          materializeDDLPreview.value = res.data?.ddl || res.data || "";
+        }
+      } catch (err: any) {
+        materializeDDLPreview.value = "";
+        materializeDDLPreviewError.value =
+          err?.response?.data?.message || "生成 DDL 失败";
+        if (!silent) {
+          alertService.showHttpError(err.response);
+        }
       } finally {
-        materializeLoading.value = false;
+        materializeDDLPreviewLoading.value = false;
       }
     };
+
+    // 每次切到 SQL 预览页签都重新生成，确保反映最新的字段与高级设置。
+    watch(activeMaterializeTab, (tab) => {
+      if (tab === "sql") {
+        void previewMaterializeDDL(true);
+      }
+    });
 
     const confirmMaterialize = async () => {
       if (!canMaterialize.value) {
@@ -382,6 +478,7 @@ export default defineComponent({
             tableName: materializeForm.value.tableName,
             overwrite: true,
             fields: materializeFields.value,
+            dbOptions: { ...materializeDbOptions.value },
             generateData:
               isTimeDimensionModel.value && materializeGenerateData.value,
             dataStart: materializeDataStart.value || null,
@@ -417,13 +514,35 @@ export default defineComponent({
           };
           updateNode(treeData.value);
         } else {
+          if (
+            hasAdvancedOptions.value &&
+            isMaterializeDbOptionError(result?.message)
+          ) {
+            activeMaterializeTab.value = "advanced";
+          }
           alertService.showError(result?.message || "物化失败");
         }
       } catch (err: any) {
-        alertService.showError(err?.response?.data?.message || "物化失败");
+        const message = err?.response?.data?.message || "物化失败";
+        if (
+          hasAdvancedOptions.value &&
+          isMaterializeDbOptionError(message)
+        ) {
+          activeMaterializeTab.value = "advanced";
+        }
+        alertService.showError(message);
       } finally {
         materializeLoading.value = false;
       }
+    };
+
+    const isMaterializeDbOptionError = (message?: string): boolean => {
+      if (!message) {
+        return false;
+      }
+      return /Doris|KEY 列|分桶|副本|PROPERTIES|表模型|Merge-on-Write|Light Schema|存储介质|压缩|冷却时间/.test(
+        message,
+      );
     };
 
     const regenerateTimeData = async () => {
@@ -950,10 +1069,21 @@ export default defineComponent({
       materializeFields,
       materializeTableExists,
       materializeDDLPreview,
+      materializeDDLPreviewError,
+      materializeDDLPreviewLoading,
       materializePhysicalTypes,
       materializeGenerateData,
       materializeDataStart,
       materializeDataEnd,
+      activeMaterializeTab,
+      materializeOptionDefs,
+      materializeDbOptions,
+      hasAdvancedOptions,
+      hasCustomizedAdvancedOptions,
+      materializeOptionGroups,
+      isMaterializeOptionVisible,
+      getMaterializeFieldOptionValue,
+      setMaterializeFieldOptionValue,
       isTimeDimensionModel,
       canMaterialize,
       modelTypeLabel,

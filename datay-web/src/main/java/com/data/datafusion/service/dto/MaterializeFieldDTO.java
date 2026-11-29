@@ -11,6 +11,8 @@ public class MaterializeFieldDTO implements Serializable {
     private Integer fieldPrecision;
     private Integer fieldScale;
     private Boolean isPrimaryKey;
+    /** 是否允许为空，默认 true；ClickHouse 的 TTL / 版本列等场景需要设为 false。 */
+    private Boolean isNullable = Boolean.TRUE;
     private String description;
 
     public String getFieldName() {
@@ -67,6 +69,14 @@ public class MaterializeFieldDTO implements Serializable {
 
     public void setIsPrimaryKey(Boolean isPrimaryKey) {
         this.isPrimaryKey = isPrimaryKey;
+    }
+
+    public Boolean getIsNullable() {
+        return isNullable;
+    }
+
+    public void setIsNullable(Boolean isNullable) {
+        this.isNullable = isNullable;
     }
 
     public String getDescription() {

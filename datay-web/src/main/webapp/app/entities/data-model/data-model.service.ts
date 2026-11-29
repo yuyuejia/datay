@@ -164,6 +164,21 @@ export default class DataModelService {
     });
   }
 
+  getMaterializeOptions(modelId: string, dataSourceId: string): Promise<any> {
+    return new Promise<any>((resolve, reject) => {
+      axios
+        .get(`${baseApiUrl}/${modelId}/materialize-options`, {
+          params: { dataSourceId },
+        })
+        .then((res) => {
+          resolve(res);
+        })
+        .catch((err) => {
+          reject(err);
+        });
+    });
+  }
+
   getSupportedPhysicalTypes(dataSourceId: string): Promise<any> {
     return new Promise<any>((resolve, reject) => {
       axios

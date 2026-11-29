@@ -41,6 +41,40 @@ public class ClickHouseConverter implements TypeConverter {
 
     private static final DateTimeFormatter DATE_TIME_SPACE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss[.SSSSSSSSS]");
 
+    /** 表引擎，默认 MergeTree。 */
+    public static final String OPTION_ENGINE = "clickhouse.engine";
+    /** 引擎参数，例如 ReplacingMergeTree 的版本列 / SummingMergeTree 的聚合列。 */
+    public static final String OPTION_ENGINE_ARGS = "clickhouse.engineArgs";
+    /** ON CLUSTER 集群名。 */
+    public static final String OPTION_ON_CLUSTER = "clickhouse.onCluster";
+    /** 分区表达式。 */
+    public static final String OPTION_PARTITION_BY = "clickhouse.partitionBy";
+    /** 排序键表达式，留空时使用主键列。 */
+    public static final String OPTION_ORDER_BY = "clickhouse.orderBy";
+    /** 主键表达式。 */
+    public static final String OPTION_PRIMARY_KEY = "clickhouse.primaryKey";
+    /** 采样表达式。 */
+    public static final String OPTION_SAMPLE_BY = "clickhouse.sampleBy";
+    /** TTL 表达式。 */
+    public static final String OPTION_TTL = "clickhouse.ttl";
+    /** SETTINGS，多行 key=value。 */
+    public static final String OPTION_SETTINGS = "clickhouse.settings";
+
+    private static final java.util.Set<String> SUPPORTED_ENGINES = java.util.Set.of(
+        "MergeTree",
+        "ReplacingMergeTree",
+        "SummingMergeTree",
+        "AggregatingMergeTree",
+        "CollapsingMergeTree",
+        "VersionedCollapsingMergeTree"
+    );
+    private static final java.util.Set<String> ENGINES_WITH_ARGS = java.util.Set.of(
+        "ReplacingMergeTree",
+        "SummingMergeTree",
+        "CollapsingMergeTree",
+        "VersionedCollapsingMergeTree"
+    );
+
     @Override
     public ColumnMeta toTargetColumnType(ColumnMeta columnMeta) {
         return toTargetColumnType(columnMeta, null);
@@ -271,15 +305,82 @@ public class ClickHouseConverter implements TypeConverter {
 
     @Override
     public String generateTableDDL(TableMeta tableMeta) {
-        StringBuilder ddl = new StringBuilder("CREATE TABLE ").append(qualifiedTableName(tableMeta)).append(" (\n");
+        Map<String, String> options = tableMeta.getOptions() == null ? Collections.emptyMap() : tableMeta.getOptions();
+        String engine = resolveEngine(options);
+
+        StringBuilder ddl = new StringBuilder("CREATE TABLE ").append(qualifiedTableName(tableMeta));
+        String onCluster = option(options, OPTION_ON_CLUSTER);
+        if (onCluster != null) {
+            if (!onCluster.matches("[A-Za-z0-9_.-]+")) {
+                throw new IllegalArgumentException("ClickHouse 集群名包含非法字符：" + onCluster);
+            }
+            ddl.append(" ON CLUSTER ").append(onCluster);
+        }
+        ddl.append(" (\n");
         for (int i = 0; i < tableMeta.columns().size(); i++) {
             if (i > 0) {
                 ddl.append(",\n");
             }
             ddl.append("  ").append(generateColumnDDL(tableMeta.columns().get(i)));
         }
-        ddl.append("\n) ENGINE = MergeTree\nORDER BY ");
 
+        ddl.append("\n) ENGINE = ").append(engine);
+        String engineArgs = option(options, OPTION_ENGINE_ARGS);
+        if (engineArgs != null) {
+            if (!ENGINES_WITH_ARGS.contains(engine)) {
+                throw new IllegalArgumentException("ClickHouse " + engine + " 引擎不支持参数配置");
+            }
+            validateExpression("引擎参数", engineArgs);
+            ddl.append("(").append(engineArgs).append(")");
+        }
+
+        String partitionBy = option(options, OPTION_PARTITION_BY);
+        if (partitionBy != null) {
+            ddl.append("\nPARTITION BY ").append(resolveExpression(tableMeta, partitionBy));
+        }
+        String primaryKey = option(options, OPTION_PRIMARY_KEY);
+        if (primaryKey != null) {
+            ddl.append("\nPRIMARY KEY ").append(resolveExpression(tableMeta, primaryKey));
+        }
+
+        String orderBy = option(options, OPTION_ORDER_BY);
+        ddl.append("\nORDER BY ").append(orderBy == null ? defaultOrderExpression(tableMeta) : resolveExpression(tableMeta, orderBy));
+
+        String sampleBy = option(options, OPTION_SAMPLE_BY);
+        if (sampleBy != null) {
+            ddl.append("\nSAMPLE BY ").append(resolveExpression(tableMeta, sampleBy));
+        }
+        String ttl = option(options, OPTION_TTL);
+        if (ttl != null) {
+            validateExpression("TTL", ttl);
+            ddl.append("\nTTL ").append(ttl);
+        }
+        String settings = option(options, OPTION_SETTINGS);
+        if (settings != null) {
+            String builtSettings = buildSettings(settings);
+            if (builtSettings != null) {
+                ddl.append("\nSETTINGS ").append(builtSettings);
+            }
+        }
+        return ddl.toString();
+    }
+
+    private String resolveEngine(Map<String, String> options) {
+        String raw = option(options, OPTION_ENGINE);
+        if (raw == null) {
+            return "MergeTree";
+        }
+        for (String engine : SUPPORTED_ENGINES) {
+            if (engine.equalsIgnoreCase(raw)) {
+                return engine;
+            }
+        }
+        throw new IllegalArgumentException(
+            "ClickHouse 表引擎仅支持 " + String.join(" / ", SUPPORTED_ENGINES) + "，当前值：" + raw
+        );
+    }
+
+    private String defaultOrderExpression(TableMeta tableMeta) {
         List<ColumnMeta> orderByColumns = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
             if (column.isPrimaryKey() && !isComplexType(column.getType())) {
@@ -287,18 +388,99 @@ public class ClickHouseConverter implements TypeConverter {
             }
         }
         if (orderByColumns.isEmpty()) {
-            ddl.append("tuple()");
-        } else {
-            ddl.append("(");
-            for (int i = 0; i < orderByColumns.size(); i++) {
-                if (i > 0) {
-                    ddl.append(", ");
-                }
-                ddl.append(quoteIdentifier(orderByColumns.get(i).getName()));
-            }
-            ddl.append(")");
+            return "tuple()";
         }
-        return ddl.toString();
+        List<String> names = new ArrayList<>();
+        for (ColumnMeta column : orderByColumns) {
+            names.add(quoteIdentifier(column.getName()));
+        }
+        return "(" + String.join(", ", names) + ")";
+    }
+
+    /**
+     * 字段名自动加引号；表达式则原样保留，便于使用 toYYYYMM(ts) 这类 ClickHouse 表达式。
+     */
+    private String resolveExpression(TableMeta tableMeta, String raw) {
+        validateExpression("表达式", raw);
+        List<String> parts = splitCsv(raw);
+        boolean allColumns = !parts.isEmpty();
+        for (String part : parts) {
+            if (findColumn(tableMeta, part) == null) {
+                allColumns = false;
+                break;
+            }
+        }
+        if (allColumns) {
+            List<String> names = new ArrayList<>();
+            for (String part : parts) {
+                names.add(quoteIdentifier(findColumn(tableMeta, part).getName()));
+            }
+            return names.size() == 1 ? names.get(0) : "(" + String.join(", ", names) + ")";
+        }
+        return raw;
+    }
+
+    private ColumnMeta findColumn(TableMeta tableMeta, String name) {
+        for (ColumnMeta column : tableMeta.columns()) {
+            if (column.getName().equalsIgnoreCase(name)) {
+                return column;
+            }
+        }
+        return null;
+    }
+
+    private void validateExpression(String label, String value) {
+        if (value.contains(";") || value.contains("--") || value.contains("/*")) {
+            throw new IllegalArgumentException("ClickHouse " + label + "不能包含 SQL 分隔符或注释：" + value);
+        }
+    }
+
+    private String buildSettings(String raw) {
+        List<String> settings = new ArrayList<>();
+        for (String line : raw.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            int separator = trimmed.indexOf('=');
+            if (separator <= 0) {
+                throw new IllegalArgumentException("ClickHouse SETTINGS 需要按 key=value 格式填写，无法解析：" + trimmed);
+            }
+            String key = trimmed.substring(0, separator).trim();
+            String value = trimmed.substring(separator + 1).trim();
+            if (!key.matches("[A-Za-z0-9_]+")) {
+                throw new IllegalArgumentException("ClickHouse SETTINGS 的 key 只能包含字母、数字和下划线：" + key);
+            }
+            if (value.isEmpty()) {
+                throw new IllegalArgumentException("ClickHouse SETTINGS 缺少值：" + key);
+            }
+            validateExpression("SETTINGS", value);
+            settings.add(key + " = " + value);
+        }
+        if (settings.isEmpty()) {
+            return null;
+        }
+        return String.join(", ", settings);
+    }
+
+    private List<String> splitCsv(String raw) {
+        List<String> parts = new ArrayList<>();
+        for (String item : raw.split(",")) {
+            String trimmed = item.trim();
+            if (!trimmed.isEmpty()) {
+                parts.add(trimmed);
+            }
+        }
+        return parts;
+    }
+
+    private String option(Map<String, String> options, String key) {
+        String value = options.get(key);
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     @Override
