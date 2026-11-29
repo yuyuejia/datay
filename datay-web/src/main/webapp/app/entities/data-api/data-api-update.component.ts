@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router';
 import DataSourceService from '@/entities/data-source/data-source.service';
 import ETLTaskDirectoryService from '@/entities/etl-task/etl-task-directory.service';
 import DatasetService from '@/shared/dataset/dataset.service';
+import SqlEditor from '@/components/SqlEditor.vue';
+import { getSqlEditorDialect } from '@/shared/sql/sql-dialect';
 import DataApiService from './data-api.service';
 import {
   DataApi,
@@ -128,6 +130,7 @@ const debugErrorMessage = (error: any): string => {
 
 export default defineComponent({
   name: 'DataApiUpdate',
+  components: { SqlEditor },
   setup() {
     const dataApiService = inject('dataApiService', () => new DataApiService());
     const dataSourceService = inject('dataSourceService', () => new DataSourceService());
@@ -152,6 +155,11 @@ export default defineComponent({
     const loadingSchemas = ref(false);
     const loadingTables = ref(false);
     const loadingColumns = ref(false);
+
+    /** 按当前数据源类型选择自定义 SQL 的高亮/格式化方言。 */
+    const sqlEditorDialect = computed(() =>
+      getSqlEditorDialect(dataSources.value.find((item: any) => String(item.id) === String(dataApi.value.dataSourceId))?.type),
+    );
 
     const apiConfig: Ref<IApiConfig> = ref(createDefaultApiConfig());
     const apiHeadersText = ref('{}');
@@ -559,6 +567,7 @@ export default defineComponent({
       dataSources,
       dataDirectories,
       datasets,
+      sqlEditorDialect,
       directoryTreeOptions,
       selectedDataset,
       schemas,

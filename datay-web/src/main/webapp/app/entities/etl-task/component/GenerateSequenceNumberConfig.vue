@@ -2,32 +2,33 @@
   <el-form name="editForm" label-position="top">
     <el-form-item label="生成模式">
       <el-select v-model="formData.mode" @change="handleModeChange">
-            <el-option value="SEQUENCE" label="序列生成" />
-            <el-option value="DATABASE" label="数据库读取" />
-          </el-select>
+        <el-option value="SEQUENCE" label="序列生成" />
+        <el-option value="DATABASE" label="数据库读取" />
+      </el-select>
       <small class="form-text text-muted"> SEQUENCE: 按配置生成连续序列数; DATABASE: 从数据库读取记录 </small>
     </el-form-item>
 
     <el-form-item v-if="formData.mode === 'SEQUENCE'" label="起始值">
-      <el-input-number :controls="false"  id="startValue" name="startValue" v-model="formData.startValue" placeholder="起始值，支持参数替换如 ${param}" />
+      <el-input-number
+        :controls="false"
+        id="startValue"
+        name="startValue"
+        v-model="formData.startValue"
+        placeholder="起始值，支持参数替换如 ${param}"
+      />
     </el-form-item>
 
     <el-form-item v-if="formData.mode === 'SEQUENCE'" label="生成数量">
-      <el-input-number :controls="false"  id="countValue" name="countValue" v-model="formData.countValue" placeholder="生成序列的数量" />
+      <el-input-number :controls="false" id="countValue" name="countValue" v-model="formData.countValue" placeholder="生成序列的数量" />
     </el-form-item>
 
     <el-form-item v-if="formData.mode === 'SEQUENCE'" label="序列长度">
-      <el-input-number :controls="false"  id="length" name="length" v-model="formData.length" placeholder="0表示不补零，大于0时前面补零" />
+      <el-input-number :controls="false" id="length" name="length" v-model="formData.length" placeholder="0表示不补零，大于0时前面补零" />
       <small class="form-text text-muted"> 例如长度为4时，1会格式化为0001 </small>
     </el-form-item>
 
     <el-form-item v-if="formData.mode === 'DATABASE'" label="数据源">
-      <DataSourceSelector
-        type="source"
-        :datasourceId="formData.sourceId"
-        :schema="formData.schema"
-        @selected="handleDataSourceSelected"
-      />
+      <DataSourceSelector type="source" :datasource-id="formData.sourceId" :schema="formData.schema" @selected="handleDataSourceSelected" />
     </el-form-item>
 
     <el-form-item v-if="formData.mode === 'DATABASE'" label="表名">
@@ -36,24 +37,24 @@
     </el-form-item>
 
     <el-form-item v-if="formData.mode === 'DATABASE'" label="SQL语句">
-      <el-input type="textarea" id="sql" name="sql" v-model="formData.sql" :rows="4" placeholder="请输入SQL语句，可选" />
+      <SqlEditor v-model="formData.sql" dialect="sql" :rows="4" placeholder="请输入SQL语句，可选" />
     </el-form-item>
 
     <el-form-item label="数据格式">
       <el-select v-model="formData.dataFormat">
-            <el-option value="TEXT" label="文本格式 (TEXT)" />
-            <el-option value="JSON_ARRAY" label="JSON数组格式" />
-          </el-select>
+        <el-option value="TEXT" label="文本格式 (TEXT)" />
+        <el-option value="JSON_ARRAY" label="JSON数组格式" />
+      </el-select>
     </el-form-item>
-
   </el-form>
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue';
+import { reactive } from 'vue';
 import { defineProps, defineEmits } from 'vue';
 import { ElMessage } from 'element-plus';
 import DataSourceSelector from '@/components/DataSourceSelector.vue';
+import SqlEditor from '@/components/SqlEditor.vue';
 
 const props = defineProps({
   node: Object,

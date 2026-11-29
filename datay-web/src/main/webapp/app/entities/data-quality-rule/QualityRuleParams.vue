@@ -74,10 +74,11 @@
 
     <template v-else-if="ruleType === 'CUSTOM_SQL'">
       <el-form-item label="自定义 SQL">
-        <el-input
+        <SqlEditor
           v-model="config.sql"
-          type="textarea"
+          dialect="sql"
           :rows="4"
+          :show-fullscreen="false"
           placeholder="单条 SELECT，需返回 invalid_rows 列。可直接使用当前检核的源表名和字段。"
         />
       </el-form-item>
@@ -96,6 +97,8 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+
+import SqlEditor from '@/components/SqlEditor.vue';
 
 const props = defineProps<{
   ruleType?: string;

@@ -160,11 +160,11 @@
 
       <div v-else-if="dataApi.sourceType === SOURCE_TYPE_SQL" class="source-block">
         <el-form-item label="自定义 SQL" required>
-          <el-input
-            type="textarea"
-            class="code-area"
+          <SqlEditor
             v-model="dataApi.sqlText"
+            :dialect="sqlEditorDialect"
             :rows="10"
+            :show-fullscreen="false"
             placeholder="只读 SQL，例如：SELECT * FROM orders WHERE status = ${status}"
           />
         </el-form-item>

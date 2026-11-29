@@ -1,25 +1,21 @@
 <template>
   <el-form name="editForm" label-position="top">
     <el-form-item label="数据源">
-      <DataSourceSelector
-        type="source"
-        :datasourceId="formData.sourceId"
-        :schema="formData.schema"
-        @selected="handleDataSourceSelected"
-      />
+      <DataSourceSelector type="source" :datasource-id="formData.sourceId" :schema="formData.schema" @selected="handleDataSourceSelected" />
     </el-form-item>
     <el-form-item label="SQL语句">
-      <el-input type="textarea" id="sql" name="sql" v-model="formData.sql" :rows="8" :maxlength="5000" placeholder="请输入要执行的SQL语句" />
+      <SqlEditor v-model="formData.sql" dialect="sql" :rows="8" :maxlength="5000" placeholder="请输入要执行的SQL语句" />
       <small class="form-text text-muted"> 支持DDL、DML等各种SQL操作，如CREATE TABLE, INSERT, UPDATE等 </small>
     </el-form-item>
   </el-form>
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue';
+import { reactive } from 'vue';
 import { defineProps, defineEmits } from 'vue';
 import { ElMessage } from 'element-plus';
 import DataSourceSelector from '@/components/DataSourceSelector.vue';
+import SqlEditor from '@/components/SqlEditor.vue';
 
 const props = defineProps({
   node: Object,
