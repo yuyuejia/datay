@@ -4,9 +4,9 @@
   "meta": {
     "name": "DataY 快速入门应用",
     "code": "datay_quickstart_app",
-    "description": "DataY 入门教学资产包：2 个开箱即用的 DuckDB 数据源（源库 + 数仓）、可绑定的 MySQL / PostgreSQL CDC 演示数据源与本地 DuckLake 数据源、4 种常见类型的数据模型（时间维度/层级维度/普通维度/DWD 事实表 + ADS 汇总）、4 个 JdbcInput→ModelWrite 同步 ETL、1 个属性路由（RouteOnAttribute）分流演示 ETL、4 个常用处理 ETL（DataTransform 清洗转换 / Join 多表关联 / StreamSqlUnit SQL 聚合 / 增量同步）、1 个 MySQL Binlog CDC 实时同步演示 ETL、1 个 PostgreSQL CDC 实时入湖（DuckLake）演示 ETL、1 个决策模型工单分派演示 ETL、2 个 SQL 任务（ODS 样例数据与 ADS 汇总）与 1 个一键编排任务，并预置 4 个入门指标、1 个 SQL 分析数据集、1 个标准分析看板和 1 个 1920×1080 暗色大屏看板（均含中国省级销售地图）。初始化后在「任务编排」中运行 qs_daily_orchestration，即可跑通「数据源 → ETL → 数据模型 → SQL 任务 → 任务编排 → 分析看板」的完整链路；CDC、DuckLake 入湖与决策模型演示任务独立运行，分别依赖本地 MySQL / PostgreSQL / Ollama。新增 1 个数据质量检核任务和 1 个包含 DataQualityCheck 组件的 ETL 任务。",
+    "description": "DataY 入门教学资产包：2 个开箱即用的 DuckDB 数据源（源库 + 数仓）、可绑定的 MySQL / PostgreSQL CDC 演示数据源与本地 DuckLake 数据源、4 种常见类型的数据模型（时间维度/层级维度/普通维度/DWD 事实表 + ADS 汇总）、4 个 JdbcInput→ModelWrite 同步 ETL、1 个属性路由（RouteOnAttribute）分流演示 ETL、4 个常用处理 ETL（DataTransform 清洗转换 / Join 多表关联 / StreamSqlUnit SQL 聚合 / 增量同步）、1 个 MySQL Binlog CDC 实时同步演示 ETL、1 个 PostgreSQL CDC 实时入湖（DuckLake）演示 ETL、1 个决策模型工单分派演示 ETL、2 个 SQL 任务（ODS 样例数据与 ADS 汇总）与 1 个一键编排任务，并预置 4 个入门指标、6 个 SQL 分析数据集、1 个标准分析看板、2 个 1920×1080 大屏看板（含中国省级销售地图和「数字孪生与三维模型系统」3D 大屏）。初始化后在「任务编排」中运行 qs_daily_orchestration，即可跑通「数据源 → ETL → 数据模型 → SQL 任务 → 任务编排 → 分析看板」的完整链路；CDC、DuckLake 入湖与决策模型演示任务独立运行，分别依赖本地 MySQL / PostgreSQL / Ollama。新增 1 个数据质量检核任务和 1 个包含 DataQualityCheck 组件的 ETL 任务。",
     "category": "快速入门",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "source": "SYSTEM"
   },
   "dataSources": [
@@ -646,6 +646,191 @@
           "order_count": "订单数",
           "province": "省份"
         }
+      }
+    },
+    {
+      "oldId": 9610,
+      "dataSourceOldId": 9000,
+      "name": "数字孪生-环境监测趋势",
+      "code": "qs_dataset_digital_twin_trend",
+      "description": "12 个月气-水-土监测趋势（SQL VALUES 演示数据）",
+      "type": "SQL",
+      "status": "ENABLED",
+      "definition": {
+        "sql": "SELECT * FROM (VALUES ('01',42,30,55,62,12,88), ('02',46,33,58,64,11,89), ('03',52,31,61,63,10,90), ('04',49,36,57,66,13,89), ('05',57,38,63,68,9,91), ('06',61,35,60,67,8,92), ('07',58,40,66,70,10,91), ('08',63,42,69,72,7,93), ('09',60,39,64,71,9,94), ('10',66,44,71,74,8,93), ('11',69,46,68,76,6,95), ('12',64,43,73,75,7,96)) AS t(month, soil, water, voc, score, latency, accuracy) ORDER BY month",
+        "params": []
+      },
+      "fields": {
+        "columns": [
+          {
+            "name": "month",
+            "type": "VARCHAR",
+            "description": "月份"
+          },
+          {
+            "name": "soil",
+            "type": "INTEGER",
+            "description": "土壤气"
+          },
+          {
+            "name": "water",
+            "type": "INTEGER",
+            "description": "地下水"
+          },
+          {
+            "name": "voc",
+            "type": "INTEGER",
+            "description": "VOC"
+          },
+          {
+            "name": "score",
+            "type": "INTEGER",
+            "description": "模型评分"
+          },
+          {
+            "name": "latency",
+            "type": "INTEGER",
+            "description": "时延"
+          },
+          {
+            "name": "accuracy",
+            "type": "INTEGER",
+            "description": "准确率"
+          }
+        ]
+      }
+    },
+    {
+      "oldId": 9611,
+      "dataSourceOldId": 9000,
+      "name": "数字孪生-污染迁移构成",
+      "code": "qs_dataset_digital_twin_transport",
+      "description": "污染迁移介质占比（SQL VALUES 演示数据）",
+      "type": "SQL",
+      "status": "ENABLED",
+      "definition": {
+        "sql": "SELECT * FROM (VALUES ('土壤气',38),('地下水',27),('地表水',21),('大气沉降',14)) AS t(name, value) ORDER BY value DESC",
+        "params": []
+      },
+      "fields": {
+        "columns": [
+          {
+            "name": "name",
+            "type": "VARCHAR",
+            "description": "迁移介质"
+          },
+          {
+            "name": "value",
+            "type": "INTEGER",
+            "description": "占比"
+          }
+        ]
+      }
+    },
+    {
+      "oldId": 9612,
+      "dataSourceOldId": 9000,
+      "name": "数字孪生-三维场景点位",
+      "code": "qs_dataset_digital_twin_scene",
+      "description": "3D 场景 POI 的状态与数值（SQL VALUES 演示数据）",
+      "type": "SQL",
+      "status": "ENABLED",
+      "definition": {
+        "sql": "SELECT * FROM (VALUES ('site','normal',32),('plume','warning',64),('geology','normal',18),('prediction','normal',76),('risk','alarm',92)) AS t(poi_id, status, value)",
+        "params": []
+      },
+      "fields": {
+        "columns": [
+          {
+            "name": "poi_id",
+            "type": "VARCHAR",
+            "description": "点位 ID"
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR",
+            "description": "状态"
+          },
+          {
+            "name": "value",
+            "type": "INTEGER",
+            "description": "数值"
+          }
+        ]
+      }
+    },
+    {
+      "oldId": 9613,
+      "dataSourceOldId": 9000,
+      "name": "数字孪生-风险预警清单",
+      "code": "qs_dataset_digital_twin_risk",
+      "description": "风险项、等级、状态与数量（SQL VALUES 演示数据）",
+      "type": "SQL",
+      "status": "ENABLED",
+      "definition": {
+        "sql": "SELECT * FROM (VALUES ('土壤气 VOC 超标','高','待处置',92),('地下水羽流扩散','中','处置中',64),('监测设备离线','低','已派单',18),('修复效果偏差','中','复核中',47),('雨污分流异常','低','已关闭',12)) AS t(item, level, status, value) ORDER BY value DESC",
+        "params": []
+      },
+      "fields": {
+        "columns": [
+          {
+            "name": "item",
+            "type": "VARCHAR",
+            "description": "风险项"
+          },
+          {
+            "name": "level",
+            "type": "VARCHAR",
+            "description": "等级"
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR",
+            "description": "状态"
+          },
+          {
+            "name": "value",
+            "type": "INTEGER",
+            "description": "数量"
+          }
+        ]
+      }
+    },
+    {
+      "oldId": 9614,
+      "dataSourceOldId": 9000,
+      "name": "数字孪生-核心指标",
+      "code": "qs_dataset_digital_twin_kpi",
+      "description": "监测点位/在线设备/今日预警等单行指标（SQL VALUES 演示数据）",
+      "type": "SQL",
+      "status": "ENABLED",
+      "definition": {
+        "sql": "SELECT 128 AS monitor_points, 96 AS online_devices, 9 AS alerts, 6 AS closed",
+        "params": []
+      },
+      "fields": {
+        "columns": [
+          {
+            "name": "monitor_points",
+            "type": "INTEGER",
+            "description": "监测点位"
+          },
+          {
+            "name": "online_devices",
+            "type": "INTEGER",
+            "description": "在线设备"
+          },
+          {
+            "name": "alerts",
+            "type": "INTEGER",
+            "description": "今日预警"
+          },
+          {
+            "name": "closed",
+            "type": "INTEGER",
+            "description": "已处置"
+          }
+        ]
       }
     }
   ],
@@ -1390,6 +1575,1309 @@
         ],
         "filters": [],
         "version": 2
+      }
+    },
+    {
+      "oldId": 9702,
+      "dataSourceOldId": 9000,
+      "name": "数字孪生与三维模型系统大屏",
+      "code": "qs_dashboard_digital_twin_screen",
+      "description": "1920×1080 数字孪生大屏：中央 3D 场景、左右监测图表/KPI/风险表、HUD 底图与双中台流程，数据来自 5 个 SQL 演示数据集。",
+      "status": "ENABLED",
+      "spec": {
+        "version": 2,
+        "title": "数字孪生与三维模型系统（演示）",
+        "layout": {
+          "mode": "screen",
+          "rowHeight": 20,
+          "screen": {
+            "width": 1920,
+            "height": 1080,
+            "fitMode": "stretch",
+            "theme": "dark",
+            "themePreset": "tech-blue",
+            "autoRefreshSeconds": 0,
+            "canvas": {
+              "unit": "px",
+              "padding": 0,
+              "gap": 0
+            },
+            "background": {
+              "type": "image",
+              "imagePath": "/content/images/digital-twin-hud.png",
+              "imageContentType": "image/png"
+            }
+          }
+        },
+        "datasets": [
+          {
+            "id": "ds_trend",
+            "name": "数字孪生-环境监测趋势",
+            "type": "SQL",
+            "refId": 9610
+          },
+          {
+            "id": "ds_transport",
+            "name": "数字孪生-污染迁移构成",
+            "type": "SQL",
+            "refId": 9611
+          },
+          {
+            "id": "ds_scene",
+            "name": "数字孪生-三维场景点位",
+            "type": "SQL",
+            "refId": 9612
+          },
+          {
+            "id": "ds_risk",
+            "name": "数字孪生-风险预警清单",
+            "type": "SQL",
+            "refId": 9613
+          },
+          {
+            "id": "ds_kpi",
+            "name": "数字孪生-核心指标",
+            "type": "SQL",
+            "refId": 9614
+          }
+        ],
+        "widgets": [
+          {
+            "id": "screen_title",
+            "type": "title",
+            "layout": {
+              "x": 567,
+              "y": 2,
+              "w": 800,
+              "h": 68
+            },
+            "props": {
+              "text": "数字孪生与三维模型系统",
+              "subText": "气-水-土立体感知 · 三维数字底座 · 模型自动化闭环",
+              "align": "center",
+              "frame": "none"
+            },
+            "style": {
+              "title": {
+                "fontSize": 30,
+                "fontWeight": 600,
+                "letterSpacing": 4,
+                "color": "#d8ecff"
+              }
+            }
+          },
+          {
+            "id": "screen_clock",
+            "type": "clock",
+            "layout": {
+              "x": 28,
+              "y": 14,
+              "w": 250,
+              "h": 26
+            },
+            "props": {
+              "format": "date-week"
+            },
+            "style": {
+              "title": {
+                "fontSize": 12,
+                "color": "#9fd3ff"
+              }
+            }
+          },
+          {
+            "id": "kpi_monitor",
+            "type": "kpi",
+            "title": "",
+            "datasetId": "ds_kpi",
+            "layout": {
+              "x": 36,
+              "y": 344,
+              "w": 160,
+              "h": 148
+            },
+            "encode": {
+              "measures": [
+                {
+                  "field": "monitor_points",
+                  "agg": "sum",
+                  "role": "value"
+                }
+              ]
+            },
+            "format": {
+              "precision": 0
+            },
+            "style": {
+              "card": {
+                "preset": "tech-corner",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 8
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "kpi": {
+                "label": "监测点位",
+                "layout": "label-top",
+                "value": {
+                  "fontSize": 34,
+                  "color": "#7fe3ff",
+                  "fontFamily": "number-digital",
+                  "bold": true
+                },
+                "unit": {
+                  "text": "个",
+                  "fontSize": 12,
+                  "color": "#8fb6d6"
+                },
+                "animate": true,
+                "decimals": 0
+              }
+            }
+          },
+          {
+            "id": "kpi_online",
+            "type": "kpi",
+            "title": "",
+            "datasetId": "ds_kpi",
+            "layout": {
+              "x": 204,
+              "y": 344,
+              "w": 160,
+              "h": 148
+            },
+            "encode": {
+              "measures": [
+                {
+                  "field": "online_devices",
+                  "agg": "sum",
+                  "role": "value"
+                }
+              ]
+            },
+            "format": {
+              "precision": 0
+            },
+            "style": {
+              "card": {
+                "preset": "tech-corner",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 8
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "kpi": {
+                "label": "在线设备",
+                "layout": "label-top",
+                "value": {
+                  "fontSize": 34,
+                  "color": "#7fe3ff",
+                  "fontFamily": "number-digital",
+                  "bold": true
+                },
+                "unit": {
+                  "text": "台",
+                  "fontSize": 12,
+                  "color": "#8fb6d6"
+                },
+                "animate": true,
+                "decimals": 0
+              }
+            }
+          },
+          {
+            "id": "kpi_alerts",
+            "type": "kpi",
+            "title": "",
+            "datasetId": "ds_kpi",
+            "layout": {
+              "x": 372,
+              "y": 344,
+              "w": 176,
+              "h": 148
+            },
+            "encode": {
+              "measures": [
+                {
+                  "field": "alerts",
+                  "agg": "sum",
+                  "role": "value"
+                }
+              ]
+            },
+            "format": {
+              "precision": 0
+            },
+            "style": {
+              "card": {
+                "preset": "tech-corner",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 8
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "kpi": {
+                "label": "今日预警",
+                "layout": "label-top",
+                "value": {
+                  "fontSize": 34,
+                  "color": "#7fe3ff",
+                  "fontFamily": "number-digital",
+                  "bold": true
+                },
+                "unit": {
+                  "text": "条",
+                  "fontSize": 12,
+                  "color": "#8fb6d6"
+                },
+                "animate": true,
+                "decimals": 0
+              }
+            }
+          },
+          {
+            "id": "chart_trend",
+            "type": "echarts",
+            "title": "",
+            "datasetId": "ds_trend",
+            "layout": {
+              "x": 36,
+              "y": 140,
+              "w": 320,
+              "h": 190
+            },
+            "encode": {
+              "dimensions": [
+                {
+                  "field": "month",
+                  "role": "x"
+                }
+              ],
+              "measures": [
+                {
+                  "field": "soil",
+                  "agg": "sum",
+                  "role": "y",
+                  "name": "土壤气"
+                },
+                {
+                  "field": "water",
+                  "agg": "sum",
+                  "role": "y",
+                  "name": "地下水"
+                }
+              ],
+              "groupBy": true,
+              "sortField": "month",
+              "sortOrder": "asc"
+            },
+            "chart": {
+              "type": "line",
+              "subtype": "smooth",
+              "series": [
+                {
+                  "measure": "soil",
+                  "type": "line",
+                  "axis": "left",
+                  "name": "土壤气"
+                },
+                {
+                  "measure": "water",
+                  "type": "line",
+                  "axis": "left",
+                  "name": "地下水"
+                }
+              ]
+            },
+            "style": {
+              "card": {
+                "preset": "none",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 0,
+                "border": {
+                  "radius": 0
+                }
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "chart": {
+                "preset": "tech",
+                "gradient": true,
+                "glow": true,
+                "showLegend": true,
+                "showLabel": false,
+                "legendPosition": "top",
+                "legendFontSize": 8,
+                "axisTitleFontSize": 8,
+                "labelFontSize": 8,
+                "xAxis": {
+                  "labelFontSize": 8,
+                  "grid": false
+                },
+                "yAxis": {
+                  "labelFontSize": 8,
+                  "grid": true,
+                  "gridStyle": "dashed"
+                }
+              }
+            },
+            "echartsOption": {
+              "grid": {
+                "left": 34,
+                "right": 12,
+                "top": 20,
+                "bottom": 24
+              },
+              "series": []
+            }
+          },
+          {
+            "id": "chart_transport",
+            "type": "echarts",
+            "title": "",
+            "datasetId": "ds_transport",
+            "layout": {
+              "x": 368,
+              "y": 140,
+              "w": 180,
+              "h": 190
+            },
+            "encode": {
+              "dimensions": [
+                {
+                  "field": "name",
+                  "role": "x"
+                }
+              ],
+              "measures": [
+                {
+                  "field": "value",
+                  "agg": "sum",
+                  "role": "y"
+                }
+              ],
+              "groupBy": false,
+              "sortField": "value",
+              "sortOrder": "desc"
+            },
+            "chart": {
+              "type": "donut"
+            },
+            "style": {
+              "card": {
+                "preset": "none",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 0,
+                "border": {
+                  "radius": 0
+                }
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "chart": {
+                "preset": "tech",
+                "gradient": true,
+                "glow": true,
+                "showLegend": false,
+                "showLabel": true,
+                "legendPosition": "top",
+                "legendFontSize": 8,
+                "axisTitleFontSize": 8,
+                "labelFontSize": 8,
+                "xAxis": {
+                  "labelFontSize": 8,
+                  "grid": false
+                },
+                "yAxis": {
+                  "labelFontSize": 8,
+                  "grid": true,
+                  "gridStyle": "dashed"
+                }
+              }
+            },
+            "echartsOption": {
+              "series": []
+            }
+          },
+          {
+            "id": "chart_voc",
+            "type": "echarts",
+            "title": "",
+            "datasetId": "ds_trend",
+            "layout": {
+              "x": 36,
+              "y": 576,
+              "w": 250,
+              "h": 180
+            },
+            "encode": {
+              "dimensions": [
+                {
+                  "field": "month",
+                  "role": "x"
+                }
+              ],
+              "measures": [
+                {
+                  "field": "voc",
+                  "agg": "sum",
+                  "role": "y",
+                  "name": "VOC"
+                }
+              ],
+              "groupBy": true,
+              "sortField": "month",
+              "sortOrder": "asc"
+            },
+            "chart": {
+              "type": "bar",
+              "series": [
+                {
+                  "measure": "voc",
+                  "type": "bar",
+                  "axis": "left",
+                  "name": "VOC"
+                }
+              ],
+              "orientation": "vertical"
+            },
+            "style": {
+              "card": {
+                "preset": "none",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 0,
+                "border": {
+                  "radius": 0
+                }
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "chart": {
+                "preset": "tech",
+                "gradient": true,
+                "glow": true,
+                "showLegend": false,
+                "showLabel": false,
+                "legendPosition": "top",
+                "legendFontSize": 8,
+                "axisTitleFontSize": 8,
+                "labelFontSize": 8,
+                "xAxis": {
+                  "labelFontSize": 8,
+                  "grid": false
+                },
+                "yAxis": {
+                  "labelFontSize": 8,
+                  "grid": true,
+                  "gridStyle": "dashed"
+                }
+              }
+            },
+            "echartsOption": {
+              "grid": {
+                "left": 34,
+                "right": 12,
+                "top": 20,
+                "bottom": 24
+              },
+              "series": []
+            }
+          },
+          {
+            "id": "chart_edge",
+            "type": "echarts",
+            "title": "",
+            "datasetId": "ds_trend",
+            "layout": {
+              "x": 296,
+              "y": 576,
+              "w": 252,
+              "h": 180
+            },
+            "encode": {
+              "dimensions": [
+                {
+                  "field": "month",
+                  "role": "x"
+                }
+              ],
+              "measures": [
+                {
+                  "field": "latency",
+                  "agg": "sum",
+                  "role": "y",
+                  "name": "时延"
+                },
+                {
+                  "field": "accuracy",
+                  "agg": "sum",
+                  "role": "y",
+                  "name": "准确率"
+                }
+              ],
+              "groupBy": true,
+              "sortField": "month",
+              "sortOrder": "asc"
+            },
+            "chart": {
+              "type": "line",
+              "subtype": "smooth",
+              "series": [
+                {
+                  "measure": "latency",
+                  "type": "line",
+                  "axis": "left",
+                  "name": "时延"
+                },
+                {
+                  "measure": "accuracy",
+                  "type": "line",
+                  "axis": "left",
+                  "name": "准确率"
+                }
+              ]
+            },
+            "style": {
+              "card": {
+                "preset": "none",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 0,
+                "border": {
+                  "radius": 0
+                }
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "chart": {
+                "preset": "tech",
+                "gradient": true,
+                "glow": true,
+                "showLegend": true,
+                "showLabel": false,
+                "legendPosition": "top",
+                "legendFontSize": 8,
+                "axisTitleFontSize": 8,
+                "labelFontSize": 8,
+                "xAxis": {
+                  "labelFontSize": 8,
+                  "grid": false
+                },
+                "yAxis": {
+                  "labelFontSize": 8,
+                  "grid": true,
+                  "gridStyle": "dashed"
+                }
+              }
+            },
+            "echartsOption": {
+              "grid": {
+                "left": 34,
+                "right": 12,
+                "top": 20,
+                "bottom": 24
+              },
+              "series": []
+            }
+          },
+          {
+            "id": "scene3d",
+            "type": "scene3d",
+            "title": "",
+            "datasetId": "ds_scene",
+            "layout": {
+              "x": 590,
+              "y": 92,
+              "w": 755,
+              "h": 649
+            },
+            "scene3d": {
+              "source": "demo",
+              "model": {
+                "scale": 1.0,
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "camera": {
+                "fov": 38.0,
+                "position": [
+                  39.0,
+                  33.0,
+                  45.0
+                ],
+                "target": [
+                  0.0,
+                  2.0,
+                  0.0
+                ],
+                "minDistance": 10.0,
+                "maxDistance": 140.0
+              },
+              "bookmarks": [
+                {
+                  "id": "design",
+                  "label": "方案设计区",
+                  "position": [
+                    39.0,
+                    33.0,
+                    45.0
+                  ],
+                  "target": [
+                    0.0,
+                    2.0,
+                    0.0
+                  ]
+                },
+                {
+                  "id": "build",
+                  "label": "施工建造区",
+                  "position": [
+                    18.0,
+                    14.0,
+                    21.0
+                  ],
+                  "target": [
+                    -1.0,
+                    3.0,
+                    0.0
+                  ]
+                },
+                {
+                  "id": "base",
+                  "label": "三维可视化数字底座",
+                  "position": [
+                    -25.0,
+                    18.0,
+                    21.0
+                  ],
+                  "target": [
+                    -4.0,
+                    1.0,
+                    3.0
+                  ]
+                },
+                {
+                  "id": "model",
+                  "label": "污染建模区",
+                  "position": [
+                    9.0,
+                    25.0,
+                    30.0
+                  ],
+                  "target": [
+                    0.0,
+                    1.0,
+                    2.0
+                  ]
+                },
+                {
+                  "id": "monitor",
+                  "label": "拆除监测区",
+                  "position": [
+                    -5.0,
+                    16.0,
+                    -27.0
+                  ],
+                  "target": [
+                    0.0,
+                    1.0,
+                    -2.0
+                  ]
+                }
+              ],
+              "pois": [
+                {
+                  "id": "site",
+                  "label": "场地实景模型",
+                  "position": [
+                    -12.0,
+                    5.4,
+                    -8.0
+                  ],
+                  "offset": [
+                    -120.0,
+                    -92.0
+                  ],
+                  "size": 1.1
+                },
+                {
+                  "id": "plume",
+                  "label": "污染羽流模型",
+                  "position": [
+                    -1.0,
+                    7.6,
+                    2.0
+                  ],
+                  "offset": [
+                    -30.0,
+                    -132.0
+                  ],
+                  "size": 1.2
+                },
+                {
+                  "id": "geology",
+                  "label": "地层结构模型",
+                  "position": [
+                    9.0,
+                    7.2,
+                    -3.0
+                  ],
+                  "offset": [
+                    72.0,
+                    -82.0
+                  ],
+                  "size": 1.1
+                },
+                {
+                  "id": "prediction",
+                  "label": "修复效果预测",
+                  "position": [
+                    12.0,
+                    6.4,
+                    7.0
+                  ],
+                  "offset": [
+                    96.0,
+                    -32.0
+                  ],
+                  "size": 1.1
+                },
+                {
+                  "id": "risk",
+                  "label": "风险预警",
+                  "position": [
+                    2.0,
+                    4.8,
+                    10.0
+                  ],
+                  "offset": [
+                    -150.0,
+                    -28.0
+                  ],
+                  "size": 1.3
+                }
+              ],
+              "mapping": {
+                "keyField": "poi_id",
+                "valueField": "value",
+                "statusField": "status",
+                "unit": "",
+                "thresholds": []
+              },
+              "options": {
+                "showLabels": true,
+                "showTabs": true,
+                "showLegend": true,
+                "autoRotate": false,
+                "autoFit": false,
+                "showGlassBox": true,
+                "transparentBackground": true
+              }
+            },
+            "style": {
+              "card": {
+                "preset": "none",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 0,
+                "border": {
+                  "radius": 0
+                }
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              }
+            },
+            "interaction": {
+              "clickAction": "none"
+            }
+          },
+          {
+            "id": "chart_model",
+            "type": "echarts",
+            "title": "",
+            "datasetId": "ds_trend",
+            "layout": {
+              "x": 1370,
+              "y": 140,
+              "w": 516,
+              "h": 180
+            },
+            "encode": {
+              "dimensions": [
+                {
+                  "field": "month",
+                  "role": "x"
+                }
+              ],
+              "measures": [
+                {
+                  "field": "score",
+                  "agg": "sum",
+                  "role": "y",
+                  "name": "模型评分"
+                }
+              ],
+              "groupBy": true,
+              "sortField": "month",
+              "sortOrder": "asc"
+            },
+            "chart": {
+              "type": "area",
+              "subtype": "smooth",
+              "series": [
+                {
+                  "measure": "score",
+                  "type": "area",
+                  "axis": "left",
+                  "name": "模型评分"
+                }
+              ]
+            },
+            "style": {
+              "card": {
+                "preset": "none",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 0,
+                "border": {
+                  "radius": 0
+                }
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "chart": {
+                "preset": "tech",
+                "gradient": true,
+                "glow": true,
+                "showLegend": false,
+                "showLabel": false,
+                "legendPosition": "top",
+                "legendFontSize": 8,
+                "axisTitleFontSize": 8,
+                "labelFontSize": 8,
+                "xAxis": {
+                  "labelFontSize": 8,
+                  "grid": false
+                },
+                "yAxis": {
+                  "labelFontSize": 8,
+                  "grid": true,
+                  "gridStyle": "dashed"
+                }
+              }
+            },
+            "echartsOption": {
+              "grid": {
+                "left": 34,
+                "right": 12,
+                "top": 20,
+                "bottom": 24
+              },
+              "yAxis": {
+                "type": "value",
+                "min": 50,
+                "max": 80
+              },
+              "series": []
+            }
+          },
+          {
+            "id": "chart_migration",
+            "type": "echarts",
+            "title": "",
+            "datasetId": "ds_transport",
+            "layout": {
+              "x": 1370,
+              "y": 396,
+              "w": 240,
+              "h": 180
+            },
+            "encode": {
+              "dimensions": [
+                {
+                  "field": "name",
+                  "role": "x"
+                }
+              ],
+              "measures": [
+                {
+                  "field": "value",
+                  "agg": "sum",
+                  "role": "y"
+                }
+              ],
+              "groupBy": false,
+              "sortField": "value",
+              "sortOrder": "desc"
+            },
+            "chart": {
+              "type": "donut"
+            },
+            "style": {
+              "card": {
+                "preset": "none",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 0,
+                "border": {
+                  "radius": 0
+                }
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "chart": {
+                "preset": "tech",
+                "gradient": true,
+                "glow": true,
+                "showLegend": false,
+                "showLabel": true,
+                "legendPosition": "top",
+                "legendFontSize": 8,
+                "axisTitleFontSize": 8,
+                "labelFontSize": 8,
+                "xAxis": {
+                  "labelFontSize": 8,
+                  "grid": false
+                },
+                "yAxis": {
+                  "labelFontSize": 8,
+                  "grid": true,
+                  "gridStyle": "dashed"
+                }
+              }
+            },
+            "echartsOption": {
+              "series": []
+            }
+          },
+          {
+            "id": "chart_risk",
+            "type": "echarts",
+            "title": "",
+            "datasetId": "ds_risk",
+            "layout": {
+              "x": 1616,
+              "y": 396,
+              "w": 268,
+              "h": 180
+            },
+            "encode": {
+              "dimensions": [
+                {
+                  "field": "item",
+                  "role": "x"
+                }
+              ],
+              "measures": [
+                {
+                  "field": "value",
+                  "agg": "sum",
+                  "role": "y"
+                }
+              ],
+              "groupBy": true,
+              "sortField": "value",
+              "sortOrder": "desc"
+            },
+            "chart": {
+              "type": "bar",
+              "orientation": "horizontal",
+              "series": [
+                {
+                  "measure": "value",
+                  "type": "bar",
+                  "axis": "left",
+                  "name": "value"
+                }
+              ]
+            },
+            "style": {
+              "card": {
+                "preset": "none",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 0,
+                "border": {
+                  "radius": 0
+                }
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "chart": {
+                "preset": "tech",
+                "gradient": true,
+                "glow": true,
+                "showLegend": false,
+                "showLabel": false,
+                "legendPosition": "top",
+                "legendFontSize": 8,
+                "axisTitleFontSize": 8,
+                "labelFontSize": 8,
+                "xAxis": {
+                  "labelFontSize": 8,
+                  "grid": false
+                },
+                "yAxis": {
+                  "show": false,
+                  "labelFontSize": 8,
+                  "grid": false
+                }
+              }
+            },
+            "echartsOption": {
+              "grid": {
+                "left": 8,
+                "right": 12,
+                "top": 8,
+                "bottom": 24
+              },
+              "series": []
+            }
+          },
+          {
+            "id": "table_risk",
+            "type": "table",
+            "title": "",
+            "datasetId": "ds_risk",
+            "layout": {
+              "x": 1370,
+              "y": 640,
+              "w": 516,
+              "h": 240
+            },
+            "encode": {
+              "dimensions": [
+                {
+                  "field": "item",
+                  "role": "row"
+                }
+              ],
+              "measures": [
+                {
+                  "field": "value",
+                  "agg": "sum",
+                  "role": "value"
+                }
+              ],
+              "columns": [
+                {
+                  "field": "item",
+                  "label": "风险项"
+                },
+                {
+                  "field": "level",
+                  "label": "等级"
+                },
+                {
+                  "field": "status",
+                  "label": "状态"
+                },
+                {
+                  "field": "value",
+                  "label": "数量"
+                }
+              ]
+            },
+            "formatRules": [
+              {
+                "operator": "gte",
+                "value": 80.0,
+                "color": "#ff7875",
+                "bold": true
+              },
+              {
+                "operator": "between",
+                "value": 40.0,
+                "value2": 79.0,
+                "color": "#ffd666"
+              }
+            ],
+            "style": {
+              "card": {
+                "preset": "none",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 0,
+                "border": {
+                  "radius": 0
+                }
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              }
+            }
+          },
+          {
+            "id": "chart_brain",
+            "type": "echarts",
+            "title": "",
+            "datasetId": "ds_trend",
+            "layout": {
+              "x": 1370,
+              "y": 936,
+              "w": 516,
+              "h": 96
+            },
+            "encode": {
+              "dimensions": [
+                {
+                  "field": "month",
+                  "role": "x"
+                }
+              ],
+              "measures": [
+                {
+                  "field": "accuracy",
+                  "agg": "sum",
+                  "role": "y",
+                  "name": "平台准确率"
+                }
+              ],
+              "groupBy": true,
+              "sortField": "month",
+              "sortOrder": "asc"
+            },
+            "chart": {
+              "type": "area",
+              "subtype": "smooth",
+              "series": [
+                {
+                  "measure": "accuracy",
+                  "type": "area",
+                  "axis": "left",
+                  "name": "平台准确率"
+                }
+              ]
+            },
+            "style": {
+              "card": {
+                "preset": "none",
+                "fill": {
+                  "type": "none"
+                },
+                "padding": 0,
+                "border": {
+                  "radius": 0
+                }
+              },
+              "title": {
+                "show": false
+              },
+              "body": {
+                "padding": 0
+              },
+              "chart": {
+                "preset": "tech",
+                "gradient": true,
+                "glow": true,
+                "showLegend": false,
+                "showLabel": false,
+                "legendPosition": "top",
+                "legendFontSize": 8,
+                "axisTitleFontSize": 8,
+                "labelFontSize": 8,
+                "xAxis": {
+                  "labelFontSize": 8,
+                  "grid": false
+                },
+                "yAxis": {
+                  "labelFontSize": 8,
+                  "grid": true,
+                  "gridStyle": "dashed"
+                }
+              }
+            },
+            "echartsOption": {
+              "grid": {
+                "left": 34,
+                "right": 12,
+                "top": 20,
+                "bottom": 24
+              },
+              "yAxis": {
+                "type": "value",
+                "min": 80,
+                "max": 100
+              },
+              "series": []
+            }
+          }
+        ],
+        "filters": [],
+        "description": "参考图片复刻：三维场景 + 左右数据面板 + 双中台流程 HUD"
       }
     }
   ],
@@ -2646,14 +4134,14 @@
     "modelFields": 33,
     "metricDirectories": 1,
     "metrics": 4,
-    "datasets": 1,
-    "dashboards": 2,
+    "datasets": 6,
+    "dashboards": 3,
     "etlTasks": 13,
     "dataQualityTasks": 1,
     "sqlJobs": 2,
     "dagJobs": 1,
     "otherJobs": 0,
     "jobDepends": 0,
-    "total": 70
+    "total": 76
   }
 }

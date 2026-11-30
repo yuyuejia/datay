@@ -39,6 +39,7 @@ import {
 } from '@/shared/dashboard/field-defaults';
 import type { DashboardField } from '@/shared/dashboard/field-defaults';
 import { createDashboardPreviewDraft } from '@/shared/dashboard/preview-draft';
+import { normalizeScene3DSpec } from '@/shared/dashboard/scene3d/defaults';
 import { resolveThemeTokens, THEME_PRESET_OPTIONS } from '@/shared/dashboard/theme-presets';
 import type {
   Aggregation,
@@ -87,6 +88,7 @@ import { useDashboardData } from '@/shared/dashboard/useDashboardData';
 import DashboardFilters from '@/shared/dashboard/DashboardFilters.vue';
 import DashboardStage from '@/shared/dashboard/DashboardStage.vue';
 import DesignerCanvas from '@/shared/dashboard/designer/DesignerCanvas.vue';
+import Scene3DConfigPanel from './Scene3DConfigPanel.vue';
 import WidgetPaletteIcon from '@/shared/dashboard/designer/WidgetPaletteIcon.vue';
 import {
   canvasContentWidth,
@@ -105,7 +107,7 @@ import {
   resolveCanvasMetrics,
 } from '@/shared/dashboard/designer/grid-layout';
 
-type PaletteCategory = 'charts' | 'kpi' | 'table' | 'text' | 'other';
+type PaletteCategory = 'charts' | 'kpi' | 'table' | 'text' | 'scene' | 'other';
 
 interface PaletteItem extends WidgetPalettePayload {
   key: string;
@@ -188,6 +190,7 @@ const PALETTE_CATEGORIES: Array<{ key: PaletteCategory; label: string; icon: str
   { key: 'kpi', label: 'KPI', icon: 'kpi' },
   { key: 'table', label: '表格', icon: 'table' },
   { key: 'text', label: '文本', icon: 'text' },
+  { key: 'scene', label: '3D', icon: 'map' },
   { key: 'other', label: '其他', icon: 'other' },
 ];
 
@@ -215,6 +218,7 @@ const PALETTE_ITEMS: PaletteItem[] = [
   { key: 'title', label: '标题栏', icon: 'title', category: 'other', type: 'title', w: 24, h: 2 },
   { key: 'clock', label: '日期时间', icon: 'clock', category: 'other', type: 'clock', w: 4, h: 1 },
   { key: 'container', label: '容器', icon: 'container', category: 'other', type: 'container', w: 12, h: 8 },
+  { key: 'scene3d', label: '3D 场景', icon: 'map', category: 'scene', type: 'scene3d', w: 16, h: 12 },
 ];
 
 const SCREEN_PRESETS = [
@@ -327,7 +331,7 @@ const errorMessage = (err: any, fallback: string): string => {
  */
 export default defineComponent({
   name: 'AnalysisDashboardDesigner',
-  components: { DashboardFilters, DashboardStage, DesignerCanvas, WidgetPaletteIcon },
+  components: { DashboardFilters, DashboardStage, DesignerCanvas, Scene3DConfigPanel, WidgetPaletteIcon },
   props: {
     aiMode: {
       type: Boolean,
@@ -349,7 +353,7 @@ export default defineComponent({
     const description = ref('');
     const status = ref('ENABLED');
     const activePanel = ref<'datasets' | 'widgets' | 'filters'>('datasets');
-    const propertyTab = ref<'basic' | 'custom' | 'interaction'>('basic');
+    const propertyTab = ref<'basic' | 'custom' | 'interaction' | 'scene3d'>('basic');
     const dashboardSettingsVisible = ref(false);
     const propertiesRef = ref<HTMLElement | null>(null);
     const customOptionText = ref('');
@@ -405,6 +409,8 @@ export default defineComponent({
     } = useDashboardData({ spec });
 
     const selectedWidget = computed(() => spec.value.widgets.find(widget => widget.id === selectedWidgetId.value));
+    const scene3dEditMode = ref(false);
+    const scene3dUploading = ref(false);
     const selectedFilter = computed(() => (spec.value.filters ?? []).find(filter => filter.id === selectedFilterId.value));
     const selectedWidgetDatasetLabel = computed(() => {
       const datasetId = selectedWidget.value?.datasetId;
@@ -1640,6 +1646,10 @@ export default defineComponent({
       return buildDashboardFields(columns, result?.rows ?? [], declared, result?.columnLabels ?? {});
     };
 
+    const scene3dFieldCandidates = computed<DashboardField[]>(() =>
+      selectedWidget.value?.type === 'scene3d' ? fieldCandidates(selectedWidget.value.datasetId) : [],
+    );
+
     // ---------------------------------------------------------------- 地图图层
 
     const mapLayers = computed<MapLayerSpec[]>(() => selectedWidget.value?.chart?.layers ?? []);
@@ -1902,10 +1912,13 @@ export default defineComponent({
       selectedWidgetId.value = id;
       selectedFilterId.value = '';
       const widget = spec.value.widgets.find(item => item.id === id);
-      if (widget && !widget.encode) {
+      if (widget?.type === 'scene3d' && !widget.scene3d) {
+        widget.scene3d = normalizeScene3DSpec();
+      }
+      if (widget && widget.type !== 'scene3d' && !widget.encode) {
         setupWidgetEncode(widget);
       }
-      propertyTab.value = 'basic';
+      propertyTab.value = widget?.type === 'scene3d' ? 'scene3d' : 'basic';
       activePanel.value = 'widgets';
     };
 
@@ -1930,7 +1943,7 @@ export default defineComponent({
     // ---------------------------------------------------------------- 组件交互
 
     /** 可作为联动目标的数据绑定组件类型。 */
-    const LINKABLE_WIDGET_TYPES = new Set<WidgetType>(['echarts', 'kpi', 'table', 'pivot']);
+    const LINKABLE_WIDGET_TYPES = new Set<WidgetType>(['echarts', 'kpi', 'table', 'pivot', 'scene3d']);
 
     const linkageCandidateWidgets = computed(() =>
       spec.value.widgets.filter(widget => widget.id !== selectedWidget.value?.id && LINKABLE_WIDGET_TYPES.has(widget.type)),
@@ -2271,7 +2284,15 @@ export default defineComponent({
       }
     };
 
-    const ensureSpecShape = (raw: DashboardSpec): DashboardSpec => normalizeDashboardSpec(raw);
+    const ensureSpecShape = (raw: DashboardSpec): DashboardSpec => {
+      const normalized = normalizeDashboardSpec(raw);
+      normalized.widgets.forEach(widget => {
+        if (widget.type === 'scene3d' && !widget.scene3d) {
+          widget.scene3d = normalizeScene3DSpec();
+        }
+      });
+      return normalized;
+    };
 
     const loadExisting = async (id: string) => {
       loading.value = true;
@@ -2645,6 +2666,9 @@ export default defineComponent({
       if (widget.type === 'clock') {
         return '日期时间';
       }
+      if (widget.type === 'scene3d') {
+        return '3D 场景';
+      }
       return widget.id;
     };
 
@@ -2696,7 +2720,7 @@ export default defineComponent({
     const addWidget = (type: WidgetType, chartType: ChartType = 'bar', layout?: WidgetLayout, parentId?: string) => {
       const id = nextWidgetId(type);
       const title =
-        type === 'html' || type === 'title' || type === 'clock'
+        type === 'html' || type === 'title' || type === 'clock' || type === 'scene3d'
           ? ''
           : type === 'container'
             ? '数据面板'
@@ -2714,15 +2738,29 @@ export default defineComponent({
             ? 4
             : type === 'container'
               ? 12
-              : type === 'kpi'
-                ? 6
-                : type === 'echarts' && (chartType === 'pie' || chartType === 'donut' || chartType === 'funnel')
-                  ? 8
-                  : type === 'echarts' && chartType === 'gauge'
-                    ? 6
-                    : 12;
+              : type === 'scene3d'
+                ? 16
+                : type === 'kpi'
+                  ? 6
+                  : type === 'echarts' && (chartType === 'pie' || chartType === 'donut' || chartType === 'funnel')
+                    ? 8
+                    : type === 'echarts' && chartType === 'gauge'
+                      ? 6
+                      : 12;
       const defaultHeight =
-        type === 'title' ? 2 : type === 'clock' ? 1 : type === 'container' ? 8 : type === 'kpi' ? 4 : type === 'html' ? 4 : 8;
+        type === 'title'
+          ? 2
+          : type === 'clock'
+            ? 1
+            : type === 'container'
+              ? 8
+              : type === 'scene3d'
+                ? 12
+                : type === 'kpi'
+                  ? 4
+                  : type === 'html'
+                    ? 4
+                    : 8;
       const parentContainer =
         parentId && type !== 'container' ? spec.value.widgets.find(item => item.id === parentId && item.type === 'container') : undefined;
       const widget: DashboardWidget = {
@@ -2767,13 +2805,25 @@ export default defineComponent({
         widget.props = { format: 'date-week' };
       } else if (type === 'container') {
         widget.parentId = undefined;
+      } else if (type === 'scene3d') {
+        widget.scene3d = normalizeScene3DSpec();
+        widget.style = {
+          ...(widget.style ?? {}),
+          card: {
+            preset: 'none',
+            fill: { type: 'none' },
+            padding: 0,
+            border: { radius: 4 },
+          },
+        };
       }
-      const fields = DATASETLESS_TYPES.has(type) ? [] : fieldCandidates(widget.datasetId);
-      if (!DATASETLESS_TYPES.has(type)) {
+      const needsEncode = !DATASETLESS_TYPES.has(type) && type !== 'scene3d';
+      const fields = needsEncode ? fieldCandidates(widget.datasetId) : [];
+      if (needsEncode) {
         widget.encode = createDefaultEncode(type, chartType, fields);
       }
       spec.value.widgets.push(widget);
-      if (!DATASETLESS_TYPES.has(type)) {
+      if (needsEncode) {
         setupWidgetEncode(widget, fields);
       }
       if (layout && !isPixelCanvas.value && !widget.parentId) {
@@ -3635,6 +3685,71 @@ export default defineComponent({
       }
     };
 
+    const onScene3DModelUpload = async (file: File) => {
+      const widget = selectedWidget.value;
+      if (!widget || widget.type !== 'scene3d') {
+        return;
+      }
+      scene3dUploading.value = true;
+      try {
+        // 按需加载模型服务：glTFLoader/Three 只在真正上传模型时进入 chunk，避免拖慢设计器首屏。
+        const { default: Scene3DModelService } = await import('@/shared/dashboard/scene3d/model.service');
+        const uploaded = await new Scene3DModelService().upload(file);
+        const scene = normalizeScene3DSpec(widget.scene3d);
+        widget.scene3d = {
+          ...scene,
+          source: 'gltf',
+          url: uploaded.path,
+          options: { ...scene.options, autoFit: true },
+        };
+        ElMessage.success('模型已上传，正在加载预览');
+      } catch (error) {
+        ElMessage.error(error instanceof Error ? error.message : '模型上传失败');
+      } finally {
+        scene3dUploading.value = false;
+      }
+    };
+
+    const onAddScene3DPoi = (position: [number, number, number] = [0, 2, 0]) => {
+      const widget = selectedWidget.value;
+      if (!widget || widget.type !== 'scene3d') {
+        return;
+      }
+      const scene = normalizeScene3DSpec(widget.scene3d);
+      const pois = (scene.pois = scene.pois ?? []);
+      if (pois.length >= 50) {
+        ElMessage.warning('标注点最多 50 个');
+        return;
+      }
+      const index = pois.length + 1;
+      pois.push({
+        id: `poi_${Date.now()}`,
+        label: `标注 ${index}`,
+        position,
+        size: 1,
+      });
+      widget.scene3d = scene;
+      selectedWidgetId.value = widget.id;
+    };
+
+    const onSceneGroundPick = (payload: { widgetId: string; x: number; z: number }) => {
+      if (!scene3dEditMode.value) {
+        return;
+      }
+      const widget = spec.value.widgets.find(item => item.id === payload.widgetId && item.type === 'scene3d');
+      if (!widget) {
+        return;
+      }
+      selectedWidgetId.value = widget.id;
+      onAddScene3DPoi([Math.round(payload.x * 10) / 10, 1.2, Math.round(payload.z * 10) / 10]);
+    };
+
+    watch(selectedWidgetId, () => {
+      if (selectedWidget.value?.type !== 'scene3d') {
+        scene3dEditMode.value = false;
+      }
+    });
+
     const goBack = () => router.push({ name: 'AnalysisDashboard' });
 
     return {
@@ -3657,6 +3772,12 @@ export default defineComponent({
       activePaletteItems,
       selectedWidgetId,
       selectedFilterId,
+      scene3dEditMode,
+      scene3dUploading,
+      scene3dFieldCandidates,
+      onScene3DModelUpload,
+      onAddScene3DPoi,
+      onSceneGroundPick,
       datasetToAdd,
       availableDatasets,
       aiPanelVisible,

@@ -218,6 +218,8 @@
               @delete="removeWidget"
               @layer-move="moveWidgetLayer"
               @add-widget="onCanvasAddWidget"
+              :scene-edit-mode="scene3dEditMode"
+              @scene-ground-pick="onSceneGroundPick"
             />
           </template>
         </DashboardStage>
@@ -235,6 +237,8 @@
           @delete="removeWidget"
           @layer-move="moveWidgetLayer"
           @add-widget="onCanvasAddWidget"
+          :scene-edit-mode="scene3dEditMode"
+          @scene-ground-pick="onSceneGroundPick"
         />
         <div v-if="isCanvasOverflow" class="designer-canvas-overflow">
           <font-awesome-icon icon="triangle-exclamation" class="mr-1"></font-awesome-icon>
@@ -453,6 +457,9 @@
                   <label>标题</label>
                   <el-input v-model="selectedWidget.title" placeholder="组件标题" />
                   <div v-if="selectedWidget.type === 'html'" class="designer-hint">留空则不显示标题栏，HTML 内容占满整个组件。</div>
+                  <div v-if="selectedWidget.type === 'scene3d'" class="designer-hint">
+                    3D 场景默认不显示标题栏；需要时在「自定义配置 → 显示标题栏」中开启。
+                  </div>
                 </template>
 
                 <template v-if="selectedWidget.type !== 'html' && selectedWidget.type !== 'title' && selectedWidget.type !== 'clock'">
@@ -1080,6 +1087,18 @@
               </div>
             </el-tab-pane>
 
+            <el-tab-pane v-if="selectedWidget.type === 'scene3d'" label="3D 场景" name="scene3d">
+              <Scene3DConfigPanel
+                :widget="selectedWidget"
+                :fields="scene3dFieldCandidates"
+                :uploading="scene3dUploading"
+                :edit-mode="scene3dEditMode"
+                @upload="onScene3DModelUpload"
+                @toggle-edit="scene3dEditMode = !scene3dEditMode"
+                @add-poi="onAddScene3DPoi"
+              />
+            </el-tab-pane>
+
             <el-tab-pane label="自定义配置" name="custom">
               <el-collapse v-model="customSections" class="designer-config-collapse">
                 <el-collapse-item name="background" title="背景与标题">
@@ -1462,7 +1481,7 @@
 
             <el-tab-pane label="交互" name="interaction">
               <div class="designer-property-form">
-                <template v-if="selectedWidget.type === 'echarts'">
+                <template v-if="selectedWidget.type === 'echarts' || selectedWidget.type === 'scene3d'">
                   <label>点击行为</label>
                   <el-radio-group v-model="interactionClickAction" size="small" class="designer-config-radio">
                     <el-radio-button value="none">无</el-radio-button>
@@ -1471,7 +1490,7 @@
                   </el-radio-group>
                   <div v-if="interactionClickAction === 'none'" class="designer-hint">点击图表不触发动作，只保留悬停提示。</div>
                   <div v-else-if="interactionClickAction === 'detail'" class="designer-hint">
-                    点击图表打开明细对话框，按点击的分类 / 系列查看底层数据。
+                    点击图表/3D 标注打开明细对话框，按点击的分类或标注查看底层数据。
                   </div>
                   <template v-else>
                     <label>联动目标</label>
@@ -1491,7 +1510,7 @@
                       />
                     </el-select>
                     <div class="designer-hint">
-                      点击图表时按点击的分类 / 系列过滤目标组件；同数据集自动按字段名联动，跨数据集需要配置字段关联。
+                      点击图表/3D 标注时按点击的分类或标注过滤目标组件；同数据集自动按字段名联动，跨数据集需要配置字段关联。
                     </div>
 
                     <div v-for="item in interactionTargets" :key="item.config.widgetId" class="designer-linkage-target">
@@ -1533,7 +1552,7 @@
                       </template>
                     </div>
                     <div v-if="!interactionTargets.length" class="designer-hint">尚未选择联动目标。</div>
-                    <div class="designer-hint">点击画布中的图表即可预览联动；再次点击相同取值可取消联动。</div>
+                    <div class="designer-hint">点击画布中的图表/3D 标注即可预览联动；再次点击相同取值可取消联动。</div>
                   </template>
                 </template>
                 <div v-else class="designer-hint">仅图表组件支持点击交互与联动配置。</div>

@@ -55,6 +55,8 @@
           :drill-loader="loadDrill"
           :apply-linkage="applyLinkage"
           :linkage-selection="linkageSelectionOf(widget)"
+          :scene-edit-mode="sceneEditMode"
+          @scene-ground-pick="emit('scene-ground-pick', { widgetId: widget.id, ...$event })"
         >
           <template v-if="widget.type === 'container'" #container>
             <DesignerCanvas
@@ -78,6 +80,8 @@
               :linkage-widget-ids="linkageWidgetIds"
               :data-version="dataVersion"
               :drag-item="dragItem"
+              :scene-edit-mode="sceneEditMode"
+              @scene-ground-pick="emit('scene-ground-pick', $event)"
               @select="emit('select', $event)"
               @layout-change="(id, layout) => emit('child-layout-change', widget.id, id, layout)"
               @resize="(id, layout) => emit('child-resize', widget.id, id, layout)"
@@ -155,6 +159,8 @@ const props = defineProps<{
   nested?: boolean;
   /** 嵌套画布所属容器，拖入组件时随事件回传。 */
   parentId?: string;
+  /** 设计器中开启 3D 场景 POI 点选。 */
+  sceneEditMode?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -166,6 +172,7 @@ const emit = defineEmits<{
   'add-widget': [type: WidgetType, chartType: ChartType | undefined, layout: WidgetLayout, parentId?: string];
   'child-layout-change': [containerId: string, id: string, layout: WidgetLayout];
   'child-resize': [containerId: string, id: string, layout: WidgetLayout];
+  'scene-ground-pick': [payload: { widgetId: string; x: number; z: number }];
 }>();
 
 const linkedCount = computed(() => Object.keys(props.linkageWidgetIds ?? {}).length);

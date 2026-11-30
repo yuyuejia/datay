@@ -47,6 +47,17 @@ describe('useDashboardBackgroundImage', () => {
     wrapper.unmount();
   });
 
+  it('uses an absolute URL directly', async () => {
+    const path = ref('/content/images/digital-twin-hud.png');
+    const wrapper = mountBackgroundImage(path);
+
+    await flushPromises();
+
+    expect(loadImageUrl).not.toHaveBeenCalled();
+    expect(wrapper.find('.background-url').text()).toBe('/content/images/digital-twin-hud.png');
+    wrapper.unmount();
+  });
+
   it('clears and revokes the old URL when the path is removed', async () => {
     loadImageUrl.mockResolvedValue('blob:background');
     const path = ref('dashboard-backgrounds/a/bg.png');

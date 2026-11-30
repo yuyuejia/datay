@@ -35,6 +35,7 @@ public class DashboardSpecValidator {
     public static final String WIDGET_TITLE = "title";
     public static final String WIDGET_CLOCK = "clock";
     public static final String WIDGET_CONTAINER = "container";
+    public static final String WIDGET_SCENE3D = "scene3d";
 
     private static final Set<String> WIDGET_TYPES = Set.of(
         WIDGET_ECHARTS,
@@ -44,7 +45,8 @@ public class DashboardSpecValidator {
         WIDGET_PIVOT,
         WIDGET_TITLE,
         WIDGET_CLOCK,
-        WIDGET_CONTAINER
+        WIDGET_CONTAINER,
+        WIDGET_SCENE3D
     );
 
     /** 不绑定数据集的组件：说明文本、标题栏、日期时间。 */
@@ -76,7 +78,7 @@ public class DashboardSpecValidator {
     private static final Set<String> CHART_STYLE_PRESETS = Set.of("tech", "minimal", "dark");
     private static final Set<String> LEGEND_POSITIONS = Set.of("top", "bottom", "left", "right");
     private static final Set<String> CLICK_ACTIONS = Set.of("none", "detail", "linkage");
-    private static final Set<String> LINKABLE_WIDGET_TYPES = Set.of("echarts", "kpi", "table", "pivot");
+    private static final Set<String> LINKABLE_WIDGET_TYPES = Set.of("echarts", "kpi", "table", "pivot", "scene3d");
     private static final int MAX_LINKAGE_TARGETS = 20;
     private static final int MAX_LINKAGE_FIELDS = 20;
     private static final int MAX_FIELD_REF_LENGTH = 128;
@@ -212,6 +214,11 @@ public class DashboardSpecValidator {
     private static final int MAX_WIDGETS = 200;
     private static final int MAX_FILTERS = 100;
     private static final int MAX_HTML_LENGTH = 100_000;
+    private static final int MAX_SCENE3D_POIS = 50;
+    private static final int MAX_SCENE3D_BOOKMARKS = 12;
+    private static final int MAX_SCENE3D_THRESHOLDS = 10;
+    private static final int MAX_SCENE3D_JSON_LENGTH = 100_000;
+    private static final Pattern SCENE3D_FIELD_PATTERN = Pattern.compile("^[\\p{L}_][\\p{L}\\p{N}_.]{0,127}$");
 
     private final ObjectMapper objectMapper;
     private final AnalysisDatasetResolver datasetResolver;
@@ -243,9 +250,7 @@ public class DashboardSpecValidator {
         Map<String, Set<String>> datasetFields = new LinkedHashMap<>();
         List<Map<String, Object>> datasets = normalizeDatasets(root.get("datasets"), datasetIds, datasetTypes, datasetFields);
         root.put("datasets", datasets);
-        if (datasets.isEmpty()) {
-            throw new IllegalArgumentException("看板至少需要定义一个数据集");
-        }
+        // 纯 3D 场景 / 标题 / 说明文本看板可以不绑定数据集；数据绑定组件的引用校验在 normalizeWidgets 中完成。
         assertWithinLimit("数据集", datasets.size(), MAX_DATASETS);
 
         List<Map<String, Object>> widgets = normalizeWidgets(root.get("widgets"), datasetIds, datasetFields, canvas);
@@ -478,7 +483,10 @@ public class DashboardSpecValidator {
             if (DATASETLESS_WIDGET_TYPES.contains(type)) {
                 widget.remove("datasetId");
             } else if (datasetId == null || datasetId.isBlank()) {
-                throw new IllegalArgumentException("组件 " + id + " 缺少 datasetId");
+                // 3D 场景允许不绑定数据集：内置演示场景、纯模型展示、静态兜底都不依赖数据。
+                if (!WIDGET_SCENE3D.equals(type)) {
+                    throw new IllegalArgumentException("组件 " + id + " 缺少 datasetId");
+                }
             } else {
                 if (!datasetIds.contains(datasetId)) {
                     throw new IllegalArgumentException("组件 " + id + " 引用了不存在的数据集：" + datasetId);
@@ -515,6 +523,11 @@ public class DashboardSpecValidator {
                 widget.put("props", normalizeWidgetProps(type, widget.get("props")));
             } else if (WIDGET_CONTAINER.equals(type)) {
                 // 容器只负责分组与面板皮肤，不绑定数据，也不需要 encode。
+                widget.remove("encode");
+                widget.remove("chart");
+                widget.remove("echartsOption");
+            } else if (WIDGET_SCENE3D.equals(type)) {
+                widget.put("scene3d", normalizeScene3D(id, widget.get("scene3d")));
                 widget.remove("encode");
                 widget.remove("chart");
                 widget.remove("echartsOption");
@@ -1518,6 +1531,263 @@ public class DashboardSpecValidator {
         normalized.put("w", w);
         normalized.put("h", h);
         return normalized;
+    }
+
+    /**
+     * 3D 场景配置：模型来源、相机、视角书签、POI、数据映射与显示选项。
+     *
+     * <p>与图表不同，scene3d 允许不绑定数据集；没有数据集时使用内置演示场景或纯模型展示。
+     * 所有坐标与颜色都做边界钳制/白名单校验，避免任意 URL/CSS 进入渲染层。
+     */
+    private Map<String, Object> normalizeScene3D(String widgetId, Object raw) {
+        Map<String, Object> input = asMap(raw);
+        String source = "gltf".equalsIgnoreCase(trimToNull(asString(input.get("source")))) ? "gltf" : "demo";
+        String url = trimToNull(asString(input.get("url")));
+        if (url != null && !isSafeSceneAssetUrl(url)) {
+            throw new IllegalArgumentException("3D 场景组件 " + widgetId + " 的模型地址不合法");
+        }
+        if ("gltf".equals(source) && url == null) {
+            throw new IllegalArgumentException("3D 场景组件 " + widgetId + " 缺少模型地址");
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("source", source);
+        if (url != null) {
+            result.put("url", url);
+        }
+
+        Map<String, Object> modelInput = asMap(input.get("model"));
+        Map<String, Object> model = new LinkedHashMap<>();
+        model.put("scale", round(clampDouble(asDouble(modelInput.get("scale")), 1, 0.01, 100)));
+        model.put("position", normalizeSceneVec3(modelInput.get("position"), new double[] { 0, 0, 0 }, -10000, 10000));
+        model.put("rotation", normalizeSceneVec3(modelInput.get("rotation"), new double[] { 0, 0, 0 }, -360, 360));
+        result.put("model", model);
+
+        Map<String, Object> cameraInput = asMap(input.get("camera"));
+        Map<String, Object> camera = new LinkedHashMap<>();
+        camera.put("fov", round(clampDouble(asDouble(cameraInput.get("fov")), 38, 20, 90)));
+        camera.put("position", normalizeSceneVec3(cameraInput.get("position"), new double[] { 44, 38, 50 }, -10000, 10000));
+        camera.put("target", normalizeSceneVec3(cameraInput.get("target"), new double[] { 0, 2, 0 }, -10000, 10000));
+        double minDistance = clampDouble(asDouble(cameraInput.get("minDistance")), 10, 0, 1000);
+        double maxDistance = clampDouble(asDouble(cameraInput.get("maxDistance")), 140, Math.max(1, minDistance), 5000);
+        camera.put("minDistance", round(minDistance));
+        camera.put("maxDistance", round(maxDistance));
+        result.put("camera", camera);
+
+        List<Map<String, Object>> bookmarks = new ArrayList<>();
+        Set<String> bookmarkIds = new LinkedHashSet<>();
+        for (Map<String, Object> item : asMapList(input.get("bookmarks"))) {
+            if (bookmarks.size() >= MAX_SCENE3D_BOOKMARKS) {
+                break;
+            }
+            String id = uniqueSceneId(trimToNull(asString(item.get("id"))), "bm_" + (bookmarks.size() + 1), bookmarkIds);
+            String label = truncate(defaultIfBlank(trimToNull(asString(item.get("label"))), "视角 " + (bookmarks.size() + 1)), 40);
+            Map<String, Object> bookmark = new LinkedHashMap<>();
+            bookmark.put("id", id);
+            bookmark.put("label", label);
+            bookmark.put("position", normalizeSceneVec3(item.get("position"), new double[] { 44, 38, 50 }, -10000, 10000));
+            bookmark.put("target", normalizeSceneVec3(item.get("target"), new double[] { 0, 2, 0 }, -10000, 10000));
+            bookmarks.add(bookmark);
+        }
+        if (bookmarks.isEmpty() && "demo".equals(source) && !(input.get("bookmarks") instanceof List<?>)) {
+            bookmarks = defaultScene3DBookmarks();
+        }
+        result.put("bookmarks", bookmarks);
+
+        List<Map<String, Object>> pois = new ArrayList<>();
+        Set<String> poiIds = new LinkedHashSet<>();
+        for (Map<String, Object> item : asMapList(input.get("pois"))) {
+            if (pois.size() >= MAX_SCENE3D_POIS) {
+                break;
+            }
+            String id = uniqueSceneId(trimToNull(asString(item.get("id"))), "poi_" + (pois.size() + 1), poiIds);
+            String label = truncate(defaultIfBlank(trimToNull(asString(item.get("label"))), "标注 " + (pois.size() + 1)), 60);
+            Map<String, Object> poi = new LinkedHashMap<>();
+            poi.put("id", id);
+            poi.put("label", label);
+            poi.put("position", normalizeSceneVec3(item.get("position"), new double[] { 0, 1, 0 }, -10000, 10000));
+            String color = trimToNull(asString(item.get("color")));
+            if (color != null && COLOR_PATTERN.matcher(color).matches()) {
+                poi.put("color", color);
+            }
+            Object offset = item.get("offset");
+            if (offset instanceof List<?> list && list.size() >= 2) {
+                poi.put(
+                    "offset",
+                    List.of(
+                        round(clampDouble(asDouble(list.get(0)), 0, -400, 400)),
+                        round(clampDouble(asDouble(list.get(1)), 0, -400, 400))
+                    )
+                );
+            }
+            poi.put("size", round(clampDouble(asDouble(item.get("size")), 1, 0.2, 5)));
+            pois.add(poi);
+        }
+        if (pois.isEmpty() && "demo".equals(source) && !(input.get("pois") instanceof List<?>)) {
+            pois = defaultScene3DPois();
+        }
+        result.put("pois", pois);
+
+        Map<String, Object> mappingInput = asMap(input.get("mapping"));
+        Map<String, Object> mapping = new LinkedHashMap<>();
+        mapping.put("keyField", defaultIfBlank(normalizeSceneField(mappingInput.get("keyField"), "keyField"), "poi_id"));
+        putIfNotBlank(mapping, "valueField", normalizeSceneField(mappingInput.get("valueField"), "valueField"));
+        putIfNotBlank(mapping, "statusField", normalizeSceneField(mappingInput.get("statusField"), "statusField"));
+        putIfNotBlank(mapping, "labelField", normalizeSceneField(mappingInput.get("labelField"), "labelField"));
+        String unit = trimToNull(asString(mappingInput.get("unit")));
+        mapping.put("unit", unit == null ? "" : truncate(unit, 16));
+        List<Map<String, Object>> thresholds = new ArrayList<>();
+        for (Map<String, Object> item : asMapList(mappingInput.get("thresholds"))) {
+            if (thresholds.size() >= MAX_SCENE3D_THRESHOLDS) {
+                break;
+            }
+            Map<String, Object> threshold = new LinkedHashMap<>();
+            threshold.put("upTo", round(clampDouble(asDouble(item.get("upTo")), 0, -1000000000, 1000000000)));
+            threshold.put("color", normalizeColor(item.get("color"), "#2fa8ff"));
+            thresholds.add(threshold);
+        }
+        thresholds.sort((left, right) -> Double.compare(asDouble(left.get("upTo")), asDouble(right.get("upTo"))));
+        mapping.put("thresholds", thresholds);
+        result.put("mapping", mapping);
+
+        Map<String, Object> optionsInput = asMap(input.get("options"));
+        Map<String, Object> options = new LinkedHashMap<>();
+        options.put("showLabels", booleanOrDefault(optionsInput.get("showLabels"), true));
+        options.put("showTabs", booleanOrDefault(optionsInput.get("showTabs"), true));
+        options.put("showLegend", booleanOrDefault(optionsInput.get("showLegend"), true));
+        options.put("autoRotate", booleanOrDefault(optionsInput.get("autoRotate"), false));
+        options.put("autoFit", booleanOrDefault(optionsInput.get("autoFit"), true));
+        options.put("showGlassBox", booleanOrDefault(optionsInput.get("showGlassBox"), true));
+        options.put("transparentBackground", booleanOrDefault(optionsInput.get("transparentBackground"), false));
+        String fallbackImage = trimToNull(asString(optionsInput.get("fallbackImage")));
+        if (fallbackImage != null) {
+            if (!isSafeSceneAssetUrl(fallbackImage)) {
+                throw new IllegalArgumentException("3D 场景组件 " + widgetId + " 的兜底图地址不合法");
+            }
+            options.put("fallbackImage", fallbackImage);
+        }
+        result.put("options", options);
+
+        if (toJson(result).length() > MAX_SCENE3D_JSON_LENGTH) {
+            throw new IllegalArgumentException("3D 场景组件 " + widgetId + " 的配置过大，最大允许 " + MAX_SCENE3D_JSON_LENGTH + " 个字符");
+        }
+        return result;
+    }
+
+    private List<Map<String, Object>> defaultScene3DBookmarks() {
+        List<Map<String, Object>> bookmarks = new ArrayList<>();
+        bookmarks.add(sceneBookmark("overview", "全景", new double[] { 44, 38, 50 }, new double[] { 0, 2, 0 }));
+        bookmarks.add(sceneBookmark("core", "核心装置区", new double[] { 20, 16, 24 }, new double[] { -1, 3, 0 }));
+        bookmarks.add(sceneBookmark("remediation", "修复作业区", new double[] { -28, 20, 24 }, new double[] { -4, 1, 3 }));
+        return bookmarks;
+    }
+
+    private Map<String, Object> sceneBookmark(String id, String label, double[] position, double[] target) {
+        Map<String, Object> bookmark = new LinkedHashMap<>();
+        bookmark.put("id", id);
+        bookmark.put("label", label);
+        bookmark.put("position", List.of(position[0], position[1], position[2]));
+        bookmark.put("target", List.of(target[0], target[1], target[2]));
+        return bookmark;
+    }
+
+    private List<Map<String, Object>> defaultScene3DPois() {
+        List<Map<String, Object>> pois = new ArrayList<>();
+        pois.add(scenePoi("site", "场地实景模型", new double[] { -12, 5.4, -8 }, -120, -92, 1.1));
+        pois.add(scenePoi("plume", "污染羽流模型", new double[] { -1, 7.6, 2 }, -30, -132, 1.2));
+        pois.add(scenePoi("geology", "地层结构模型", new double[] { 9, 7.2, -3 }, 72, -82, 1.1));
+        pois.add(scenePoi("prediction", "修复效果预测", new double[] { 12, 6.4, 7 }, 96, -32, 1.1));
+        pois.add(scenePoi("risk", "风险预警", new double[] { 2, 4.8, 10 }, -150, -28, 1.3));
+        return pois;
+    }
+
+    private Map<String, Object> scenePoi(String id, String label, double[] position, double offsetX, double offsetY, double size) {
+        Map<String, Object> poi = new LinkedHashMap<>();
+        poi.put("id", id);
+        poi.put("label", label);
+        poi.put("position", List.of(position[0], position[1], position[2]));
+        poi.put("offset", List.of(offsetX, offsetY));
+        poi.put("size", size);
+        return poi;
+    }
+
+    private List<Double> normalizeSceneVec3(Object raw, double[] fallback, double min, double max) {
+        List<?> list = raw instanceof List<?> values ? values : List.of();
+        List<Double> result = new ArrayList<>(3);
+        for (int index = 0; index < 3; index += 1) {
+            Object value = list.size() > index ? list.get(index) : null;
+            result.add(round(clampDouble(asDouble(value), fallback[index], min, max)));
+        }
+        return result;
+    }
+
+    private String normalizeSceneField(Object raw, String label) {
+        String field = trimToNull(asString(raw));
+        if (field == null) {
+            return null;
+        }
+        if (!SCENE3D_FIELD_PATTERN.matcher(field).matches()) {
+            throw new IllegalArgumentException("3D 场景 " + label + " 字段名不合法：" + field);
+        }
+        return field;
+    }
+
+    private String uniqueSceneId(String candidate, String fallback, Set<String> seen) {
+        String base = candidate == null ? fallback : candidate;
+        String id = base;
+        int index = 2;
+        while (!seen.add(id)) {
+            id = base + "_" + index;
+            index += 1;
+        }
+        return id;
+    }
+
+    private boolean isSafeSceneAssetUrl(String value) {
+        if (value.length() > 1024 || value.contains("..") || value.contains("\\") || value.contains("\n") || value.contains("\r")) {
+            return false;
+        }
+        String lower = value.toLowerCase();
+        if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("file:")) {
+            return false;
+        }
+        return lower.startsWith("http://") || lower.startsWith("https://") || value.startsWith("/") || value.matches("^[A-Za-z0-9_-]+/.+");
+    }
+
+    private static String defaultIfBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
+    private static void putIfNotBlank(Map<String, Object> target, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            target.put(key, value);
+        }
+    }
+
+    private static String truncate(String value, int max) {
+        if (value == null) {
+            return "";
+        }
+        return value.length() <= max ? value : value.substring(0, max);
+    }
+
+    private static double clampDouble(Double value, double fallback, double min, double max) {
+        double target = value == null || !Double.isFinite(value) ? fallback : value;
+        return Math.max(min, Math.min(max, target));
+    }
+
+    private static double round(double value) {
+        return Math.round(value * 1000d) / 1000d;
+    }
+
+    private static boolean booleanOrDefault(Object raw, boolean fallback) {
+        if (raw instanceof Boolean value) {
+            return value;
+        }
+        if (raw instanceof String text && ("true".equalsIgnoreCase(text) || "false".equalsIgnoreCase(text))) {
+            return Boolean.parseBoolean(text);
+        }
+        return fallback;
     }
 
     /**

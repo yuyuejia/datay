@@ -29,6 +29,11 @@ export function useDashboardBackgroundImage(path: Ref<string | undefined>) {
       if (!value) {
         return;
       }
+      // 绝对路径 / 远程 URL 直接交给 CSS，适配随应用发布的预置底图；其余路径走文件存储鉴权。
+      if (value.startsWith('/') || /^https?:\/\//i.test(value)) {
+        imageUrl.value = value;
+        return;
+      }
       try {
         const loaded = await service.loadImageUrl(value);
         if (current !== version) {

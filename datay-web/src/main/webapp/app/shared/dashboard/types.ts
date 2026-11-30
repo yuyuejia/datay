@@ -6,7 +6,7 @@
 
 export type DatasetType = 'METRIC' | 'SQL';
 
-export type WidgetType = 'echarts' | 'html' | 'table' | 'kpi' | 'pivot' | 'title' | 'clock' | 'container';
+export type WidgetType = 'echarts' | 'html' | 'table' | 'kpi' | 'pivot' | 'title' | 'clock' | 'container' | 'scene3d';
 
 export type TitleFrame = 'none' | 'tech-frame' | 'bracket';
 
@@ -501,6 +501,84 @@ export interface DashboardWidget {
   formatRules?: WidgetFormatRule[];
   echartsOption?: Record<string, any>;
   html?: string;
+  /** 3D 场景组件配置。 */
+  scene3d?: Scene3DSpec;
+}
+
+export type Scene3DSource = 'demo' | 'gltf';
+
+export type Scene3DVec3 = [number, number, number];
+
+export interface Scene3DCamera {
+  fov: number;
+  position: Scene3DVec3;
+  target: Scene3DVec3;
+  minDistance?: number;
+  maxDistance?: number;
+}
+
+export interface Scene3DBookmark {
+  id: string;
+  label: string;
+  position: Scene3DVec3;
+  target: Scene3DVec3;
+}
+
+/** 场景内的三维标注点：position 为世界坐标，offset 为标签相对锚点的屏幕像素偏移。 */
+export interface Scene3DPoi {
+  id: string;
+  label: string;
+  position: Scene3DVec3;
+  color?: string;
+  offset?: [number, number];
+  size?: number;
+}
+
+export interface Scene3DMappingThreshold {
+  upTo: number;
+  color: string;
+}
+
+/** 数据集 → 场景对象的映射：keyField 关联 POI.id，value/status 决定颜色、大小与标签。 */
+export interface Scene3DMapping {
+  keyField?: string;
+  valueField?: string;
+  statusField?: string;
+  labelField?: string;
+  unit?: string;
+  thresholds?: Scene3DMappingThreshold[];
+}
+
+export interface Scene3DOptions {
+  showLabels?: boolean;
+  showTabs?: boolean;
+  showLegend?: boolean;
+  autoRotate?: boolean;
+  autoFit?: boolean;
+  showGlassBox?: boolean;
+  /** 透明背景：让看板底图/网格透出，适合与 HUD 底图叠加。 */
+  transparentBackground?: boolean;
+  /** WebGL 不可用时的静态兜底图，支持文件存储路径或 http(s) 地址。 */
+  fallbackImage?: string;
+}
+
+export interface Scene3DModel {
+  scale?: number;
+  position?: Scene3DVec3;
+  /** 欧拉角，单位度。 */
+  rotation?: Scene3DVec3;
+}
+
+/** 3D 场景组件配置；由后端归一化后持久化在 widget.scene3d。 */
+export interface Scene3DSpec {
+  source?: Scene3DSource;
+  url?: string;
+  model?: Scene3DModel;
+  camera?: Scene3DCamera;
+  bookmarks?: Scene3DBookmark[];
+  pois?: Scene3DPoi[];
+  mapping?: Scene3DMapping;
+  options?: Scene3DOptions;
 }
 
 export interface FilterOptions {

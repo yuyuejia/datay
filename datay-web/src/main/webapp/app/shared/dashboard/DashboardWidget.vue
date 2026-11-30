@@ -38,6 +38,16 @@
         :page-reset-key="pageResetKey"
       />
       <PivotWidget v-else-if="widget.type === 'pivot'" :widget="widget" :result="result" />
+      <Scene3DWidget
+        v-else-if="widget.type === 'scene3d'"
+        :widget="widget"
+        :result="result"
+        :theme="theme"
+        :palette="palette"
+        :editable="sceneEditMode"
+        @select="onSceneSelect"
+        @ground-pick="onSceneGroundPick"
+      />
       <HtmlWidget v-else-if="widget.type === 'html'" :widget="widget" />
       <TitleWidget v-else-if="widget.type === 'title'" :widget="widget" />
       <ClockWidget v-else-if="widget.type === 'clock'" :widget="widget" />
@@ -60,7 +70,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 
 import ClockWidget from './ClockWidget.vue';
 import DashboardDrillDialog from './DashboardDrillDialog.vue';
@@ -88,6 +98,13 @@ import type {
 } from './types';
 import { resolveWidgetStyle } from './widget-style';
 
+// 3D 组件按需加载：Three.js 只在 scene3d 出现时进入独立 chunk。
+const Scene3DWidget = defineAsyncComponent(() => import('./Scene3DWidget.vue'));
+
+const emit = defineEmits<{
+  'scene-ground-pick': [payload: { x: number; z: number }];
+}>();
+
 const props = defineProps<{
   widget: DashboardWidget;
   result?: DatasetResult;
@@ -108,6 +125,8 @@ const props = defineProps<{
   applyLinkage?: WidgetLinkageHandler;
   /** 当前组件作为联动源时，被点击数据项的位置；用于高亮选中、置灰其余。 */
   linkageSelection?: LinkageSelection | null;
+  /** 设计器中开启 3D 场景 POI 点选。 */
+  sceneEditMode?: boolean;
 }>();
 
 const option = computed(() => {
@@ -144,20 +163,59 @@ const showHeader = computed(() => {
   if (explicit === true) {
     return true;
   }
+  // 3D 场景默认不显示标题栏：场景本身有页签/标注，标题栏会挤占画面。
+  // 需要时在「自定义配置 → 显示标题栏」显式开启（style.title.show=true）。
+  if (props.widget.type === 'scene3d') {
+    return false;
+  }
   return props.widget.type !== 'html' || !!props.widget.title?.trim();
 });
 
 /** 标题栏 / 日期时间 / 容器没有内容区留白需求。 */
-const isPlain = computed(() => props.widget.type === 'title' || props.widget.type === 'clock' || props.widget.type === 'container');
+const isPlain = computed(
+  () =>
+    props.widget.type === 'title' || props.widget.type === 'clock' || props.widget.type === 'container' || props.widget.type === 'scene3d',
+);
 
 const clickAction = computed<WidgetClickAction>(() => props.widget.interaction?.clickAction ?? 'detail');
 const hasLinkageTargets = computed(() => (props.widget.interaction?.targets?.length ?? 0) > 0);
 const canLink = computed(() => clickAction.value === 'linkage' && hasLinkageTargets.value && !!props.applyLinkage);
-const canDrill = computed(() => clickAction.value === 'detail' && !!props.drillLoader && isDrillableWidget(props.widget));
+const canDrill = computed(
+  () =>
+    clickAction.value === 'detail' &&
+    !!props.drillLoader &&
+    !!props.widget.datasetId &&
+    (isDrillableWidget(props.widget) || props.widget.type === 'scene3d'),
+);
 const clickable = computed(() => canDrill.value || canLink.value);
-const clickHint = computed(() => (canLink.value ? '点击联动其他图表' : canDrill.value ? '点击查看明细' : undefined));
+const clickHint = computed(() => {
+  if (props.widget.type === 'scene3d') {
+    return canLink.value ? '点击标注联动其他图表' : canDrill.value ? '点击标注查看明细' : '点击标注选中';
+  }
+  return canLink.value ? '点击联动其他图表' : canDrill.value ? '点击查看明细' : undefined;
+});
 const drillVisible = ref(false);
 const drillDimensions = ref<DrillDimension[]>([]);
+
+const onSceneSelect = (poiId: string) => {
+  if (!poiId) {
+    return;
+  }
+  const keyField = props.widget.scene3d?.mapping?.keyField || 'poi_id';
+  const dimensions: DrillDimension[] = [{ field: keyField, values: [poiId] }];
+  if (canLink.value) {
+    props.applyLinkage?.(props.widget.id, dimensions);
+    return;
+  }
+  if (canDrill.value) {
+    drillDimensions.value = dimensions;
+    drillVisible.value = true;
+  }
+};
+
+const onSceneGroundPick = (payload: { x: number; z: number }) => {
+  emit('scene-ground-pick', payload);
+};
 
 const onChartClick = (params: Record<string, any>) => {
   if (!clickable.value) {

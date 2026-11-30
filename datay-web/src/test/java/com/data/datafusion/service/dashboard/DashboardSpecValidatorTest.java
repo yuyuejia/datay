@@ -2302,6 +2302,144 @@ class DashboardSpecValidatorTest {
             .hasMessageContaining("写操作");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldNormalizeScene3DWithoutDataset() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "layout": { "mode": "screen", "screen": { "width": 1920, "height": 1080, "canvas": { "unit": "px", "padding": 0 } } },
+              "datasets": [],
+              "widgets": [
+                {
+                  "id": "scene1",
+                  "type": "scene3d",
+                  "layout": { "x": 0, "y": 0, "w": 960, "h": 720 },
+                  "scene3d": {
+                    "source": "demo",
+                    "camera": { "fov": 120, "position": [99999, 2, 3] },
+                    "pois": [ { "id": "p1", "label": " 一号点 ", "position": [1, 2, 3], "color": "#ff0000" } ]
+                  }
+                }
+              ]
+            }
+            """;
+
+        Map<String, Object> normalized = validator.validateAndNormalize(spec);
+        Map<String, Object> widget = asMap(((List<?>) normalized.get("widgets")).get(0));
+        Map<String, Object> scene = asMap(widget.get("scene3d"));
+
+        assertThat(widget).doesNotContainKey("encode");
+        assertThat(scene).containsEntry("source", "demo");
+        assertThat(asMap(scene.get("camera"))).containsEntry("fov", 90.0);
+        assertThat((List<Object>) asMap(scene.get("camera")).get("position")).isEqualTo(List.of(10000.0, 2.0, 3.0));
+        List<Map<String, Object>> pois = (List<Map<String, Object>>) scene.get("pois");
+        assertThat(pois).hasSize(1);
+        assertThat(pois.get(0)).containsEntry("id", "p1").containsEntry("label", "一号点");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepDatasetForScene3D() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "SQL", "sql": "select poi_id, status, value from t" } ],
+              "widgets": [
+                {
+                  "id": "scene1",
+                  "type": "scene3d",
+                  "datasetId": "ds1",
+                  "layout": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                  "scene3d": {
+                    "source": "demo",
+                    "mapping": { "keyField": "poi_id", "statusField": "status", "valueField": "value" }
+                  }
+                }
+              ]
+            }
+            """;
+        Map<String, Object> normalized = validator.validateAndNormalize(spec);
+        Map<String, Object> widget = asMap(((List<?>) normalized.get("widgets")).get(0));
+        assertThat(widget).containsEntry("datasetId", "ds1");
+        Map<String, Object> scene = asMap(widget.get("scene3d"));
+        assertThat(asMap(scene.get("mapping")))
+            .containsEntry("keyField", "poi_id")
+            .containsEntry("statusField", "status")
+            .containsEntry("valueField", "value");
+    }
+
+    @Test
+    void shouldRejectGltfSceneWithoutUrl() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [],
+              "widgets": [
+                { "id": "scene1", "type": "scene3d", "layout": { "x": 0, "y": 0, "w": 12, "h": 8 }, "scene3d": { "source": "gltf" } }
+              ]
+            }
+            """;
+        assertThatThrownBy(() -> validator.validateAndNormalize(spec))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("缺少模型地址");
+    }
+
+    @Test
+    void shouldRejectUnsafeSceneUrl() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [],
+              "widgets": [
+                {
+                  "id": "scene1",
+                  "type": "scene3d",
+                  "layout": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                  "scene3d": { "source": "gltf", "url": "javascript:alert(1)" }
+                }
+              ]
+            }
+            """;
+        assertThatThrownBy(() -> validator.validateAndNormalize(spec))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("模型地址不合法");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldLimitScene3DPois() {
+        StringBuilder pois = new StringBuilder();
+        for (int index = 0; index < 60; index += 1) {
+            if (index > 0) {
+                pois.append(',');
+            }
+            pois.append("{\"id\":\"p").append(index).append("\",\"position\":[0,0,0]}");
+        }
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [],
+              "widgets": [
+                {
+                  "id": "scene1",
+                  "type": "scene3d",
+                  "layout": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                  "scene3d": { "source": "demo", "pois": [%s] }
+                }
+              ]
+            }
+            """.formatted(pois);
+        Map<String, Object> normalized = validator.validateAndNormalize(spec);
+        Map<String, Object> scene = asMap(asMap(((List<?>) normalized.get("widgets")).get(0)).get("scene3d"));
+        assertThat((List<Object>) scene.get("pois")).hasSize(50);
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> asMap(Object value) {
         return (Map<String, Object>) value;

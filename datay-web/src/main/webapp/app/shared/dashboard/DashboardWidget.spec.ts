@@ -31,6 +31,33 @@ describe('DashboardWidget header', () => {
     expect(wrapper.find('.dashboard-widget-card').classes()).not.toContain('is-headerless');
   });
 
+  it('hides the 3d scene header by default even when a title exists', () => {
+    const sceneWidget: Widget = {
+      id: 'scene1',
+      type: 'scene3d',
+      title: '3D 场景',
+      layout: { x: 0, y: 0, w: 12, h: 8 },
+    };
+    const wrapper = shallowMount(DashboardWidget, { props: { widget: sceneWidget } });
+
+    expect(wrapper.find('.dashboard-widget-header').exists()).toBe(false);
+    expect(wrapper.find('.dashboard-widget-card').classes()).toContain('is-headerless');
+  });
+
+  it('shows the 3d scene header only when explicitly enabled', () => {
+    const sceneWidget: Widget = {
+      id: 'scene1',
+      type: 'scene3d',
+      title: '3D 场景',
+      layout: { x: 0, y: 0, w: 12, h: 8 },
+      style: { title: { show: true } },
+    };
+    const wrapper = shallowMount(DashboardWidget, { props: { widget: sceneWidget } });
+
+    expect(wrapper.find('.dashboard-widget-header').exists()).toBe(true);
+    expect(wrapper.find('.dashboard-widget-title').text()).toBe('3D 场景');
+  });
+
   it('keeps the header for non-text widgets without a title', () => {
     const wrapper = shallowMount(DashboardWidget, { props: { widget: { ...baseWidget, type: 'kpi' } } });
 
