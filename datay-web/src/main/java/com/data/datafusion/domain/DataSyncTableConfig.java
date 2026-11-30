@@ -54,7 +54,7 @@ public class DataSyncTableConfig implements Serializable, TenantAware {
     @Column(name = "job_desc")
     private String jobDesc;
 
-    @Column(name = "colume_config")
+    @Column(name = "colume_config", columnDefinition = "TEXT")
     private String columeConfig;
 
     @Column(name = "update_time")

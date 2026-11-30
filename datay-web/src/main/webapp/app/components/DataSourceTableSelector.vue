@@ -13,17 +13,20 @@
         <el-button @click="showModal = true">选择</el-button>
       </template>
     </el-input>
-    <!-- 多选模式：输入框内展示可删除的已选表 + 右侧“选择表”按钮 -->
+    <!-- 多选模式：默认在输入框内展示可删除的已选表；showSelectedTags=false 时只保留“选择表”按钮 -->
+    <div v-else-if="!props.showSelectedTags" class="table-selector-button-row">
+      <el-button type="primary" plain @click="showModal = true">选择表</el-button>
+    </div>
     <div v-else class="table-multi-input" @click="showModal = true">
       <el-tag
         v-for="t in props.selectedTables || []"
-        :key="t.table"
+        :key="tableName(t)"
         closable
         size="small"
         :disable-transitions="true"
-        @close.stop="removeSelectedTable(t.table)"
+        @close.stop="removeSelectedTable(tableName(t))"
       >
-        {{ t.table }}
+        {{ tableName(t) }}
       </el-tag>
       <span v-if="!(props.selectedTables && props.selectedTables.length)" class="table-multi-placeholder">请选择表（不选则默认全部）</span>
       <el-button class="table-multi-input-btn" @click.stop="showModal = true">选择表</el-button>
@@ -94,15 +97,23 @@ import DataSourceService from '@/entities/data-source/data-source.service';
 const MAX_TABLES = 1000;
 const SEARCH_DEBOUNCE_MS = 300;
 
-const props = defineProps<{
-  dataSourceId: string | null;
-  schema: string | null;
-  selectedTables: any[];
-  selectedTable: string | null;
-  multiple: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    dataSourceId: string | null;
+    schema: string | null;
+    selectedTables: any[];
+    selectedTable: string | null;
+    multiple: boolean;
+    /** 多选时是否在输入框内展示已选表标签；关闭后只显示选择按钮 */
+    showSelectedTags?: boolean;
+  }>(),
+  { showSelectedTags: true },
+);
 
 const emit = defineEmits(['selected']);
+
+/** 兼容已选表对象使用 table 或 srcTableName 字段。 */
+const tableName = (table: any): string => table?.table ?? table?.srcTableName ?? '';
 
 const dataSourceService = new DataSourceService();
 const showModal = ref(false);
@@ -120,9 +131,10 @@ const initSelectionFromProps = () => {
   selectedObjs.value = new Map();
   if (props.multiple && props.selectedTables) {
     for (const t of props.selectedTables) {
-      if (t?.table) {
-        selectedNames.value.add(t.table);
-        selectedObjs.value.set(t.table, t);
+      const name = tableName(t);
+      if (name) {
+        selectedNames.value.add(name);
+        selectedObjs.value.set(name, t);
       }
     }
   } else if (!props.multiple && props.selectedTable) {
@@ -162,7 +174,7 @@ const removeSelectedTable = (name: string) => {
   selectedObjs.value.delete(name);
   selectedNames.value = new Set(selectedNames.value);
   selectedObjs.value = new Map(selectedObjs.value);
-  const remaining = (props.selectedTables || []).filter(t => t?.table !== name);
+  const remaining = (props.selectedTables || []).filter(t => tableName(t) !== name);
   emit('selected', remaining);
 };
 
@@ -218,6 +230,17 @@ watch(
   },
 );
 
+// 多选模式下父组件删除表后同步内部勾选状态（弹窗打开时不覆盖用户正在编辑的选择）
+watch(
+  () => props.selectedTables,
+  () => {
+    if (props.multiple && !showModal.value) {
+      initSelectionFromProps();
+    }
+  },
+  { deep: true },
+);
+
 watch(searchQuery, newQuery => {
   if (searchTimer) {
     clearTimeout(searchTimer);
@@ -256,6 +279,13 @@ const clearSingleSelection = () => {
 
 <style scoped>
 .table-selector {
+  width: 100%;
+}
+
+/* 仅按钮模式：组件本身占满宽度，按钮需要靠右 */
+.table-selector-button-row {
+  display: flex;
+  justify-content: flex-end;
   width: 100%;
 }
 

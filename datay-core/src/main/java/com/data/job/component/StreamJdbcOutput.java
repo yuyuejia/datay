@@ -49,6 +49,12 @@ public class StreamJdbcOutput extends FlowComponent {
      */
     private Map<String, String> tableMapping;
 
+    /**
+     * 每张表的字段映射：key 为上游表名（通常是源表名），value 为该表的 header_map。
+     * 未配置时回退全局 header_map，再回退按同名字段忽略大小写自动匹配。
+     */
+    private Map<String, List<Map<String, Object>>> tableHeaderMap;
+
     private DatasourceInfo datasource;
 
     private final Map<String, TableMeta> tableMetaMap = new ConcurrentHashMap<>();
@@ -474,8 +480,8 @@ public class StreamJdbcOutput extends FlowComponent {
         }
         Map<String, String> columnMapping = buildColumnMapping(targetTable, flowFile);
         this.columnMappingCache.put(tableKey, columnMapping);
-        if (header_map == null || header_map.isEmpty()) {
-            this.logDebug("未配置 header_map，按字段名忽略大小写自动匹配，表：" + tableKey + "，映射：" + columnMapping);
+        if (resolveHeaderMap(resolveSourceTableName(flowFile)).isEmpty()) {
+            this.logDebug("未配置字段映射，按字段名忽略大小写自动匹配，表：" + tableKey + "，映射：" + columnMapping);
         }
         return columnMapping;
     }
@@ -507,7 +513,7 @@ public class StreamJdbcOutput extends FlowComponent {
      */
     private Map<String, String> buildColumnMapping(TableMeta targetTable, FlowFile flowFile) {
         Map<String, String> sourceColumns = resolveSourceColumns(flowFile);
-        Map<String, String> configuredByTarget = configuredSourceByTarget();
+        Map<String, String> configuredByTarget = configuredSourceByTarget(resolveSourceTableName(flowFile));
 
         Map<String, String> columnMapping = new HashMap<>();
         for (ColumnMeta targetColumn : targetTable.columns()) {
@@ -524,14 +530,57 @@ public class StreamJdbcOutput extends FlowComponent {
     }
 
     /**
+     * 解析当前流文件对应的上游表名，用于选择表级字段映射。
+     */
+    private String resolveSourceTableName(FlowFile flowFile) {
+        if (this.table != null && !this.table.trim().isEmpty()) {
+            return this.table;
+        }
+        if (flowFile == null) {
+            return null;
+        }
+        Object tableAttr = flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE);
+        if (tableAttr != null) {
+            return tableAttr.toString();
+        }
+        Object meta = flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        if (meta instanceof TableMeta tableMeta) {
+            return tableMeta.getTable();
+        }
+        return null;
+    }
+
+    /**
+     * 取当前表的字段映射；未配置表级映射时回退全局 header_map。
+     */
+    private List<Map<String, Object>> resolveHeaderMap(String sourceTableName) {
+        if (tableHeaderMap != null && !tableHeaderMap.isEmpty() && sourceTableName != null) {
+            List<Map<String, Object>> perTable = tableHeaderMap.get(sourceTableName);
+            if (perTable == null) {
+                for (Map.Entry<String, List<Map<String, Object>>> entry : tableHeaderMap.entrySet()) {
+                    if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(sourceTableName)) {
+                        perTable = entry.getValue();
+                        break;
+                    }
+                }
+            }
+            if (perTable != null) {
+                return perTable;
+            }
+        }
+        return header_map == null ? List.of() : header_map;
+    }
+
+    /**
      * header_map 配置：目标字段（小写） -> 源字段。
      */
-    private Map<String, String> configuredSourceByTarget() {
+    private Map<String, String> configuredSourceByTarget(String sourceTableName) {
         Map<String, String> mapping = new HashMap<>();
-        if (header_map == null || header_map.isEmpty()) {
+        List<Map<String, Object>> headerMap = resolveHeaderMap(sourceTableName);
+        if (headerMap.isEmpty()) {
             return mapping;
         }
-        for (Map<String, Object> entry : header_map) {
+        for (Map<String, Object> entry : headerMap) {
             if (entry == null) {
                 continue;
             }
@@ -790,5 +839,14 @@ public class StreamJdbcOutput extends FlowComponent {
 
     public Map<String, String> getTableMapping() {
         return tableMapping;
+    }
+
+    public void setTableHeaderMap(Map<String, List<Map<String, Object>>> tableHeaderMap) {
+        this.tableHeaderMap = tableHeaderMap;
+        this.columnMappingCache.clear();
+    }
+
+    public Map<String, List<Map<String, Object>>> getTableHeaderMap() {
+        return tableHeaderMap;
     }
 }

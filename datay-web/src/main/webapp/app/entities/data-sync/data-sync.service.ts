@@ -98,6 +98,19 @@ export default class DataSyncService {
     });
   }
 
+  getTargetOptions(targetDataSourceId: string): Promise<any> {
+    return new Promise<any>((resolve, reject) => {
+      axios
+        .get(`${baseApiUrl}/target-options`, { params: { targetDataSourceId } })
+        .then(res => {
+          resolve(res.data);
+        })
+        .catch(err => {
+          reject(err);
+        });
+    });
+  }
+
   getTaskInstances(taskId: string, paginationQuery?: any): Promise<any> {
     return new Promise<any>((resolve, reject) => {
       axios

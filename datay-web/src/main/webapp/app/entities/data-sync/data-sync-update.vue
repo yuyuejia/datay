@@ -82,7 +82,7 @@
           <div>
             <h4 class="section-title">同步范围</h4>
             <p class="section-hint">
-              选择需要迁移的表，不选表时默认同步整个 Schema；可调整目标表名
+              选择需要迁移的表，不选表时默认同步整个 Schema；可调整目标表名，展开每行可配置字段映射与建表高级选项
               <span v-if="selectedTables.length" class="selected-count">已选 {{ selectedTables.length }} 张表</span>
             </p>
           </div>
@@ -92,20 +92,109 @@
               :schema="sourceSchema"
               :selected-tables="selectedTables"
               :multiple="true"
+              :show-selected-tags="false"
               @selected="updateSelectedTables"
             />
           </div>
         </div>
 
-        <el-table :data="selectedTables" class="table-list" border stripe>
-          <el-table-column prop="srcTableName" label="表名" min-width="180" />
-          <el-table-column label="目标表名" min-width="200">
+        <el-table :data="selectedTables" class="table-list" border stripe row-key="srcTableName" @expand-change="handleExpandChange">
+          <el-table-column type="expand" width="44">
             <template #default="scope">
-              <el-input v-model="scope.row.desTableName" placeholder="请输入目标表名" />
+              <div v-loading="scope.row.fieldLoading" class="expand-config">
+                <div class="expand-section">
+                  <div class="expand-section-head">
+                    <span class="expand-section-title">字段映射</span>
+                    <div class="expand-section-actions">
+                      <el-button size="small" :loading="scope.row.fieldLoading" @click="loadRowFields(scope.row, true)">刷新字段</el-button>
+                      <el-button size="small" :disabled="!scope.row.sourceFields.length" @click="fillSameNameMapping(scope.row)"
+                        >按同名字段填充</el-button
+                      >
+                      <el-button size="small" text :disabled="!scope.row.fieldMapping.length" @click="clearMapping(scope.row)"
+                        >清空</el-button
+                      >
+                    </div>
+                  </div>
+                  <div v-if="!scope.row.fieldMapping.length" class="mapping-empty">
+                    暂未配置映射，留空表示按同名字段（忽略大小写）自动映射
+                  </div>
+                  <div v-for="(mapping, index) in scope.row.fieldMapping" :key="index" class="mapping-row">
+                    <el-select v-model="mapping.source" filterable allow-create default-first-option clearable placeholder="源字段（源表）">
+                      <el-option
+                        v-for="field in scope.row.sourceFields"
+                        :key="fieldName(field)"
+                        :value="fieldName(field)"
+                        :label="fieldLabel(field)"
+                      />
+                    </el-select>
+                    <span class="mapping-arrow">→</span>
+                    <el-select
+                      v-model="mapping.target"
+                      filterable
+                      allow-create
+                      default-first-option
+                      clearable
+                      placeholder="目标字段（目标表）"
+                    >
+                      <el-option
+                        v-for="field in targetFieldCandidates(scope.row)"
+                        :key="fieldName(field)"
+                        :value="fieldName(field)"
+                        :label="fieldLabel(field)"
+                      />
+                    </el-select>
+                    <el-button type="danger" link size="small" @click="removeMapping(scope.row, index)">删除</el-button>
+                  </div>
+                  <el-button type="primary" size="small" @click="addMapping(scope.row)">添加映射</el-button>
+                  <div v-if="!sourceDataSourceId || !sourceSchema" class="expand-tip">请先选择源端数据源与 Schema。</div>
+                  <div v-else-if="!scope.row.sourceFields.length && !scope.row.fieldLoading" class="expand-tip">
+                    源表字段未加载，可点击「刷新字段」重试，也可直接手工输入字段名。
+                  </div>
+                </div>
+
+                <div class="expand-section">
+                  <div class="expand-section-head">
+                    <span class="expand-section-title">高级配置</span>
+                    <span class="expand-section-hint">
+                      <template v-if="targetTypeLabel">目标数据库：{{ targetTypeLabel }}，</template>建表时生效
+                    </span>
+                  </div>
+                  <div v-if="!targetDataSourceId" class="expand-tip">请先选择目标端数据源，再配置建表高级选项。</div>
+                  <DbAdvancedOptions
+                    v-else
+                    v-model="scope.row.dbOptions"
+                    :options="targetOptionDefs"
+                    :fields="targetFieldCandidates(scope.row)"
+                  />
+                </div>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="srcTableName" label="源表名" min-width="180" />
+          <el-table-column label="目标表名" min-width="220">
+            <template #default="scope">
+              <el-input v-model="scope.row.desTableName" placeholder="默认与源表名相同" />
+            </template>
+          </el-table-column>
+          <el-table-column label="字段映射" width="110" align="center">
+            <template #default="scope">
+              <el-tag v-if="scope.row.fieldMapping.length" type="success" size="small">{{ scope.row.fieldMapping.length }} 个</el-tag>
+              <span v-else class="muted-text">自动匹配</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="高级配置" width="110" align="center">
+            <template #default="scope">
+              <el-tag v-if="hasCustomDbOptions(scope.row)" type="warning" size="small">已配置</el-tag>
+              <span v-else class="muted-text">默认</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="80" align="center" fixed="right">
+            <template #default="scope">
+              <el-button type="danger" link @click="removeTable(scope.$index)">删除</el-button>
             </template>
           </el-table-column>
           <template #empty>
-            <div class="empty-hint">尚未选择表，保存后将默认同步整个 Schema（全库同步）</div>
+            <div class="empty-hint">尚未选择表，点击右上角「选择表」添加；保存时将默认同步整个 Schema（全库同步）</div>
           </template>
         </el-table>
       </section>
@@ -186,7 +275,9 @@
 }
 
 .range-selector {
+  display: flex;
   flex: none;
+  justify-content: flex-end;
   width: 380px;
   max-width: 100%;
 }
@@ -206,6 +297,74 @@
 
 .table-list {
   width: 100%;
+}
+
+.expand-config {
+  padding: 8px 20px 12px;
+  background: #fafafa;
+}
+
+.expand-section + .expand-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #e4e7ed;
+}
+
+.expand-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.expand-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.expand-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.expand-section-hint,
+.expand-tip {
+  color: #909399;
+  font-size: 12px;
+}
+
+.expand-tip {
+  margin-top: 6px;
+}
+
+.mapping-empty {
+  padding: 8px 0;
+  color: #909399;
+  font-size: 12px;
+}
+
+.mapping-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.mapping-row .el-select {
+  flex: 1;
+  max-width: 320px;
+}
+
+.mapping-arrow {
+  color: #909399;
+}
+
+.muted-text {
+  color: #909399;
+  font-size: 12px;
 }
 
 .empty-hint {

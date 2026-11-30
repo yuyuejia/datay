@@ -2,6 +2,7 @@ package com.data.datafusion.service;
 
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.json.JSONUtil;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.data.datafusion.domain.DataSync;
 import com.data.datafusion.domain.DataSyncTableConfig;
@@ -13,8 +14,11 @@ import com.data.datafusion.security.SecurityUtils;
 import com.data.datafusion.service.dto.DataSourceDTO;
 import com.data.datafusion.service.dto.DataSyncDTO;
 import com.data.datafusion.service.dto.DataSyncTableConfigDTO;
+import com.data.datafusion.service.dto.MaterializeOptionDTO;
+import com.data.datafusion.service.dto.MaterializeOptionsDTO;
 import com.data.datafusion.service.mapper.DataSyncMapper;
 import com.data.datafusion.service.mapper.DataSyncTableConfigMapper;
+import com.data.datafusion.service.materialize.MaterializeOptionsService;
 import com.data.datasource.DataSourceProvider;
 import com.data.datasource.DataSourceProviderFactory;
 import com.data.datasource.provider.JdbcDataSourceProvider;
@@ -52,6 +56,7 @@ public class DataSyncService {
 
     private final DataSyncTableConfigRepository dataSyncTableConfigRepository;
     private final JobService jobService;
+    private final MaterializeOptionsService materializeOptionsService;
 
     public DataSyncService(
         DataSyncRepository dataSyncRepository,
@@ -59,7 +64,8 @@ public class DataSyncService {
         DataSyncTableConfigMapper dataSyncTableConfigMapper,
         DataSyncMapper dataSyncMapper,
         DataSyncTableConfigRepository dataSyncTableConfigRepository,
-        JobService jobService
+        JobService jobService,
+        MaterializeOptionsService materializeOptionsService
     ) {
         this.dataSyncRepository = dataSyncRepository;
         this.dataSourceService = dataSourceService;
@@ -67,6 +73,35 @@ public class DataSyncService {
         this.dataSyncMapper = dataSyncMapper;
         this.dataSyncTableConfigRepository = dataSyncTableConfigRepository;
         this.jobService = jobService;
+        this.materializeOptionsService = materializeOptionsService;
+    }
+
+    /**
+     * 目标数据源在建表时支持的数据库特定高级配置项。
+     */
+    @Transactional(readOnly = true)
+    public MaterializeOptionsDTO getTargetOptions(String targetDataSourceId) {
+        MaterializeOptionsDTO response = new MaterializeOptionsDTO();
+        response.setOptions(List.of());
+        response.setValues(new LinkedHashMap<>());
+        if (!hasText(targetDataSourceId)) {
+            return response;
+        }
+        Optional<DataSourceDTO> targetOpt = dataSourceService.findOne(targetDataSourceId);
+        if (targetOpt.isEmpty()) {
+            return response;
+        }
+        DataSourceDTO target = targetOpt.get();
+        String dbType = DBUtils.getDBType(target.getType(), target.getUrl());
+        List<MaterializeOptionDTO> options = materializeOptionsService.describe(dbType);
+        Map<String, String> values = new LinkedHashMap<>();
+        for (MaterializeOptionDTO option : options) {
+            values.put(option.getKey(), option.getDefaultValue() == null ? "" : option.getDefaultValue());
+        }
+        response.setDbType(dbType);
+        response.setOptions(options);
+        response.setValues(values);
+        return response;
     }
 
     /**
@@ -239,7 +274,7 @@ public class DataSyncService {
                     // 未选择表时按全库同步处理：创建源 schema 下所有表的目标表结构
                     String srcSchema = resolveSourceSchema(dataSyncDTO, source.get());
                     String desSchema = resolveTargetSchema(dataSyncDTO, target.get());
-                    for (TableMeta tableMeta : DBUtils.getTableList(sConnection, srcSchema)) {
+                    for (TableMeta tableMeta : DBUtils.getBaseTableList(sConnection, srcSchema)) {
                         String tableName = tableMeta.getTable();
                         if (!hasText(tableName) || tableName.endsWith("_backup") || tableName.endsWith("_tmp")) {
                             continue;
@@ -254,6 +289,7 @@ public class DataSyncService {
                             tableName,
                             desSchema,
                             tableName,
+                            null,
                             null,
                             quackTarget
                         );
@@ -274,6 +310,7 @@ public class DataSyncService {
                         tableConfigDTO.getDesSchemaName(),
                         tableConfigDTO.getDesTableName(),
                         firstNonBlank(tableConfigDTO.getDesColPks(), tableConfigDTO.getSrcColPks()),
+                        tableConfigDTO.getColumeConfig(),
                         quackTarget
                     );
                 }
@@ -291,6 +328,7 @@ public class DataSyncService {
         String desSchema,
         String desTableName,
         String desColPks,
+        String tableConfigJson,
         boolean quackTarget
     ) throws SQLException {
         String targetSchema = hasText(desSchema) ? desSchema : target.getSchemaName();
@@ -300,6 +338,11 @@ public class DataSyncService {
         }
         String sourceSchema = hasText(srcSchema) ? srcSchema : source.getSchemaName();
         TableMeta srcTable = DBUtils.getTableMetaData(sConnection, sourceSchema, srcTableName);
+        // 表结构元数据不包含表注释，单独读取，保证迁移后表注释也能落到目标库
+        String sourceTableComment = DBUtils.getTableComment(sConnection, null, sourceSchema, srcTableName);
+        if (hasText(sourceTableComment)) {
+            srcTable.setComment(sourceTableComment);
+        }
         String targetDbType = DBUtils.getDBType(target.getType(), target.getUrl());
         // 转换并创建目标表
         TableMeta targetTable = DatabaseConverter.convert(
@@ -316,6 +359,9 @@ public class DataSyncService {
         // 同步任务里配置的目标主键需要落到目标表：ClickHouse 依赖它生成 ORDER BY，
         // MySQL 等关系库也依赖它生成主键，否则建表会退化成无主键表。
         applyPrimaryKeys(targetTable, firstNonBlank(desColPks, sourcePrimaryKeys(srcTable)));
+        // 每张表可配置目标数据库特定的建表选项（Doris 表模型/分桶、ClickHouse 引擎等）
+        targetTable.setDbType(targetDbType);
+        applyTableOptions(targetDbType, targetTable, tableConfigJson);
         // 目标命名空间准备（如 Iceberg namespace 不存在时自动创建）
         DataSourceProvider targetProvider = DataSourceProviderFactory.provider(target.getType());
         if (targetProvider instanceof JdbcDataSourceProvider jdbcProvider) {
@@ -328,6 +374,10 @@ public class DataSyncService {
         }
         String ddl = DatabaseConverter.generateTableDDL(targetDbType, targetTable);
         DBUtils.execute(tConnection, ddl);
+        // 部分数据库（如 DuckLake）的表级选项需要在建表后执行附加语句
+        for (String statement : DatabaseConverter.generatePostCreateStatements(targetDbType, targetTable)) {
+            DBUtils.execute(tConnection, statement);
+        }
     }
 
     /**
@@ -355,6 +405,81 @@ public class DataSyncService {
                 column.setPrimaryKey(true);
                 column.setNullable(false);
             }
+        }
+    }
+
+    /**
+     * 应用目标库特定的建表选项；未配置或目标库不支持时保持原有建表行为。
+     */
+    private void applyTableOptions(String targetDbType, TableMeta targetTable, String tableConfigJson) {
+        Map<String, String> options = extractDbOptions(tableConfigJson);
+        if (!options.isEmpty()) {
+            materializeOptionsService.apply(targetDbType, targetTable, options);
+        }
+    }
+
+    /**
+     * 从表级 columeConfig 中提取数据库建表高级选项。
+     */
+    static Map<String, String> extractDbOptions(String tableConfigJson) {
+        Map<String, String> options = new LinkedHashMap<>();
+        JSONObject config = parseTableConfig(tableConfigJson);
+        if (config == null) {
+            return options;
+        }
+        JSONObject dbOptions = config.getJSONObject("dbOptions");
+        if (dbOptions == null) {
+            return options;
+        }
+        for (Map.Entry<String, Object> entry : dbOptions.entrySet()) {
+            if (entry.getKey() == null) {
+                continue;
+            }
+            options.put(entry.getKey(), entry.getValue() == null ? "" : String.valueOf(entry.getValue()));
+        }
+        return options;
+    }
+
+    /**
+     * 从表级 columeConfig 中提取字段映射（源字段 -> 目标字段）。
+     */
+    static List<Map<String, Object>> extractFieldMapping(String tableConfigJson) {
+        List<Map<String, Object>> mapping = new ArrayList<>();
+        JSONObject config = parseTableConfig(tableConfigJson);
+        if (config == null) {
+            return mapping;
+        }
+        JSONArray entries = config.getJSONArray("fieldMapping");
+        if (entries == null) {
+            return mapping;
+        }
+        for (int i = 0; i < entries.size(); i++) {
+            JSONObject entry = entries.getJSONObject(i);
+            if (entry == null) {
+                continue;
+            }
+            String source = entry.getString("source");
+            String target = entry.getString("target");
+            if (!hasText(source) || !hasText(target)) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("source", source);
+            item.put("target", target);
+            mapping.add(item);
+        }
+        return mapping;
+    }
+
+    private static JSONObject parseTableConfig(String tableConfigJson) {
+        if (!hasText(tableConfigJson)) {
+            return null;
+        }
+        try {
+            return JSONObject.parseObject(tableConfigJson);
+        } catch (Exception e) {
+            LOG.warn("解析表配置失败，已忽略：{}", e.getMessage());
+            return null;
         }
     }
 
@@ -530,12 +655,17 @@ public class DataSyncService {
         StringBuilder tableList = new StringBuilder();
         JSONObject incrColumn = new JSONObject();
         Map<String, String> tableMapping = new LinkedHashMap<>();
+        Map<String, List<Map<String, Object>>> tableHeaderMap = new LinkedHashMap<>();
         boolean overwrite = "FULL_SYNC".equals(dataSyncDTO.getType()) || "DATA_ONLY".equals(dataSyncDTO.getType());
         for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
             if (!hasText(tableConfigDTO.getSrcTableName())) {
                 continue;
             }
             tableList.append(tableConfigDTO.getSrcTableName()).append(",");
+            List<Map<String, Object>> fieldMapping = extractFieldMapping(tableConfigDTO.getColumeConfig());
+            if (!fieldMapping.isEmpty()) {
+                tableHeaderMap.put(tableConfigDTO.getSrcTableName(), fieldMapping);
+            }
             // 目标表重命名：仅登记确实发生变化的映射，未配置时沿用源表名
             if (
                 hasText(tableConfigDTO.getDesTableName()) &&
@@ -583,6 +713,10 @@ public class DataSyncService {
             if (!tableMapping.isEmpty()) {
                 // 目标表重命名映射：StreamJdbcOutput 按上游表名查表，未命中时沿用原表名
                 outputNode.put("tableMapping", tableMapping);
+            }
+            if (!tableHeaderMap.isEmpty()) {
+                // 每张表的字段映射：StreamJdbcOutput 按上游表名取对应映射，未配置时回退同名匹配
+                outputNode.put("tableHeaderMap", tableHeaderMap);
             }
             if (overwrite) {
                 outputNode.put("model", "overwrite");

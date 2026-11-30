@@ -617,8 +617,8 @@ public class PostgresqlConverter implements TypeConverter {
         StringBuilder sb = new StringBuilder();
         String typeUpper = column.getType().toUpperCase();
 
-        if (typeUpper.matches("VARCHAR|CHAR|VARBINARY|BINARY")) {
-            // 这些类型必须明确指定长度
+        if (typeUpper.matches("VARCHAR|CHAR|BPCHAR|CHARACTER|VARBINARY|BINARY")) {
+            // 这些类型必须明确指定长度；Kingbase/PG 的字符类型元数据可能返回 BPCHAR/CHARACTER
             int length = column.getLength() > 0 && column.getLength() <= 16383 ? column.getLength() : getDefaultLength(typeUpper);
             sb.append(column.getType()).append("(").append(length).append(")");
         } else if (typeUpper.equals("BIT")) {
@@ -658,15 +658,41 @@ public class PostgresqlConverter implements TypeConverter {
         ) {
             String defaultValue = column.getDefaultValue().toString();
 
-            // 检查是否为需要不加引号的特殊默认值
-            if (isSpecialDefaultValue(defaultValue)) {
-                sb.append(" DEFAULT ").append(defaultValue);
-            } else {
-                sb.append(" DEFAULT '").append(defaultValue).append("'");
-            }
+            sb.append(" DEFAULT ").append(formatDefaultValue(defaultValue));
         }
 
         return String.format("\"%s\" %s", column.getName().toLowerCase(Locale.ROOT), sb.toString());
+    }
+
+    /**
+     * 格式化列默认值。
+     *
+     * <p>PostgreSQL/Kingbase 的 JDBC 元数据会把默认值返回成已经带类型转换的 SQL 表达式，
+     * 例如 {@code '0'::character varying}、{@code NULL::text}。这类值不能再加一层单引号，
+     * 否则会生成 {@code DEFAULT ''0'::character varying'}，触发语法错误。</p>
+     */
+    private String formatDefaultValue(String defaultValue) {
+        String trimmed = defaultValue.trim();
+        if (isSpecialDefaultValue(trimmed) || isPostgresCastExpression(trimmed)) {
+            return trimmed;
+        }
+        return "'" + defaultValue.replace("'", "''") + "'";
+    }
+
+    /**
+     * 判断默认值是否为 PostgreSQL/Kingbase 风格的带 {@code ::} 类型转换表达式。
+     * 仅识别明确的表达式形态，避免把 MySQL 的普通字符串默认值（如 {@code a::b}）误判为表达式。
+     */
+    private boolean isPostgresCastExpression(String defaultValue) {
+        if (defaultValue == null || defaultValue.isEmpty() || !defaultValue.contains("::")) {
+            return false;
+        }
+        return (
+            defaultValue.matches("(?s)^'(?:[^']|'')*'\\s*::.+$") ||
+            defaultValue.matches("(?s)^\\(.+\\)\\s*::.+$") ||
+            defaultValue.matches("(?is)^(?:NULL|TRUE|FALSE)\\s*::.+$") ||
+            defaultValue.matches("(?s)^ARRAY\\[.*\\]\\s*::.+$")
+        );
     }
 
     /**
@@ -695,6 +721,8 @@ public class PostgresqlConverter implements TypeConverter {
             case "VARBINARY":
                 return 255; // MySQL默认varchar长度
             case "CHAR":
+            case "BPCHAR":
+            case "CHARACTER":
             case "BINARY":
                 return 1;
             case "BIT":

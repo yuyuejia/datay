@@ -7,6 +7,7 @@ import com.data.datafusion.service.DataSyncService;
 import com.data.datafusion.service.JobInstanceService;
 import com.data.datafusion.service.dto.DataSyncDTO;
 import com.data.datafusion.service.dto.JobInstanceDTO;
+import com.data.datafusion.service.dto.MaterializeOptionsDTO;
 import com.data.datafusion.web.rest.errors.BadRequestAlertException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -158,6 +159,18 @@ public class DataSyncResource {
         Page<DataSyncDTO> page = dataSyncService.findAll(pageable);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
         return ResponseEntity.ok().headers(headers).body(page.getContent());
+    }
+
+    /**
+     * {@code GET  /data-syncs/target-options} : get target database specific DDL options.
+     *
+     * @param targetDataSourceId the target data source id.
+     * @return the supported options and defaults.
+     */
+    @GetMapping("/target-options")
+    public ResponseEntity<MaterializeOptionsDTO> getTargetOptions(@RequestParam("targetDataSourceId") String targetDataSourceId) {
+        LOG.debug("REST request to get target DDL options for DataSource : {}", targetDataSourceId);
+        return ResponseEntity.ok(dataSyncService.getTargetOptions(targetDataSourceId));
     }
 
     /**

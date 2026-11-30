@@ -136,13 +136,19 @@ public class DatabaseConverter {
     }
 
     public static TableMeta convert(String sourceDB, String targetDB, TableMeta sourceTableMeta) {
-        if (sourceDB != null && sourceDB.equalsIgnoreCase(targetDB)) return new TableMeta(sourceTableMeta.getTable(), sourceTableMeta.columns());
+        if (sourceDB != null && sourceDB.equalsIgnoreCase(targetDB)) {
+            TableMeta sameTypeTable = new TableMeta(sourceTableMeta.getTable(), sourceTableMeta.columns());
+            sameTypeTable.setComment(sourceTableMeta.getComment());
+            return sameTypeTable;
+        }
         List<ColumnMeta> columns = new ArrayList<>();
         for (ColumnMeta col : sourceTableMeta.columns()) {
             ColumnMeta ColumnMeta = convert(sourceDB, targetDB, col);
             columns.add(ColumnMeta);
         }
-        return new TableMeta(sourceTableMeta.getTable(), columns);
+        TableMeta targetTable = new TableMeta(sourceTableMeta.getTable(), columns);
+        targetTable.setComment(sourceTableMeta.getComment());
+        return targetTable;
     }
 
     // 新增DDL生成入口方法

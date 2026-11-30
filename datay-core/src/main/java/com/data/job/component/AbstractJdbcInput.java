@@ -126,7 +126,13 @@ public abstract class AbstractJdbcInput extends FlowComponent {
                 String sourceDBType = DBUtils.getDBType(datasource.getType(), datasource.getUrl());
                 for (int tableIndex = 0; tableIndex < tables.size(); tableIndex++) {
                     String tableName = tables.get(tableIndex);
-                    TableMeta srcTable = DBUtils.getTableMetaData(srcConn, resolveSchema(), tableName.trim());
+                    String sourceSchema = resolveSchema();
+                    TableMeta srcTable = DBUtils.getTableMetaData(srcConn, sourceSchema, tableName.trim());
+                    // 表结构元数据不包含表注释，补充后随 flowfile 传给输出组件，自动建表时才能保留表注释
+                    String tableComment = DBUtils.getTableComment(srcConn, null, sourceSchema, tableName.trim());
+                    if (tableComment != null && !tableComment.isBlank()) {
+                        srcTable.setComment(tableComment);
+                    }
                     srcTable.setDbType(sourceDBType);
 
                     String tableIncrColumn = incrColumns.get(tableName.trim());
@@ -332,7 +338,7 @@ public abstract class AbstractJdbcInput extends FlowComponent {
         if ((table == null || table.trim().isEmpty())
                 && schema != null && !schema.trim().isEmpty()) {
             try (Connection conn = getSourceConnection()) {
-                List<TableMeta> tableList = DBUtils.getTableList(conn, schema);
+                List<TableMeta> tableList = DBUtils.getBaseTableList(conn, schema);
                 if (tableList.isEmpty()) {
                     throw new IllegalArgumentException("schema " + schema + " 下没有找到任何表");
                 }

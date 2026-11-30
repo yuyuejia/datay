@@ -14,6 +14,7 @@ import com.data.datafusion.service.dto.DataSyncDTO;
 import com.data.datafusion.service.dto.DataSyncTableConfigDTO;
 import com.data.datafusion.service.mapper.DataSyncMapper;
 import com.data.datafusion.service.mapper.DataSyncTableConfigMapper;
+import com.data.datafusion.service.materialize.MaterializeOptionsService;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,8 @@ class DataSyncServiceTest {
             mock(DataSyncTableConfigMapper.class),
             mock(DataSyncMapper.class),
             mock(DataSyncTableConfigRepository.class),
-            mock(JobService.class)
+            mock(JobService.class),
+            mock(MaterializeOptionsService.class)
         );
 
         DataSyncDTO dataSyncDTO = new DataSyncDTO();
@@ -57,6 +59,50 @@ class DataSyncServiceTest {
         assertThat(output.getStr("table")).isEmpty();
         java.util.Map<String, Object> tableMapping = output.getJSONObject("tableMapping");
         assertThat(tableMapping).containsEntry("orders", "orders_new").doesNotContainKey("users");
+    }
+
+    @Test
+    void generateETLJobJsonKeepsPerTableFieldMapping() {
+        DataSourceService dataSourceService = mock(DataSourceService.class);
+        when(dataSourceService.findOne("src"))
+            .thenReturn(Optional.of(datasource("src", "jdbc:mysql://localhost:3306/src", "src_schema")));
+        when(dataSourceService.findOne("tgt"))
+            .thenReturn(Optional.of(datasource("tgt", "jdbc:mysql://localhost:3306/tgt", "tgt_schema")));
+
+        DataSyncService service = new DataSyncService(
+            mock(DataSyncRepository.class),
+            dataSourceService,
+            mock(DataSyncTableConfigMapper.class),
+            mock(DataSyncMapper.class),
+            mock(DataSyncTableConfigRepository.class),
+            mock(JobService.class),
+            mock(MaterializeOptionsService.class)
+        );
+
+        DataSyncTableConfigDTO orders = table("orders", "orders_new", "src_schema", "tgt_schema");
+        orders.setColumeConfig("{\"fieldMapping\":[{\"source\":\"id\",\"target\":\"order_id\"}],\"dbOptions\":{\"doris.buckets\":\"8\"}}");
+        DataSyncDTO dataSyncDTO = new DataSyncDTO();
+        dataSyncDTO.setSource("src");
+        dataSyncDTO.setTarget("tgt");
+        dataSyncDTO.setType("FULL_SYNC");
+        dataSyncDTO.setSelectedTables(List.of(orders));
+
+        JSONObject jobJson = JSONUtil.parseObj(service.generateETLJobJson(dataSyncDTO));
+        JSONObject output = jobJson.getJSONArray("units").getJSONObject(1);
+        JSONObject tableHeaderMap = output.getJSONObject("tableHeaderMap");
+        assertThat((java.util.Map<String, Object>) tableHeaderMap).containsKey("orders");
+        assertThat(tableHeaderMap.getJSONArray("orders").getJSONObject(0).getStr("source")).isEqualTo("id");
+        assertThat(tableHeaderMap.getJSONArray("orders").getJSONObject(0).getStr("target")).isEqualTo("order_id");
+    }
+
+    @Test
+    void extractsDbOptionsFromTableConfig() {
+        java.util.Map<String, String> options = DataSyncService.extractDbOptions(
+            "{\"fieldMapping\":[],\"dbOptions\":{\"doris.buckets\":\"8\",\"doris.tableModel\":\"UNIQUE\"}}"
+        );
+        assertThat(options).containsEntry("doris.buckets", "8").containsEntry("doris.tableModel", "UNIQUE");
+        assertThat(DataSyncService.extractDbOptions(null)).isEmpty();
+        assertThat(DataSyncService.extractDbOptions("not-json")).isEmpty();
     }
 
     @Test
