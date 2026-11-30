@@ -1098,7 +1098,7 @@ const cancelTask = () => {
       @close="aiPanelVisible = false"
       @apply="applyAiSpec"
     />
-    <app-modal ref="configEntity" id="configEntity" class="config-modal" size="lg">
+    <app-modal ref="configEntity" id="configEntity" class="config-modal" size="xl">
       <template #modal-title>
         <div class="config-modal-title">
           <span class="config-modal-title-label">节点名称: </span>
