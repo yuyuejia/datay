@@ -22,6 +22,10 @@ const typeLabel = computed(() => {
   return NODE_TYPE_LABELS[jobType] ?? (props.data.jobType || "JOB");
 });
 
+const isOnline = computed(
+  () => String(props.data.status || "").toUpperCase() === "ONLINE",
+);
+
 const removeSelf = (event) => {
   event.stopPropagation();
   if (typeof props.data.onDelete === "function") {
@@ -44,6 +48,12 @@ const removeSelf = (event) => {
     </div>
     <div class="dag-node-name" :title="data.label">{{ data.label }}</div>
     <div class="dag-node-meta">
+      <span
+        v-if="isOnline"
+        class="dag-node-online"
+        title="该任务已上线，加入编排后会与原有调度重复执行"
+        >已上线，可能重复执行</span
+      >
     </div>
     <Handle type="source" :position="Position.Right" class="dag-handle" />
   </div>
@@ -132,6 +142,17 @@ const removeSelf = (event) => {
 .dag-node-status {
   font-size: 11px;
   color: #1f9d55;
+}
+
+.dag-node-online {
+  font-size: 10px;
+  line-height: 16px;
+  color: #e6a23c;
+  background-color: #fdf6ec;
+  border: 1px solid #faecd8;
+  border-radius: 8px;
+  padding: 0 6px;
+  white-space: nowrap;
 }
 
 .dag-node-type-sql {

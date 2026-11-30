@@ -5,6 +5,7 @@ import { Background } from "@vue-flow/background";
 import { Controls } from "@vue-flow/controls";
 import { MiniMap } from "@vue-flow/minimap";
 import { MarkerType, VueFlow, useVueFlow } from "@vue-flow/core";
+import { ElMessageBox } from "element-plus";
 import { useAlertService } from "@/shared/alert/alert.service";
 import DagJobService from "./dag-job.service";
 import ETLTaskDirectoryService from "@/entities/etl-task/etl-task-directory.service";
@@ -70,6 +71,9 @@ const typeLabels = {
 
 const jobTypeLabel = (type) =>
   typeLabels[type] || (type ? `${type} 任务` : "-");
+
+const isOnlineJob = (job) =>
+  String(job?.status || "").toUpperCase() === "ONLINE";
 
 const currentJobId = computed(() =>
   route.params.jobId ? String(route.params.jobId) : null,
@@ -284,7 +288,7 @@ const onDragOver = (event) => {
   event.dataTransfer.dropEffect = "move";
 };
 
-const onDrop = (event) => {
+const onDrop = async (event) => {
   event.preventDefault();
   const jobJson = event.dataTransfer.getData("text/plain");
   if (!jobJson) {
@@ -300,6 +304,21 @@ const onDrop = (event) => {
   if (nodes.value.some((node) => node.id === String(job.id))) {
     alertService.showError(`任务「${job.jobName}」已在画布中`);
     return;
+  }
+  if (isOnlineJob(job)) {
+    try {
+      await ElMessageBox.confirm(
+        `任务「${job.jobName}」已经上线，加入任务编排后会与原有调度重复执行（同一任务可能被执行两次）。是否仍要加入？`,
+        "任务已上线",
+        {
+          type: "warning",
+          confirmButtonText: "仍要加入",
+          cancelButtonText: "取消",
+        },
+      );
+    } catch {
+      return;
+    }
   }
   let position = { x: 0, y: 0 };
   if (
@@ -575,11 +594,17 @@ const saveDagJob = async () => {
                 v-for="job in group.jobs"
                 :key="job.id"
                 class="draggable-component"
-                :title="`${job.jobName} · ${job.cron || '无调度'}`"
+                :title="`${job.jobName} · ${job.cron || '无调度'}${isOnlineJob(job) ? ' · 已上线' : ''}`"
                 :draggable="true"
                 @dragstart="onDragStart($event, job)"
               >
-                {{ job.jobName }}
+                <span class="draggable-name">{{ job.jobName }}</span>
+                <span
+                  v-if="isOnlineJob(job)"
+                  class="online-badge"
+                  title="该任务已上线，加入编排后会与原有调度重复执行"
+                  >已上线</span
+                >
               </div>
             </div>
           </div>
@@ -882,6 +907,24 @@ const saveDagJob = async () => {
 .draggable-component:hover {
   border-color: #409eff;
   box-shadow: 0 2px 8px rgba(64, 158, 255, 0.15);
+}
+
+.draggable-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.online-badge {
+  flex-shrink: 0;
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 16px;
+  color: #e6a23c;
+  background-color: #fdf6ec;
+  border: 1px solid #faecd8;
+  border-radius: 8px;
 }
 
 .canvas-container {
