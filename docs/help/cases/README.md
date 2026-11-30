@@ -14,6 +14,7 @@
 | 案例 | 说明 |
 | --- | --- |
 | [MySQL 同步到 MySQL](cases/mysql-to-mysql.md) | 最基础的库表同步 |
+| [MySQL 全量同步与增量同步](cases/mysql-full-incremental-sync.md) | 全量覆盖与按增量字段追加的完整配置和验证 |
 | [全库大数据量表全量同步](cases/mysql-bigtable-mysql.md) | 大数据量表的流式全量同步 |
 | [MySQL 同步到 Apache Doris](cases/mysql-doris.md) | 同步到 Doris 分析库 |
 | [MySQL 同步到 DuckLake](cases/mysql-ducklake.md) | 同步到 DuckLake 数据湖 |

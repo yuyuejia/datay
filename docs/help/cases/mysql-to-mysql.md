@@ -268,6 +268,8 @@ java -jar datay-1.0.1-jar-with-dependencies.jar mysql_sync_task.json
 "incrColumn": "update_time"
 ```
 
+> 完整的增量同步画布配置、水位管理与验证步骤，见 [MySQL 全量同步与增量同步案例](cases/mysql-full-incremental-sync.md)。
+
 ### 7.2 多表同步
 支持同时同步多个表：
 ```json

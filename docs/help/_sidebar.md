@@ -25,6 +25,7 @@
   - [案例总览](cases/README.md)
   - [电商指标问数闭环](cases/ecommerce.md)
   - [MySQL 同步到 MySQL](cases/mysql-to-mysql.md)
+  - [MySQL 全量与增量同步](cases/mysql-full-incremental-sync.md)
   - [全库大数据量全量同步](cases/mysql-bigtable-mysql.md)
   - [DuckDB SQL 数据处理](cases/mysql-sqlunit-mysql.md)
   - [MySQL 同步到 Doris](cases/mysql-doris.md)
