@@ -67,6 +67,11 @@ public class TdengineDataSourceProvider extends JdbcDataSourceProvider {
     }
 
     @Override
+    protected String quotePreviewIdentifier(String identifier) {
+        return backtickIdentifier(identifier);
+    }
+
+    @Override
     public Connection openConnection(DatasourceInfo info) throws SQLException {
         // TDengine 驱动不随平台预置，连接前检查用户是否已上传驱动。
         if (!DriverStore.isDriverInstalled(DBType.TDENGINE)) {

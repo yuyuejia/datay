@@ -107,6 +107,11 @@ public class ClickHouseDataSourceProvider extends JdbcDataSourceProvider {
     }
 
     @Override
+    protected String quotePreviewIdentifier(String identifier) {
+        return backtickIdentifier(identifier);
+    }
+
+    @Override
     public Object normalizeReadValue(ColumnMeta column, Object value) {
         return JdbcValueNormalizer.normalize(value);
     }

@@ -47,6 +47,22 @@ public interface DataSourceProvider {
     DataSourceConnection connect(DatasourceInfo info) throws Exception;
 
     /**
+     * 构建模型物理表预览语句。
+     *
+     * <p>标识符引用、catalog/schema 限定、行数限制语法等数据库差异全部由具体 provider 实现，
+     * 调用方无需感知数据库类型。默认实现表示该数据源不支持模型预览。</p>
+     *
+     * @param info   数据源配置
+     * @param schema 模型绑定的 schema，可为 {@code null}
+     * @param table  物理表名
+     * @param limit  最大返回行数
+     * @return 预览 SQL 与对外展示的表名
+     */
+    default PreviewStatement buildPreviewStatement(DatasourceInfo info, String schema, String table, int limit) {
+        throw new UnsupportedOperationException("当前数据源不支持模型预览: " + providerId());
+    }
+
+    /**
      * 返回该类型对应的方言（DDL / 写 SQL 生成器）；无方言时返回 {@code null}。
      */
     default TypeConverter typeConverter(String type) {

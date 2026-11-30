@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.data.datasource.DataSourceConnection;
 import com.data.datasource.DataSourceProvider;
 import com.data.datasource.DataSourceTypeDescriptor;
+import com.data.datasource.PreviewStatement;
 import com.data.datasource.provider.jdbc.JdbcDataSourceConnection;
 import com.data.datasource.provider.jdbc.JdbcMetadata;
 import com.data.job.DatasourceInfo;
@@ -18,10 +19,12 @@ import java.io.File;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * JDBC 数据源 Provider 基类，收敛所有关系型数据库共用的标准能力。
@@ -224,6 +227,119 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
      */
     public boolean useTruncateForOverwrite() {
         return false;
+    }
+
+    // ------------------------------------------------------------------ 模型预览
+
+    /**
+     * 生成模型物理表预览语句。默认以 {@code SELECT * FROM catalog.schema.table} 查询并追加
+     * {@link #previewSelectSql(String, int)}；标识符引用与 catalog 由各 provider 覆写钩子决定。
+     */
+    @Override
+    public PreviewStatement buildPreviewStatement(DatasourceInfo info, String schema, String table, int limit) {
+        String normalizedSchema = normalizePreviewSchema(info, schema);
+        String qualifiedTable = qualifiedPreviewTable(info, normalizedSchema, table);
+        return new PreviewStatement(
+            previewSelectSql(qualifiedTable, limit),
+            previewDisplayTable(info, normalizedSchema, table)
+        );
+    }
+
+    /**
+     * 模型预览需要限定的 catalog。默认与写入目标一致；Quack 等读取时无需 catalog 的数据源覆写。
+     */
+    protected String previewCatalog(DatasourceInfo info) {
+        return targetCatalog(info);
+    }
+
+    /**
+     * 规范化模型配置中的 schema：去掉历史配置里重复携带的 catalog 前缀与标识符引号。
+     */
+    protected String normalizePreviewSchema(DatasourceInfo info, String schema) {
+        if (schema == null || schema.isBlank()) {
+            return null;
+        }
+        String value = schema.trim();
+        String catalog = previewCatalog(info);
+        if (catalog != null && !catalog.isBlank()) {
+            String stripped = Pattern.compile(
+                "^[\"`\\[]?" + Pattern.quote(catalog) + "[\"`\\]]?\\s*\\.",
+                Pattern.CASE_INSENSITIVE
+            ).matcher(value).replaceFirst("");
+            if (!stripped.equals(value)) {
+                value = stripped.trim();
+            }
+        }
+        value = unquotePreviewIdentifier(value);
+        return value.isBlank() ? null : value;
+    }
+
+    /**
+     * 生成预览使用、带标识符引用的物理表名。
+     */
+    protected String qualifiedPreviewTable(DatasourceInfo info, String schema, String table) {
+        List<String> parts = new ArrayList<>();
+        String catalog = previewCatalog(info);
+        if (catalog != null && !catalog.isBlank()) {
+            parts.add(quotePreviewIdentifier(catalog));
+        }
+        if (schema != null && !schema.isBlank()) {
+            parts.add(quotePreviewIdentifier(schema));
+        }
+        parts.add(quotePreviewIdentifier(table));
+        return String.join(".", parts);
+    }
+
+    /**
+     * 生成带行数限制的预览查询。默认使用 {@code LIMIT}；Oracle / SQL Server 等覆写为各自语法。
+     */
+    protected String previewSelectSql(String qualifiedTable, int limit) {
+        return "SELECT * FROM " + qualifiedTable + " LIMIT " + limit;
+    }
+
+    /**
+     * 预览结果中展示的物理表名（不含引号）。
+     */
+    protected String previewDisplayTable(DatasourceInfo info, String schema, String table) {
+        List<String> parts = new ArrayList<>();
+        String catalog = previewCatalog(info);
+        if (catalog != null && !catalog.isBlank()) {
+            parts.add(catalog);
+        }
+        if (schema != null && !schema.isBlank()) {
+            parts.add(schema);
+        }
+        if (table != null && !table.isBlank()) {
+            parts.add(table);
+        }
+        return String.join(".", parts);
+    }
+
+    /**
+     * 预览语句中的标识符引用。默认使用双引号；MySQL / ClickHouse 等使用反引号的数据源覆写。
+     */
+    protected String quotePreviewIdentifier(String identifier) {
+        return "\"" + (identifier == null ? "" : identifier.replace("\"", "\"\"")) + "\"";
+    }
+
+    /**
+     * 使用反引号引用标识符，供 MySQL 系与 ClickHouse 等 provider 复用。
+     */
+    protected static String backtickIdentifier(String identifier) {
+        return "`" + (identifier == null ? "" : identifier.replace("`", "``")) + "`";
+    }
+
+    private static String unquotePreviewIdentifier(String value) {
+        String trimmed = value.trim();
+        if (trimmed.length() < 2) {
+            return trimmed;
+        }
+        char first = trimmed.charAt(0);
+        char last = trimmed.charAt(trimmed.length() - 1);
+        if ((first == '"' && last == '"') || (first == '`' && last == '`') || (first == '[' && last == ']')) {
+            return trimmed.substring(1, trimmed.length() - 1).trim();
+        }
+        return trimmed;
     }
 
     // ------------------------------------------------------------------ JDBC 标准能力

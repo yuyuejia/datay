@@ -73,7 +73,8 @@ const load = async () => {
     displayTable.value = res?.table || '';
     dataSourceName.value = res?.dataSourceName || '';
   } catch (err: any) {
-    error.value = err?.response?.data?.message || err?.response?.data?.detail || err?.message || '数据预览加载失败';
+    const data = err?.response?.data;
+    error.value = data?.errorMessage || data?.detail || data?.message || err?.message || '数据预览加载失败';
     columns.value = [];
     rows.value = [];
   } finally {

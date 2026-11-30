@@ -124,6 +124,32 @@ public class DuckDbDataSourceProvider extends JdbcDataSourceProvider {
     }
 
     /**
+     * 预览只需要 DuckLake / Polaris 的 catalog：Quack 的远程查询由连接自身包装，
+     * 普通 DuckDB 也使用默认 catalog。同时兼容 type 与 URL 两种识别方式。
+     */
+    @Override
+    protected String previewCatalog(DatasourceInfo info) {
+        if (info == null) {
+            return null;
+        }
+        String url = info.getUrl() == null ? "" : info.getUrl();
+        if (url.startsWith("ducklake:")) {
+            return DUCKLAKE_CATALOG;
+        }
+        if (url.startsWith("polaris:")) {
+            return POLARIS_CATALOG;
+        }
+        String type = info.getType() == null ? "" : info.getType();
+        if ("DUCKLAKE".equalsIgnoreCase(type)) {
+            return DUCKLAKE_CATALOG;
+        }
+        if ("POLARIS".equalsIgnoreCase(type)) {
+            return POLARIS_CATALOG;
+        }
+        return null;
+    }
+
+    /**
      * DuckLake / Polaris 需要显式 catalog 限定；Quack 的远程查询由 Quack 自身包装，表名仍用 schema.table。
      */
     @Override

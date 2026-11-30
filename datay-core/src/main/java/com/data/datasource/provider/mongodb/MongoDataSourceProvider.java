@@ -1,9 +1,11 @@
 package com.data.datasource.provider.mongodb;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.data.datasource.DataSourceConnection;
 import com.data.datasource.DataSourceProvider;
 import com.data.datasource.DataSourceRegister;
 import com.data.datasource.DataSourceTypeDescriptor;
+import com.data.datasource.PreviewStatement;
 import com.data.job.DatasourceInfo;
 import com.data.metadata.DatabaseConverter;
 import com.data.metadata.TypeConverter;
@@ -50,6 +52,22 @@ public class MongoDataSourceProvider implements DataSourceProvider {
     @Override
     public DataSourceConnection connect(DatasourceInfo info) {
         return new MongoConnection(info);
+    }
+
+    /**
+     * MongoDB 预览以 JSON 信封提交 find 查询，不使用 SQL。
+     */
+    @Override
+    public PreviewStatement buildPreviewStatement(DatasourceInfo info, String schema, String table, int limit) {
+        JSONObject envelope = new JSONObject();
+        if (schema != null && !schema.isBlank()) {
+            envelope.put("database", schema);
+        }
+        envelope.put("collection", table);
+        envelope.put("filter", new JSONObject());
+        envelope.put("limit", limit);
+        String displayTable = schema == null || schema.isBlank() ? table : schema + "." + table;
+        return new PreviewStatement(envelope.toJSONString(), displayTable);
     }
 
     @Override

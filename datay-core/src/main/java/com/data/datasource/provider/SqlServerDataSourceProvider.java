@@ -86,6 +86,16 @@ public class SqlServerDataSourceProvider extends JdbcDataSourceProvider {
         return wrapWithTopRowLimit(sql, limit);
     }
 
+    @Override
+    protected String previewSelectSql(String qualifiedTable, int limit) {
+        return "SELECT TOP " + limit + " * FROM " + qualifiedTable;
+    }
+
+    @Override
+    protected String quotePreviewIdentifier(String identifier) {
+        return "[" + (identifier == null ? "" : identifier.replace("]", "]]")) + "]";
+    }
+
     /**
      * SQL Server 标识符使用方括号引用，避免保留字、空格或特殊字符导致 DDL/DML 失败。
      */

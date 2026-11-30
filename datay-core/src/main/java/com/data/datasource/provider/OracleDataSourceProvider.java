@@ -118,6 +118,11 @@ public class OracleDataSourceProvider extends JdbcDataSourceProvider {
     }
 
     @Override
+    protected String previewSelectSql(String qualifiedTable, int limit) {
+        return "SELECT * FROM " + qualifiedTable + " WHERE ROWNUM <= " + limit;
+    }
+
+    @Override
     public TableMeta getTableMeta(Connection conn, String schema, String table) throws SQLException {
         TableMeta tableMeta = JdbcMetadata.readTableMeta(conn, null, schema, table);
         tableMeta.setDbType(typeName());

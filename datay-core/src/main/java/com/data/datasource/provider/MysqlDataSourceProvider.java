@@ -37,6 +37,11 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
     }
 
     @Override
+    protected String quotePreviewIdentifier(String identifier) {
+        return backtickIdentifier(identifier);
+    }
+
+    @Override
     public Map<String, String> dataSourceProperties() {
         Map<String, String> props = new LinkedHashMap<>();
         props.put("cachePrepStmts", "true");

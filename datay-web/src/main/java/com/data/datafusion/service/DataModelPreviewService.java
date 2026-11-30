@@ -4,14 +4,12 @@ import com.data.datafusion.domain.DataModel;
 import com.data.datafusion.repository.DataModelRepository;
 import com.data.datafusion.service.dto.DataSourceDTO;
 import com.data.datafusion.service.dto.ModelPreviewDTO;
-import com.data.metadata.util.DBUtils;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.data.datasource.DataSourceProvider;
+import com.data.datasource.DataSourceProviderFactory;
+import com.data.datasource.PreviewStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 数据模型物理表预览服务。
  *
- * <p>只读取模型绑定的物理表，不接受前端传入任意 SQL。</p>
+ * <p>只读取模型绑定的物理表，不接受前端传入任意 SQL。预览语句的数据库方言差异
+ * （标识符引用、catalog/schema 限定、行数限制语法、MongoDB JSON 信封等）由具体
+ * {@link DataSourceProvider} 实现，本服务不感知数据库类型。</p>
  */
 @Service
 @Transactional(readOnly = true)
@@ -36,18 +36,15 @@ public class DataModelPreviewService {
     private final DataModelRepository dataModelRepository;
     private final DataSourceService dataSourceService;
     private final DataSourceQueryService dataSourceQueryService;
-    private final ObjectMapper objectMapper;
 
     public DataModelPreviewService(
         DataModelRepository dataModelRepository,
         DataSourceService dataSourceService,
-        DataSourceQueryService dataSourceQueryService,
-        ObjectMapper objectMapper
+        DataSourceQueryService dataSourceQueryService
     ) {
         this.dataModelRepository = dataModelRepository;
         this.dataSourceService = dataSourceService;
         this.dataSourceQueryService = dataSourceQueryService;
-        this.objectMapper = objectMapper;
     }
 
     public ModelPreviewDTO preview(String modelId, Integer limit) {
@@ -65,13 +62,13 @@ public class DataModelPreviewService {
             .orElseThrow(() -> new IllegalArgumentException("数据源不存在：" + model.getDataSourceId()));
 
         int rowLimit = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
-        String statement = buildPreviewStatement(dataSource, model, rowLimit);
+        PreviewStatement previewStatement = buildPreviewStatement(dataSource, model, rowLimit);
         try {
-            Map<String, Object> result = dataSourceQueryService.executeQuery(dataSource, statement);
+            Map<String, Object> result = dataSourceQueryService.executeQuery(dataSource, previewStatement.sql());
             return new ModelPreviewDTO(
                 asColumns(result.get("columns")),
                 asRows(result.get("rows")),
-                displayTable(model),
+                previewStatement.table(),
                 dataSource.getId(),
                 dataSource.getName(),
                 rowLimit
@@ -82,86 +79,33 @@ public class DataModelPreviewService {
         }
     }
 
-    private String buildPreviewStatement(DataSourceDTO dataSource, DataModel model, int limit) {
-        if (isMongo(dataSource)) {
-            return buildMongoStatement(model, limit);
-        }
-        String dbType = resolveDbType(dataSource);
-        String table = qualifiedTable(dbType, model.getSchemaName(), model.getTableName());
-        if ("ORACLE".equals(dbType)) {
-            return "SELECT * FROM " + table + " WHERE ROWNUM <= " + limit;
-        }
-        if ("SQLSERVER".equals(dbType)) {
-            return "SELECT TOP " + limit + " * FROM " + table;
-        }
-        return "SELECT * FROM " + table + " LIMIT " + limit;
-    }
-
-    private String buildMongoStatement(DataModel model, int limit) {
-        Map<String, Object> envelope = new LinkedHashMap<>();
-        if (model.getSchemaName() != null && !model.getSchemaName().isBlank()) {
-            envelope.put("database", model.getSchemaName());
-        }
-        envelope.put("collection", model.getTableName());
-        envelope.put("filter", Map.of());
-        envelope.put("limit", limit);
+    private PreviewStatement buildPreviewStatement(DataSourceDTO dataSource, DataModel model, int limit) {
+        DataSourceProvider provider = resolveProvider(dataSource);
         try {
-            return objectMapper.writeValueAsString(envelope);
-        } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException("MongoDB 预览语句生成失败：" + e.getOriginalMessage(), e);
+            return provider.buildPreviewStatement(
+                DataSourceQueryService.toDatasourceInfo(dataSource),
+                model.getSchemaName(),
+                model.getTableName(),
+                limit
+            );
+        } catch (UnsupportedOperationException e) {
+            throw new IllegalArgumentException("当前数据源不支持模型预览：" + dataSource.getName(), e);
         }
     }
 
-    private boolean isMongo(DataSourceDTO dataSource) {
-        String type = dataSource.getType() == null ? "" : dataSource.getType().toUpperCase(Locale.ROOT);
-        return type.contains("MONGO") || (dataSource.getUrl() != null && dataSource.getUrl().toLowerCase(Locale.ROOT).startsWith("mongodb"));
-    }
-
-    private String resolveDbType(DataSourceDTO dataSource) {
-        String dbType = dataSource.getUrl() == null ? null : DBUtils.getDBType(dataSource.getUrl());
-        if (dbType == null || dbType.isBlank() || "Unknown".equalsIgnoreCase(dbType)) {
-            dbType = dataSource.getType() == null ? "MYSQL" : dataSource.getType();
+    /**
+     * 与连接建立使用同一套解析规则：优先按数据源类型查找 provider，类型缺失或未注册时再按 URL 前缀识别。
+     */
+    private DataSourceProvider resolveProvider(DataSourceDTO dataSource) {
+        DataSourceProvider provider = DataSourceProviderFactory.provider(dataSource.getType());
+        if (provider == null && dataSource.getUrl() != null && !dataSource.getUrl().isBlank()) {
+            provider = DataSourceProviderFactory.providerForUrl(dataSource.getUrl());
         }
-        return dbType == null ? "MYSQL" : dbType.toUpperCase(Locale.ROOT);
-    }
-
-    private String qualifiedTable(String dbType, String schema, String table) {
-        String quotedTable = quoteIdent(dbType, table);
-        if (schema == null || schema.isBlank()) {
-            return quotedTable;
+        if (provider == null) {
+            String type = dataSource.getType() == null || dataSource.getType().isBlank() ? dataSource.getUrl() : dataSource.getType();
+            throw new IllegalArgumentException("未注册的数据源类型：" + type);
         }
-        return quoteIdent(dbType, schema.trim()) + "." + quotedTable;
-    }
-
-    private String quoteIdent(String dbType, String ident) {
-        if (ident == null) {
-            return "";
-        }
-        if (
-            "MYSQL".equals(dbType) ||
-            "MARIADB".equals(dbType) ||
-            "STARROCKS".equals(dbType) ||
-            "OCEANBASE".equals(dbType) ||
-            "POLARDB".equals(dbType) ||
-            "TIDB".equals(dbType) ||
-            "DORIS".equals(dbType) ||
-            "CLICKHOUSE".equals(dbType) ||
-            "TDENGINE".equals(dbType)
-        ) {
-            return "`" + ident.replace("`", "``") + "`";
-        }
-        return "\"" + ident.replace("\"", "\"\"") + "\"";
-    }
-
-    private String displayTable(DataModel model) {
-        List<String> parts = new ArrayList<>();
-        if (model.getSchemaName() != null && !model.getSchemaName().isBlank()) {
-            parts.add(model.getSchemaName());
-        }
-        if (model.getTableName() != null && !model.getTableName().isBlank()) {
-            parts.add(model.getTableName());
-        }
-        return String.join(".", parts);
+        return provider;
     }
 
     @SuppressWarnings("unchecked")
