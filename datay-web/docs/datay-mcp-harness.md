@@ -101,6 +101,7 @@ TABLE、SQL 与 DATASET 来源是取数、归入只读工具，**关闭写开关
 
 | 工具 | 写 | 说明 |
 | --- | --- | --- |
+| `etl_task_directory_list` | | 列出指定类型（BATCH / STREAM）的任务目录 |
 | `etl_task_list` | | 分页列出任务及状态 |
 | `etl_task_get` | | 任务详情，含节点与连线组成的任务设计图 |
 | `etl_task_create` | ✔ | 创建任务（默认 OFFLINE），可同时提交 nodes / edges |
@@ -312,8 +313,11 @@ DatayHarnessTool datasourceRenameTool(DataSourceService service) {
 ## 6. 测试
 
 ```bash
-# 仅跑 Harness 相关测试
-mvn -pl datay-web test -Dtest='com.data.datafusion.mcp.**'
+# 仅跑 Harness 单元测试（排除 *IT；-Dtest 会覆盖 surefire 默认的 *IT 排除规则）
+mvn -pl datay-web test -Dtest='com.data.datafusion.mcp.**,!*IT'
+
+# Harness 集成测试（Spring 全上下文）
+mvn -pl datay-web verify -Dit.test='com.data.datafusion.mcp.**.*IT'
 ```
 
 | 测试类 | 覆盖点 |
@@ -321,6 +325,6 @@ mvn -pl datay-web test -Dtest='com.data.datafusion.mcp.**'
 | `DatayHarnessToolRegistryTest` | 注册、查找、重名拒绝、目录分组（含显式分组与按名前缀推导） |
 | `DatayHarnessExecutorTest` | 令牌/租户/写开关/权限校验、上下文绑定与清理、参数错误映射 |
 | `DatayHarnessMcpEndpointTest` | 真实 servlet 上的 `initialize → tools/list` 协议流程与 401 鉴权 |
-| `DatayHarnessMcpWiringTest` | 三套 MCP 端点共存无 bean 歧义；60 个工具全部注册且名称唯一；指标问数工具只读且逐字复用 `AiTool` 说明与 schema；**harness 的 `@Bean` 不得顶替 `AiTool` 组件**；写开关读取配置属性 |
+| `DatayHarnessMcpWiringTest` | 三套 MCP 端点共存无 bean 歧义；62 个工具全部注册且名称唯一；指标问数工具只读且逐字复用 `AiTool` 说明与 schema；**harness 的 `@Bean` 不得顶替 `AiTool` 组件**；写开关读取配置属性 |
 | `DataApiHarnessToolsTest` | 数据服务工具：列表/详情不泄露 `sqlText` 与 `apiConfig`、占位符参数提取、TABLE/SQL/DATASET 与 API 来源的读写分流、参数平铺合并、业务异常映射 |
 | `MetricAdminHarnessToolsTest` | 指标 CRUD：部分更新保留未提交字段、新建字段搬运、删除回执、SQL 预览草稿模式、读写标记与分组 |

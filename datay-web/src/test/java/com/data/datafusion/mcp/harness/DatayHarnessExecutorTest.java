@@ -120,6 +120,25 @@ class DatayHarnessExecutorTest {
     }
 
     @Test
+    void shouldAllowToolWhenAnyRequiredAuthorityPresent() {
+        stubValidUserAndTenant("ROLE_ADMIN");
+        when(toolRegistry.find("datasource_set_default_warehouse")).thenReturn(
+            Optional.of(
+                stubTool(
+                    "datasource_set_default_warehouse",
+                    true,
+                    Set.of("ROLE_ADMIN", "ROLE_TENANT_ADMIN")
+                )
+            )
+        );
+
+        CallToolResult result = executor.invoke("datasource_set_default_warehouse", context("mcp_7_x"), Map.of());
+
+        assertThat(result.isError()).isFalse();
+        assertThat(text(result)).contains("\"success\":true");
+    }
+
+    @Test
     void shouldExecuteToolWithinTenantAndSecurityContextAndCleanUp() {
         stubValidUserAndTenant("ROLE_ADMIN");
         AtomicReference<Long> tenantSeen = new AtomicReference<>();

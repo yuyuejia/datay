@@ -410,6 +410,7 @@ public class DataModelHarnessTools {
                 requireModel(id);
                 var request = toMaterializeRequest(args);
                 applySavedDbOptions(id, request);
+                ensureMaterializeFields(id, request);
                 return materializeService.generateDDL(request);
             }
         );
@@ -440,6 +441,7 @@ public class DataModelHarnessTools {
                 requireModel(id);
                 var request = toMaterializeRequest(args);
                 applySavedDbOptions(id, request);
+                ensureMaterializeFields(id, request);
                 var response = materializeService.materialize(request);
                 if (!response.isSuccess()) {
                     throw new IllegalStateException("物化失败: " + response.getMessage());
@@ -585,6 +587,22 @@ public class DataModelHarnessTools {
             .map(DataModelDTO::getMaterializeOptions)
             .filter(saved -> saved != null && !saved.isEmpty())
             .ifPresent(saved -> request.setDbOptions(new LinkedHashMap<>(saved)));
+    }
+
+    /**
+     * 未显式提供 fields 时，从模型字段自动推导目标库的物化字段定义。
+     *
+     * <p>与前端「物化」弹窗一致：Agent 只需给出模型 ID 与目标表，无需自行拼装物理字段。
+     */
+    private void ensureMaterializeFields(String modelId, MaterializeRequestDTO request) {
+        if (request.getFields() != null && !request.getFields().isEmpty()) {
+            return;
+        }
+        String dbType = dataSourceService
+            .findOne(request.getDataSourceId())
+            .map(ds -> DBUtils.getDBType(ds.getType(), ds.getUrl()))
+            .orElse("mysql");
+        request.setFields(materializeService.prepareMaterializeFields(modelFieldService.findByModelId(modelId), dbType));
     }
 
     /**

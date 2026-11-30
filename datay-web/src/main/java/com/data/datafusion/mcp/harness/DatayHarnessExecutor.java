@@ -104,14 +104,10 @@ public class DatayHarnessExecutor {
         }
 
         Set<String> authorities = bindSecurityContext(user);
-        Set<String> missing = tool
-            .requiredAuthorities()
-            .stream()
-            .filter(required -> !authorities.contains(required))
-            .collect(Collectors.toSet());
-        if (!missing.isEmpty()) {
+        Set<String> required = tool.requiredAuthorities();
+        if (!required.isEmpty() && required.stream().noneMatch(authorities::contains)) {
             SecurityContextHolder.clearContext();
-            return errorResult("当前用户缺少调用 " + toolName + " 所需权限: " + String.join(", ", missing));
+            return errorResult("当前用户缺少调用 " + toolName + " 所需权限之一: " + String.join(", ", required));
         }
 
         TenantContext.setTenantId(tenant.getId());

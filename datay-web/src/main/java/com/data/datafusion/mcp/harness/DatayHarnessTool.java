@@ -60,7 +60,8 @@ public interface DatayHarnessTool {
     /**
      * 执行该工具所需的 Spring Security 权限，为空表示只要通过令牌鉴权即可。
      *
-     * <p>取值与 REST 层的 {@code @PreAuthorize} 保持一致，例如 {@code ROLE_ADMIN}。
+     * <p>当声明多个权限时，用户持有其中任意一个即可，与 REST 层的
+     * {@code @PreAuthorize("hasAnyAuthority(...)")} 语义保持一致。
      */
     default Set<String> requiredAuthorities() {
         return Set.of();

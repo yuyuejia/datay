@@ -51,6 +51,7 @@ import com.data.datafusion.service.MetricSqlService;
 import com.data.datafusion.service.ModelDirectoryService;
 import com.data.datafusion.service.ModelFieldService;
 import com.data.datafusion.service.TimeDimensionDataService;
+import com.data.datafusion.service.materialize.MaterializeOptionsService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
@@ -145,6 +146,7 @@ class DatayHarnessMcpWiringTest {
             .withBean(ModelDirectoryService.class, () -> mock(ModelDirectoryService.class))
             .withBean(DimensionValueService.class, () -> mock(DimensionValueService.class))
             .withBean(DataModelMaterializeService.class, () -> mock(DataModelMaterializeService.class))
+            .withBean(MaterializeOptionsService.class, () -> mock(MaterializeOptionsService.class))
             .withBean(TimeDimensionDataService.class, () -> mock(TimeDimensionDataService.class))
             .withBean(MetricRagService.class, () -> mock(MetricRagService.class))
             .withBean(MetricRagProperties.class, MetricRagProperties::new)
@@ -331,6 +333,7 @@ class DatayHarnessMcpWiringTest {
             "data_model_dimension_values",
             "data_model_logical_types",
             "data_model_materialize_types",
+            "data_model_materialize_options",
             "data_model_materialize_fields",
             "data_model_materialize_check",
             "data_model_materialize_ddl",
