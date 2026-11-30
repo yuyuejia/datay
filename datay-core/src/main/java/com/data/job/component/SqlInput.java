@@ -70,8 +70,22 @@ public class SqlInput extends FlowComponent {
     )
     private String outputTable;
 
-    // 添加流式读取配置
-    private static final int FETCH_SIZE = 10000;
+    // 默认每批行数，保持与原有流式读取行为一致
+    private static final int DEFAULT_BATCH_SIZE = 10000;
+
+    // 每批输出的行数；设置为 1 时，每个 FlowFile 只携带上游的一行数据，
+    // 下游可据此按行触发处理，实现逐行循环的效果。
+    @ComponentField(
+        label = "每批行数",
+        type = ComponentFieldType.NUMBER,
+        group = "高级配置",
+        order = 10,
+        defaultValue = "10000",
+        min = 1,
+        step = 1,
+        help = "查询结果按该行数分批输出为 FlowFile；设为 1 可让下游按行逐条处理"
+    )
+    private int batchSize = DEFAULT_BATCH_SIZE;
 
     public SqlInput() {
         // 默认为Source类型，但会根据实际使用情况自动调整
@@ -293,6 +307,7 @@ public class SqlInput extends FlowComponent {
                     resultTableMeta.setDbType(sourceDBType);
                 }
                 int batchCount = 0;
+                int effectiveBatchSize = effectiveBatchSize();
                 List<JSONObject> batchRecords = new ArrayList<>();
 
                 while (rs.next()) {
@@ -308,8 +323,8 @@ public class SqlInput extends FlowComponent {
                     batchRecords.add(jsonRecord);
                     batchCount++;
 
-                    // 每FETCH_SIZE条记录作为一组发送到队列
-                    if (batchCount % FETCH_SIZE == 0) {
+                    // 每 batchSize 条记录作为一批发送到队列
+                    if (batchCount % effectiveBatchSize == 0) {
                         sendBatchRecords(batchRecords, resultTableMeta);
                         batchRecords.clear();
                         logInfo("已发送 " + batchCount + " 条记录到队列, 表名: " + tableName);
@@ -368,6 +383,32 @@ public class SqlInput extends FlowComponent {
 
     public String getOutputTable() {
         return outputTable;
+    }
+
+    /**
+     * 当前生效的每批输出行数，未配置或配置非法时回退为默认值。
+     */
+    private int effectiveBatchSize() {
+        return batchSize > 0 ? batchSize : DEFAULT_BATCH_SIZE;
+    }
+
+    public int getBatchSize() {
+        return batchSize;
+    }
+
+    public void setBatchSize(int batchSize) {
+        this.batchSize = Math.max(batchSize, 1);
+    }
+
+    public void setBatchSize(String batchSize) {
+        if (batchSize == null || batchSize.trim().isEmpty()) {
+            return;
+        }
+        try {
+            setBatchSize(Integer.parseInt(batchSize.trim()));
+        } catch (NumberFormatException e) {
+            this.batchSize = DEFAULT_BATCH_SIZE;
+        }
     }
 
     /**
