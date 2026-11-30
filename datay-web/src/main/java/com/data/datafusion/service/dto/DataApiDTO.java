@@ -2,6 +2,7 @@ package com.data.datafusion.service.dto;
 
 import java.io.Serializable;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -18,6 +19,8 @@ public class DataApiDTO implements Serializable {
     private String sourceType;
     private String schemaName;
     private String tableName;
+    /** 表来源服务对外返回的字段；为空表示返回全部字段。 */
+    private List<String> selectedColumns;
     private String sqlText;
     private String apiConfig;
     private String datasetId;
@@ -94,6 +97,14 @@ public class DataApiDTO implements Serializable {
 
     public void setTableName(String tableName) {
         this.tableName = tableName;
+    }
+
+    public List<String> getSelectedColumns() {
+        return selectedColumns;
+    }
+
+    public void setSelectedColumns(List<String> selectedColumns) {
+        this.selectedColumns = selectedColumns;
     }
 
     public String getSqlText() {
@@ -205,6 +216,7 @@ public class DataApiDTO implements Serializable {
             ", directoryId=" + getDirectoryId() +
             ", schemaName='" + getSchemaName() + "'" +
             ", tableName='" + getTableName() + "'" +
+            ", selectedColumns=" + getSelectedColumns() +
             ", status='" + getStatus() + "'" +
             ", tenantId='" + getTenantId() + "'" +
             ", createTime='" + getCreateTime() + "'" +

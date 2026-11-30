@@ -145,6 +145,27 @@
           </el-col>
         </el-row>
 
+        <el-form-item label="返回字段">
+          <el-select
+            v-model="selectedColumns"
+            multiple
+            filterable
+            clearable
+            collapse-tags
+            collapse-tags-tooltip
+            :max-collapse-tags="8"
+            :disabled="!dataApi.tableName || columns.length === 0"
+            :placeholder="dataApi.tableName ? '不选则返回全部字段' : '请先选择数据表'"
+            style="width: 100%"
+          >
+            <el-option v-for="col in columns" :key="col.name" :value="col.name" :label="col.name">
+              <span>{{ col.name }}</span>
+              <span class="column-option-type">{{ col.type }}</span>
+            </el-option>
+          </el-select>
+          <div class="form-hint">仅返回选中字段；留空返回全部字段。查询过滤仍可使用整表任意字段。</div>
+        </el-form-item>
+
         <div v-if="columns.length > 0" class="filter-hint">
           <div class="filter-hint-title">
             <font-awesome-icon icon="exclamation-circle" class="mr-1"></font-awesome-icon>
@@ -548,6 +569,20 @@
   line-height: 38px;
   color: #909399;
   font-size: 13px;
+}
+
+.column-option-type {
+  float: right;
+  margin-left: 12px;
+  color: #909399;
+  font-size: 12px;
+}
+
+.form-hint {
+  margin-top: 4px;
+  color: #909399;
+  font-size: 12px;
+  line-height: 20px;
 }
 
 .filter-hint {

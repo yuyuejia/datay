@@ -449,7 +449,8 @@ public class DataApiExecuteService {
                 }
             }
 
-            String baseSelect = "SELECT * FROM " + qualifiedTable + where;
+            String projection = buildSelectProjection(dbType, api.getSelectedColumns());
+            String baseSelect = "SELECT " + projection + " FROM " + qualifiedTable + where;
             String pageSql = buildPagedSelect(dbType, baseSelect, pageSize, offset);
             List<Object> pageParams = new ArrayList<>(bindValues);
             if (isOracle(dbType)) {
@@ -1188,6 +1189,35 @@ public class DataApiExecuteService {
 
     private static boolean isReservedTableParam(String paramName) {
         return "pageNum".equals(paramName) || "pageSize".equals(paramName) || "access_token".equals(paramName);
+    }
+
+    /**
+     * 根据服务配置生成表查询的字段投影。
+     *
+     * <p>未配置返回字段时使用 {@code *}，保持旧服务行为不变；配置了字段时按用户选择顺序
+     * 引用字段名，字段是否存在交由数据库执行时判断，执行失败按普通 SQL 错误返回。</p>
+     *
+     * @param dbType          数据库类型，用于标识符引用。
+     * @param selectedColumns 服务配置的返回字段。
+     * @return SQL 查询字段列表。
+     */
+    static String buildSelectProjection(String dbType, List<String> selectedColumns) {
+        if (selectedColumns == null || selectedColumns.isEmpty()) {
+            return "*";
+        }
+        List<String> projection = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (String selected : selectedColumns) {
+            if (selected == null) {
+                continue;
+            }
+            String column = selected.trim();
+            if (column.isEmpty() || !seen.add(column)) {
+                continue;
+            }
+            projection.add(quoteIdent(dbType, column));
+        }
+        return projection.isEmpty() ? "*" : String.join(", ", projection);
     }
 
     private static String buildPagedSelect(String dbType, String baseSelect, int pageSize, int offset) {

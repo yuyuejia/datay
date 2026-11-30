@@ -1,14 +1,17 @@
 package com.data.datafusion.domain;
 
+import com.data.datafusion.config.StringListConverter;
 import com.data.datafusion.util.entity.UuidV7Id;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.time.ZonedDateTime;
+import java.util.List;
 import org.hibernate.annotations.Filter;
 
 /**
@@ -69,6 +72,11 @@ public class DataApi implements Serializable, TenantAware {
 
     @Column(name = "sql_text")
     private String sqlText;
+
+    /** 表来源服务对外返回的字段；为空表示返回全部字段。 */
+    @Convert(converter = StringListConverter.class)
+    @Column(name = "selected_columns")
+    private List<String> selectedColumns;
 
     @Column(name = "api_config")
     private String apiConfig;
@@ -193,6 +201,19 @@ public class DataApi implements Serializable, TenantAware {
 
     public void setTableName(String tableName) {
         this.tableName = tableName;
+    }
+
+    public List<String> getSelectedColumns() {
+        return this.selectedColumns;
+    }
+
+    public DataApi selectedColumns(List<String> selectedColumns) {
+        this.setSelectedColumns(selectedColumns);
+        return this;
+    }
+
+    public void setSelectedColumns(List<String> selectedColumns) {
+        this.selectedColumns = selectedColumns;
     }
 
     public String getSqlText() {
@@ -328,6 +349,7 @@ public class DataApi implements Serializable, TenantAware {
             ", directoryId=" + getDirectoryId() +
             ", schemaName='" + getSchemaName() + "'" +
             ", tableName='" + getTableName() + "'" +
+            ", selectedColumns=" + getSelectedColumns() +
             ", status='" + getStatus() + "'" +
             ", tenantId='" + getTenantId() + "'" +
             ", createTime='" + getCreateTime() + "'" +

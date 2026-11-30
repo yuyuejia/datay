@@ -110,6 +110,43 @@ describe('Component Tests', () => {
         expect(comp.isSaving).toEqual(false);
       });
 
+      it('Should keep selected columns for table source', () => {
+        const wrapper = shallowMount(DataApiUpdate, { global: mountOptions });
+        comp = wrapper.vm;
+        comp.dataApi = {
+          name: '订单',
+          code: 'order_query',
+          dataSourceId: 1,
+          sourceType: 'TABLE',
+          schemaName: 's',
+          tableName: 't',
+          selectedColumns: ['id', 'name'],
+          status: 'ENABLED',
+        };
+
+        const payload = comp.buildSourcePayload();
+
+        expect(payload?.selectedColumns).toEqual(['id', 'name']);
+      });
+
+      it('Should clear selected columns for non-table source', () => {
+        const wrapper = shallowMount(DataApiUpdate, { global: mountOptions });
+        comp = wrapper.vm;
+        comp.dataApi = {
+          name: '订单',
+          code: 'order_query',
+          dataSourceId: 1,
+          sourceType: 'SQL',
+          sqlText: 'select * from orders',
+          selectedColumns: ['id'],
+          status: 'ENABLED',
+        };
+
+        const payload = comp.buildSourcePayload();
+
+        expect(payload?.selectedColumns).toBeNull();
+      });
+
       it('Should not save without a code', async () => {
         const wrapper = shallowMount(DataApiUpdate, { global: mountOptions });
         comp = wrapper.vm;

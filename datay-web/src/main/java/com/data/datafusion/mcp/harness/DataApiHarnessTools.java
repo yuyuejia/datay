@@ -61,7 +61,8 @@ public class DataApiHarnessTools {
     private static final Set<String> INTERNAL_PARAMETERS = Set.of("token", "access_token");
 
     private static final String TABLE_PARAMETER_HINT =
-        "表来源：参数名与表字段同名时做等值过滤，另支持 pageNum / pageSize 分页；字段清单可用 datasource_columns 查询";
+        "表来源：参数名与表字段同名时做等值过滤，另支持 pageNum / pageSize 分页；" +
+        "返回字段由服务配置 selectedColumns 决定，为空时返回全部字段；字段清单可用 datasource_columns 查询";
 
     private static final String DATASET_PARAMETER_HINT =
         "数据集来源：SQL 数据集需要传入 SQL 中声明的全部 ${param} 参数；指标数据集可选 start / end 覆盖时间范围；" +

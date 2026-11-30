@@ -89,8 +89,8 @@ DataY Harness 通过 MCP（Model Context Protocol）把两类能力暴露给 AI 
 | 工具 | 写 | 说明 |
 | --- | --- | --- |
 | `dataapi_list` | | 分页列出数据服务，返回编码、名称、来源类型（TABLE / SQL / DATASET / API）与启用状态 |
-| `dataapi_describe` | | 按编码查看详情与**所需参数**；SQL 来源附带 `sqlText`，DATASET 来源返回数据集名称/类型/参数，API 来源只给方法、提取路径与是否配置前置取 Token，**不回传请求地址与请求头** |
-| `dataapi_query` | | 调用 **TABLE / SQL / DATASET** 来源的服务取数；表来源支持同名字段等值过滤，数据集来源支持 SQL 参数、指标时间范围与 `pageNum` / `pageSize` 分页 |
+| `dataapi_describe` | | 按编码查看详情与**所需参数**；SQL 来源附带 `sqlText`，TABLE 来源返回已配置的返回字段（`selectedColumns`，为空表示全部字段），DATASET 来源返回数据集名称/类型/参数，API 来源只给方法、提取路径与是否配置前置取 Token，**不回传请求地址与请求头** |
+| `dataapi_query` | | 调用 **TABLE / SQL / DATASET** 来源的服务取数；表来源支持同名字段等值过滤，返回字段由服务配置决定，数据集来源支持 SQL 参数、指标时间范围与 `pageNum` / `pageSize` 分页 |
 | `dataapi_call` | ✔ | 调用 **API** 来源的服务，代理请求上游系统，可能产生副作用，受写开关控制 |
 
 参数统一通过 `params` 传入（也可平铺在顶层），键为服务配置中的 `${name}` 占位符名。

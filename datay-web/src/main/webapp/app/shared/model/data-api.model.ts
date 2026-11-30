@@ -7,6 +7,8 @@ export interface IDataApi {
   sourceType?: string | null;
   schemaName?: string | null;
   tableName?: string | null;
+  /** 表来源服务对外返回的字段；为空表示返回全部字段。 */
+  selectedColumns?: string[] | null;
   sqlText?: string | null;
   apiConfig?: string | null;
   datasetId?: string | null;
@@ -86,6 +88,7 @@ export class DataApi implements IDataApi {
     public apiConfig?: string | null,
     public datasetId?: string | null,
     public directoryId?: string | null,
+    public selectedColumns?: string[] | null,
   ) {}
 }
 

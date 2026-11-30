@@ -94,6 +94,7 @@ public final class DatayHarnessViews {
         view.put("dataSourceId", dto.getDataSourceId());
         view.put("schemaName", dto.getSchemaName());
         view.put("tableName", dto.getTableName());
+        view.put("selectedColumns", dto.getSelectedColumns());
         view.put("updateTime", dto.getUpdateTime());
         return view;
     }

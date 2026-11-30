@@ -1,5 +1,6 @@
 package com.data.datafusion.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -16,6 +17,7 @@ import com.data.datafusion.repository.DataApiRepository;
 import com.data.datafusion.repository.ETLTaskDirectoryRepository;
 import com.data.datafusion.service.dto.DataApiDTO;
 import com.data.datafusion.service.mapper.DataApiMapper;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -163,6 +165,28 @@ class DataApiServiceTest {
         );
 
         assertThatCode(() -> service.validateSourceConfig(dto)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldNormalizeSelectedColumnsForTableSource() {
+        List<String> normalized = DataApiService.normalizeSelectedColumns(
+            DataApi.SOURCE_TYPE_TABLE,
+            List.of(" id ", "name", "id", "  ", "order_no")
+        );
+
+        assertThat(normalized).containsExactly("id", "name", "order_no");
+    }
+
+    @Test
+    void shouldClearSelectedColumnsWhenReturningAllFields() {
+        assertThat(DataApiService.normalizeSelectedColumns(DataApi.SOURCE_TYPE_TABLE, List.of(" ", ""))).isNull();
+        assertThat(DataApiService.normalizeSelectedColumns(DataApi.SOURCE_TYPE_TABLE, null)).isNull();
+    }
+
+    @Test
+    void shouldClearSelectedColumnsForNonTableSource() {
+        assertThat(DataApiService.normalizeSelectedColumns(DataApi.SOURCE_TYPE_SQL, List.of("id"))).isNull();
+        assertThat(DataApiService.normalizeSelectedColumns(DataApi.SOURCE_TYPE_DATASET, List.of("id"))).isNull();
     }
 
     @Test

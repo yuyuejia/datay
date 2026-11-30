@@ -400,6 +400,31 @@ public class DataApiService {
         } else {
             dto.setDatasetId(null);
         }
+        dto.setSelectedColumns(normalizeSelectedColumns(dto.getSourceType(), dto.getSelectedColumns()));
+    }
+
+    /**
+     * 清洗表来源服务的返回字段：去空、去重并保留用户选择顺序；非表来源统一清空。
+     *
+     * @param sourceType      数据来源类型。
+     * @param selectedColumns 原始字段列表。
+     * @return 清洗后的字段列表；为空时返回 {@code null}，表示返回全部字段。
+     */
+    static List<String> normalizeSelectedColumns(String sourceType, List<String> selectedColumns) {
+        if (!DataApi.SOURCE_TYPE_TABLE.equals(sourceType) || selectedColumns == null) {
+            return null;
+        }
+        LinkedHashSet<String> normalized = new LinkedHashSet<>();
+        for (String column : selectedColumns) {
+            if (column == null) {
+                continue;
+            }
+            String trimmed = column.trim();
+            if (!trimmed.isEmpty()) {
+                normalized.add(trimmed);
+            }
+        }
+        return normalized.isEmpty() ? null : new ArrayList<>(normalized);
     }
 
     private void ensureDatasetUnique(String datasetId, String excludeId) {

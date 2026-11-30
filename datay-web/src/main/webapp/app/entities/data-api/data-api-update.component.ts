@@ -140,6 +140,14 @@ export default defineComponent({
     const dataApi: Ref<IDataApi> = ref(new DataApi());
     const isSaving = ref(false);
 
+    /** 表来源服务返回字段，未选择时视为返回全部字段。 */
+    const selectedColumns = computed<string[]>({
+      get: () => dataApi.value.selectedColumns ?? [],
+      set: value => {
+        dataApi.value.selectedColumns = value ?? [];
+      },
+    });
+
     const route = useRoute();
     const router = useRouter();
     const previousState = () => router.go(-1);
@@ -406,6 +414,7 @@ export default defineComponent({
         const res = await dataApiService().find(dataApiId);
         res.createTime = new Date(res.createTime);
         res.updateTime = new Date(res.updateTime);
+        res.selectedColumns = Array.isArray(res.selectedColumns) ? res.selectedColumns : [];
         dataApi.value = res;
         applyApiConfig(res.apiConfig);
         await loadDataSources();
@@ -443,6 +452,7 @@ export default defineComponent({
 
     const onSourceTypeChange = () => {
       dataApi.value.datasetId = null;
+      dataApi.value.selectedColumns = [];
       if (dataApi.value.sourceType === DATA_API_SOURCE_TYPE_SQL) {
         dataApi.value.schemaName = null;
         dataApi.value.tableName = null;
@@ -465,6 +475,7 @@ export default defineComponent({
       dataApi.value.dataSourceId = value ? String(value) : null;
       dataApi.value.schemaName = null;
       dataApi.value.tableName = null;
+      dataApi.value.selectedColumns = [];
       schemas.value = [];
       tables.value = [];
       columns.value = [];
@@ -474,6 +485,7 @@ export default defineComponent({
     const onSchemaChange = (value: any) => {
       dataApi.value.schemaName = value || null;
       dataApi.value.tableName = null;
+      dataApi.value.selectedColumns = [];
       tables.value = [];
       columns.value = [];
       fetchTables();
@@ -481,6 +493,7 @@ export default defineComponent({
 
     const onTableChange = (value: any) => {
       dataApi.value.tableName = value || null;
+      dataApi.value.selectedColumns = [];
       columns.value = [];
       fetchColumns();
     };
@@ -573,6 +586,7 @@ export default defineComponent({
       schemas,
       tables,
       columns,
+      selectedColumns,
       loadingSchemas,
       loadingTables,
       loadingColumns,
@@ -749,6 +763,8 @@ export default defineComponent({
         payload.sqlText = null;
         payload.apiConfig = null;
       }
+      payload.selectedColumns =
+        api.sourceType === this.SOURCE_TYPE_TABLE && Array.isArray(api.selectedColumns) ? api.selectedColumns : null;
       return payload;
     },
     save(): void {
