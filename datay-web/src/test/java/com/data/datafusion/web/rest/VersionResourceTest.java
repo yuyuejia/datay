@@ -21,13 +21,13 @@ class VersionResourceTest {
         Properties buildEntries = new Properties();
         buildEntries.setProperty("group", "cn.com.yuyuejia");
         buildEntries.setProperty("artifact", "datay-web");
-        buildEntries.setProperty("version", "1.2.5");
+        buildEntries.setProperty("version", "1.2.6");
         buildEntries.setProperty("time", "2026-11-27T13:40:47.970Z");
 
         Properties gitEntries = new Properties();
         gitEntries.setProperty("branch", "main");
         gitEntries.setProperty("commit.id.abbrev", "b2439f0");
-        gitEntries.setProperty("commit.id.describe", "v1.2.5");
+        gitEntries.setProperty("commit.id.describe", "v1.2.6");
 
         VersionResource resource = createResource(new BuildProperties(buildEntries), new GitProperties(gitEntries));
 
@@ -37,13 +37,13 @@ class VersionResourceTest {
         VersionInfoVM version = response.getBody();
         assertThat(version).isNotNull();
         assertThat(version.application()).isEqualTo("datay");
-        assertThat(version.version()).isEqualTo("1.2.5");
+        assertThat(version.version()).isEqualTo("1.2.6");
         assertThat(version.artifact()).isEqualTo("datay-web");
         assertThat(version.group()).isEqualTo("cn.com.yuyuejia");
         assertThat(version.buildTime()).isEqualTo("2026-11-27T13:40:47.970Z");
         assertThat(version.gitCommit()).isEqualTo("b2439f0");
         assertThat(version.gitBranch()).isEqualTo("main");
-        assertThat(version.gitTag()).isEqualTo("v1.2.5");
+        assertThat(version.gitTag()).isEqualTo("v1.2.6");
         assertThat(version.javaVersion()).isNotNull();
     }
 
