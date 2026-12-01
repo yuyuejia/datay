@@ -50,6 +50,87 @@ class DuckLakeConverterTest {
         assertEquals(4, converted.getScale());
     }
 
+    /**
+     * Oracle 的 NUMBER 未声明精度时（如 MLOG$ 的 XID$$）JDBC 返回 precision=0、scale=-127。
+     * 若生成裸 DECIMAL，DuckDB 会退化为 DECIMAL(18,3)，写入 19 位以上的值时报
+     * {@code invalid decimal precision, max expected: 18}。
+     */
+    @Test
+    void mapsOracleNumberWithoutPrecisionToExplicitDecimal() {
+        ColumnMeta source = new ColumnMeta("XID$$", "NUMBER");
+        source.setPrecision(0);
+        source.setScale(-127);
+
+        ColumnMeta target = DatabaseConverter.convert("oracle", "ducklake", source);
+        assertEquals("DECIMAL", target.getType());
+        assertEquals(38, target.getPrecision());
+        assertEquals(10, target.getScale());
+
+        // DDL 必须带明确精度，不能是裸 DECIMAL
+        String columnDdl = new DuckLakeConverter().generateColumnDDL(target);
+        assertEquals("XID$$ DECIMAL(38,10)", columnDdl);
+
+        ColumnMeta noMeta = new ColumnMeta("XID$$", "DECIMAL");
+        noMeta.setPrecision(0);
+        noMeta.setScale(-1);
+        assertTrue(new DuckLakeConverter().generateColumnDDL(noMeta).contains("DECIMAL(38,10)"));
+    }
+
+    @Test
+    void mapsOracleMlogTableToExplicitDecimalDdl() {
+        TableMeta source = new TableMeta("MLOG$_T_RGJJ_DJB");
+        source.addColumn(new ColumnMeta("ID", "NUMBER", 12, 12, 0));
+        source.addColumn(new ColumnMeta("SNAPTIME$$", "DATE", 7, -1, -1));
+        source.addColumn(new ColumnMeta("DMLTYPE$$", "VARCHAR2", 1, -1, -1));
+        source.addColumn(new ColumnMeta("OLD_NEW$$", "VARCHAR2", 1, -1, -1));
+        source.addColumn(new ColumnMeta("CHANGE_VECTOR$$", "RAW", 255, -1, -1));
+        ColumnMeta xid = new ColumnMeta("XID$$", "NUMBER");
+        xid.setPrecision(0);
+        xid.setScale(-127);
+        source.addColumn(xid);
+
+        TableMeta target = DatabaseConverter.convert("oracle", "ducklake", source);
+        target.setCatalog("ducklake");
+        target.setSchema("main");
+        target.setTable("mlog$_t_rgjj_djb");
+        String ddl = new DuckLakeConverter().generateTableDDL(target);
+
+        assertTrue(ddl.contains("ID BIGINT"), ddl);
+        assertTrue(ddl.contains("XID$$ DECIMAL(38,10)"), ddl);
+        assertFalse(ddl.contains("XID$$ DECIMAL,"), ddl);
+    }
+
+    @Test
+    void mapsOnlyOracleDateToTimestampToKeepTime() {
+        // Oracle DATE 含时分秒，映射为 TIMESTAMP；其他库的 DATE 只有日期，保持 DATE。
+        ColumnMeta oracleDate = DatabaseConverter.convert("oracle", "ducklake", new ColumnMeta("SNAPTIME$$", "DATE"));
+        assertEquals("TIMESTAMP", oracleDate.getType());
+        assertEquals("SNAPTIME$$ TIMESTAMP", new DuckLakeConverter().generateColumnDDL(oracleDate));
+
+        assertEquals("DATE", DatabaseConverter.convert("mysql", "ducklake", new ColumnMeta("d", "DATE")).getType());
+        assertEquals("DATE", DatabaseConverter.convert("postgresql", "ducklake", new ColumnMeta("d", "DATE")).getType());
+        assertEquals("DATE", DatabaseConverter.convert("duckdb", "ducklake", new ColumnMeta("d", "DATE")).getType());
+        assertEquals(
+            "TIMESTAMP",
+            DatabaseConverter.convert("oracle", "ducklake", new ColumnMeta("ts", "TIMESTAMP")).getType()
+        );
+    }
+
+    @Test
+    void mapsOracleRawToBlob() {
+        // Oracle RAW 是二进制类型，映射为 BLOB 以保留原始字节
+        ColumnMeta oracleRaw = DatabaseConverter.convert(
+            "oracle",
+            "ducklake",
+            new ColumnMeta("CHANGE_VECTOR$$", "RAW", 255, -1, -1)
+        );
+        assertEquals("BLOB", oracleRaw.getType());
+        assertEquals("CHANGE_VECTOR$$ BLOB", new DuckLakeConverter().generateColumnDDL(oracleRaw));
+
+        // 非 Oracle 源保持原有 RAW -> VARCHAR 映射
+        assertEquals("VARCHAR", new DuckLakeConverter().toTargetColumnType(new ColumnMeta("raw_col", "RAW")).getType());
+    }
+
     @Test
     void appliesDuckLakeTableOptions() {
         TableMeta table = new TableMeta("events");

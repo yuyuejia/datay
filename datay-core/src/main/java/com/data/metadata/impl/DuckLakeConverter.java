@@ -165,7 +165,7 @@ public class DuckLakeConverter implements TypeConverter {
         // 精度/小数位兜底：部分 JDBC 驱动只在类型名里给出 DECIMAL(18,2)，ColumnMeta 的 precision 为空
         int precision = columnMeta.getPrecision();
         int scale = columnMeta.getScale();
-        if (("DECIMAL".equals(baseType) || "NUMERIC".equals(baseType))) {
+        if (DuckLakeType.DECIMAL.name().equals(type)) {
             int[] precisionScale = DatabaseConverter.parseTypePrecisionScale(upperType);
             if (precisionScale != null) {
                 if (precision <= 0) {
@@ -177,6 +177,18 @@ public class DuckLakeConverter implements TypeConverter {
             } else if (precision <= 0 && columnMeta.getLength() > 0) {
                 precision = columnMeta.getLength();
             }
+            // Oracle 的 NUMBER 未声明精度时 JDBC 返回 precision=0、scale=-127，若生成裸 DECIMAL
+            // 会退化为 DuckDB 默认的 DECIMAL(18,3)，写入 19 位以上的 XID/NUMBER 会报
+            // "invalid decimal precision, max expected: 18"。这里统一补成明确的 DECIMAL(38,10)，
+            // 与 DuckDBConverter 的处理保持一致，既保留小数能力，也保证 DDL 与 Appender 写入 scale 一致。
+            if (precision <= 0) {
+                precision = 38;
+                if (scale < 0) {
+                    scale = 10;
+                }
+            } else if (scale < 0) {
+                scale = 0;
+            }
         }
         ColumnMeta column = new ColumnMeta(columnMeta.getName(), type);
         column.setLength(columnMeta.getLength());
@@ -187,6 +199,39 @@ public class DuckLakeConverter implements TypeConverter {
         column.setComment(columnMeta.getComment());
         column.setPrimaryKey(columnMeta.isPrimaryKey());
         return column;
+    }
+
+    /**
+     * 按源数据库类型微调目标类型。
+     *
+     * <p>Oracle 的 {@code DATE} 实际包含年月日时分秒，而 DuckLake 的 {@code DATE} 只有日期。
+     * 为保证 Oracle DATE 同步后不丢失时间，源库为 Oracle 时将其映射为 {@code TIMESTAMP}。</p>
+     *
+     * <p>Oracle 的 {@code RAW} 是二进制类型，映射为 {@code VARCHAR} 会按 UTF-8 解码，
+     * 非文本字节会变成替换字符且无法还原；源库为 Oracle 时映射为 {@code BLOB} 以保留原始字节。</p>
+     *
+     * <p>其他数据库（如 MySQL/PostgreSQL）的 {@code DATE}、{@code RAW} 等类型保持原有映射不变。</p>
+     */
+    @Override
+    public ColumnMeta toTargetColumnType(ColumnMeta columnMeta, String sourceDbType) {
+        ColumnMeta target = toTargetColumnType(columnMeta);
+        if (target == null || columnMeta == null || sourceDbType == null) {
+            return target;
+        }
+        if (!"oracle".equalsIgnoreCase(sourceDbType.trim())) {
+            return target;
+        }
+        String sourceType = DatabaseConverter.stripTypeParameters(columnMeta.getType());
+        if (sourceType == null) {
+            return target;
+        }
+        sourceType = sourceType.trim().toUpperCase(Locale.ROOT);
+        if ("DATE".equals(sourceType)) {
+            target.setType(DuckLakeType.TIMESTAMP.name());
+        } else if ("RAW".equals(sourceType)) {
+            target.setType(DuckLakeType.BLOB.name());
+        }
+        return target;
     }
 
     public String generateTableDDL(TableMeta table) {
@@ -491,20 +536,32 @@ public class DuckLakeConverter implements TypeConverter {
         //            sb.append(column.getType()).append("(").append(length).append(")");
         //        } else
         if (typeUpper.matches("DECIMAL|NUMERIC")) {
-            if (column.getPrecision() > 38) {
-                column.setPrecision(18);
-                column.setScale(0);
+            int precision = column.getPrecision();
+            int scale = column.getScale();
+            if (precision > 38) {
+                precision = 18;
+                scale = 0;
+                column.setPrecision(precision);
+                column.setScale(scale);
             }
-            if (column.getPrecision() <= 0) {
-                sb.append(column.getType());
-            } else {
-                sb.append(column.getType()).append("(").append(column.getPrecision());
-                if (column.getScale() <= 0) {
-                    sb.append(")");
-                } else {
-                    sb.append(",").append(column.getScale()).append(")");
+            // 未知 precision/scale 时补成 DuckDB 可用的明确值，避免生成裸 DECIMAL
+            // （DuckDB 默认 DECIMAL(18,3)）后 Appender 写入超精度数值失败。
+            if (precision <= 0) {
+                precision = 38;
+                column.setPrecision(precision);
+                if (scale < 0) {
+                    scale = 10;
+                    column.setScale(scale);
                 }
+            } else if (scale < 0) {
+                scale = 0;
+                column.setScale(scale);
             }
+            sb.append(column.getType()).append("(").append(precision);
+            if (scale > 0) {
+                sb.append(",").append(scale);
+            }
+            sb.append(")");
         } else if (typeUpper.matches("BIT") && column.getLength() == 1) {
             // BIT类型必须明确指定长度
             sb.append(DuckLakeType.TINYINT.name());

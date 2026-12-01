@@ -520,13 +520,29 @@ public class DBUtils {
         if (value instanceof LocalDate) {
             return (LocalDate) value;
         }
+        if (value instanceof LocalDateTime) {
+            return ((LocalDateTime) value).toLocalDate();
+        }
         if (value instanceof java.sql.Date) {
             return ((java.sql.Date) value).toLocalDate();
         }
+        if (value instanceof java.sql.Timestamp) {
+            // JDBC 结果集返回的 Timestamp 是本地墙上时间（如 Oracle DATE），
+            // 必须按本地时区取日期，不能像 Binlog 的 java.util.Date 那样按 UTC 还原，
+            // 否则 +08:00 时区下凌晨时间会被回退到前一天。
+            return ((java.sql.Timestamp) value).toLocalDateTime().toLocalDate();
+        }
         if (value instanceof java.util.Date) {
+            // MySQL Binlog 的 java.util.Date 内部按 UTC 记录源库无时区的墙上时间，需按 UTC 还原。
             return LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(((java.util.Date) value).getTime()), ZoneOffset.UTC).toLocalDate();
         }
-        return LocalDate.parse(value.toString());
+        String text = value.toString().trim();
+        try {
+            return LocalDate.parse(text);
+        } catch (Exception ignored) {
+            // 兼容 "yyyy-MM-dd HH:mm:ss" / ISO 日期时间字符串，按日期时间解析后取日期部分。
+            return parseDateTime(text).toLocalDate();
+        }
     }
 
     private static LocalTime toLocalTime(Object value) {
