@@ -331,6 +331,21 @@ class DorisConverterTest {
     }
 
     @Test
+    void translatesDdlSchemaToTargetSchema() {
+        assertEquals(
+            "ALTER TABLE `target`.`t` ADD COLUMN c VARCHAR(20)",
+            converter.translateDDL("ALTER TABLE `source`.`t` ADD COLUMN c VARCHAR(20)", "source", "target")
+        );
+        assertEquals(
+            "ALTER TABLE `target`.t ADD COLUMN c INT",
+            converter.translateDDL("ALTER TABLE source.t ADD COLUMN c INT", "source", "target")
+        );
+        // 源库与目标库相同时保持原样
+        String sql = "ALTER TABLE test.t ADD COLUMN c INT";
+        assertEquals(sql, converter.translateDDL(sql, "test", "test"));
+    }
+
+    @Test
     void generatedTableDdlDoesNotContainDefaults() {
         TableMeta table = new TableMeta("discount");
         ColumnMeta id = new ColumnMeta("id", "BIGINT");

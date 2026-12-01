@@ -10,6 +10,7 @@ StreamJdbcOutput 是一个JDBC输出组件，用于将数据写入到关系型�
 - **自动表创建**: 当目标表不存在时，自动根据源表结构创建目标表
 - **智能事件处理**: 支持自动识别和处理INSERT、UPDATE、DELETE等事件类型
 - **主键识别**: 自动识别主键列，优化UPDATE和DELETE操作
+- **Doris 目标专用写入**: 目标数据源为 Doris 时自动复用 Stream Load（`DorisStreamLoad`）写入能力，不再走逐行 JDBC 批量写入
 
 ## 配置参数说明
 
@@ -199,6 +200,7 @@ StreamJdbcOutput 是一个JDBC输出组件，用于将数据写入到关系型�
 ### 5. 表结构同步
 - **模式**: auto + DDL事件
 - **特点**: 自动执行表结构变更语句
+- **库名映射**: 执行前将 DDL 中的源库名替换为目标库名；Doris 目标使用 MySQL 协议方言执行
 
 ## 最佳实践
 

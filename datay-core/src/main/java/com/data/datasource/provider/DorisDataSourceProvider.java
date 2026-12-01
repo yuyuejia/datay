@@ -1,10 +1,16 @@
 package com.data.datasource.provider;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.data.datasource.DataSourceRegister;
 import com.data.datasource.DataSourceTypeDescriptor;
+import com.data.job.DatasourceInfo;
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.DBType;
 import com.data.metadata.TableMeta;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -25,6 +31,20 @@ import java.util.regex.Pattern;
  */
 @DataSourceRegister("doris")
 public class DorisDataSourceProvider extends MysqlDataSourceProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(DorisDataSourceProvider.class);
+
+    private static final DorisStreamLoadWriter.Log WRITE_LOG = new DorisStreamLoadWriter.Log() {
+        @Override
+        public void info(String message) {
+            log.info(message);
+        }
+
+        @Override
+        public void warn(String message) {
+            log.warn(message);
+        }
+    };
 
     /** Doris 建表语句中的 UNIQUE KEY 定义，例如 {@code UNIQUE KEY(`id`, `tenant_id`)}。 */
     private static final Pattern UNIQUE_KEY_PATTERN = Pattern.compile(
@@ -129,5 +149,34 @@ public class DorisDataSourceProvider extends MysqlDataSourceProvider {
     @Override
     public boolean useTruncateForOverwrite() {
         return true;
+    }
+
+    /**
+     * Doris 目标优先使用 Stream Load 写入，替代通用 JDBC 批量写入。
+     *
+     * <p>UPDATE / DELETE 需要目标表存在主键（UNIQUE KEY）；DUPLICATE KEY 表不支持
+     * 按 Key 更新的语义，返回 {@code false} 由调用方回退通用 JDBC 写入。</p>
+     */
+    @Override
+    public boolean supportsTableWrite(DatasourceInfo info, TableMeta table, String eventType) {
+        return DorisStreamLoadWriter.INSTANCE.supports(table, eventType);
+    }
+
+    @Override
+    public String writeTable(DatasourceInfo info, Connection connection, TableMeta table, JSONArray records,
+                             String eventType, Map<String, String> columnMapping) throws SQLException {
+        try {
+            return DorisStreamLoadWriter.INSTANCE.write(
+                info,
+                table,
+                null,
+                records,
+                eventType,
+                columnMapping,
+                WRITE_LOG
+            );
+        } catch (IOException e) {
+            throw new SQLException("Doris Stream Load 写入失败: " + e.getMessage(), e);
+        }
     }
 }

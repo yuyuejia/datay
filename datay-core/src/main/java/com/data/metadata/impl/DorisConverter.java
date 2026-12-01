@@ -2,6 +2,8 @@ package com.data.metadata.impl;
 
 import com.data.metadata.*;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -11,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class DorisConverter implements TypeConverter {
@@ -294,6 +297,35 @@ public class DorisConverter implements TypeConverter {
                 return DorisType.LARGEINT.name();
             default:
                 return null;
+        }
+    }
+
+    /**
+     * DDL 中的库名替换为目标库名，支持 source.t / `source`.`t` 两种写法。
+     * <p>Doris 使用 MySQL 协议，但 DDL 方言与 MySQL 基本一致；库名映射必须单独处理，
+     * 否则 MySQL CDC 的 {@code ALTER TABLE source.t ...} 会被原样发到 Doris，
+     * 作用到错误的库（甚至因库不存在而失败）。</p>
+     */
+    @Override
+    public String translateDDL(String sql, String sourceSchema, String targetSchema) {
+        if (
+            sql == null ||
+            sourceSchema == null ||
+            sourceSchema.isBlank() ||
+            targetSchema == null ||
+            targetSchema.isBlank() ||
+            sourceSchema.equalsIgnoreCase(targetSchema)
+        ) {
+            return sql;
+        }
+        Pattern pattern = Pattern.compile("(?i)(?<![\\w$`])(`?)" + Pattern.quote(sourceSchema) + "\\1\\s*\\.");
+        return pattern.matcher(sql).replaceAll(Matcher.quoteReplacement("`" + targetSchema + "`."));
+    }
+
+    @Override
+    public void prepareDDLConnection(Connection connection, String targetSchema) throws SQLException {
+        if (targetSchema != null && !targetSchema.isBlank()) {
+            connection.setCatalog(targetSchema);
         }
     }
 

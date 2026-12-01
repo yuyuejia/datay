@@ -37,7 +37,7 @@ graph LR
 | `datasource` | Object | 是 | - | Doris数据源配置对象 |
 | `schema` | String | 否 | - | 目标数据库模式名 |
 | `table` | String | 否 | - | 目标表名 |
-| `model` | String | 否 | "INSERT" | 写入模式：insert, delete, overwrite |
+| `model` | String | 否 | "INSERT" | 写入模式：insert, update, delete |
 
 ### 3.2 datasource数据源配置
 
@@ -49,7 +49,7 @@ graph LR
 | `username` | String | 是 | - | Doris数据库用户名 |
 | `password` | String | 是 | - | Doris数据库密码 |
 | `dbschema` | String | 是 | - | 目标数据库模式名 |
-| `extraParams.fe_endpoint` | String | 是 | - | Doris FE节点HTTP端点，格式：http://host:port |
+| `extraParams.fe_endpoint` | String | 否 | 自动推导 | Doris FE节点HTTP端点，格式：http://host:port；未配置时按 JDBC 端口 - 1000 推导（默认 8030） |
 
 ### 3.3 参数详细说明
 
@@ -64,9 +64,9 @@ graph LR
 - **自动获取**: 如果未配置，会尝试从FlowFile的TABLE属性获取
 
 #### model（写入模式）
-- **insert**: 插入模式，将数据追加到目标表
-- **delete**: 删除模式，使用DELETE语义删除数据（需要配置主键）
-- **overwrite**: 覆盖模式，先清空表再插入数据
+- **insert**: 插入模式，将数据追加到目标表（UNIQUE KEY 表对相同 Key 自动 UPSERT）
+- **update**: 更新模式，写入 after 镜像完成 UPSERT；CDC 主键变化时先删除旧主键再写入新行
+- **delete**: 删除模式，使用DELETE语义按主键删除数据（需要目标表存在主键）
 
 ## 4. 配置示例
 
