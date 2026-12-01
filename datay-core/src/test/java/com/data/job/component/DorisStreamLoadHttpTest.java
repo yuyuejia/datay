@@ -23,9 +23,11 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -166,6 +168,40 @@ public class DorisStreamLoadHttpTest {
         assertTrue(body.contains("\"dt\":\"2023-05-06\""), body);
         assertTrue(body.contains("\"flag\":true"), body);
         assertEquals(2, body.lines().count(), body);
+    }
+
+    @Test
+    public void writesOracleDateTimestampAsWallClockDate() throws Exception {
+        TimeZone original = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
+        try {
+            responseBody =
+                "{\"Status\":\"Success\",\"Message\":\"OK\",\"NumberTotalRows\":1," +
+                "\"NumberLoadedRows\":1,\"NumberFilteredRows\":0}";
+
+            TableMeta typedTable = new TableMeta();
+            typedTable.setSchema("dwd");
+            typedTable.setTable("dwd_visitor_order");
+            typedTable.addColumn(new ColumnMeta("sellid", "VARCHAR"));
+            typedTable.addColumn(new ColumnMeta("dt", "DATE"));
+
+            JSONArray rows = new JSONArray();
+            JSONObject row = new JSONObject();
+            row.put("sellid", "S1");
+            // Oracle JDBC 对 DATE 返回 java.sql.Timestamp，日期为 2025-01-01 00:00:00。
+            row.put("dt", Timestamp.valueOf("2025-01-01 00:00:00"));
+            rows.add(row);
+
+            FlowFile flowFile = new FlowFile();
+            flowFile.setJsonArray(rows);
+            invokeStreamLoad(typedTable, flowFile);
+
+            String body = requestBody.get();
+            assertTrue(body.contains("\"dt\":\"2025-01-01\""), body);
+            assertFalse(body.contains("2024-12-31"), body);
+        } finally {
+            TimeZone.setDefault(original);
+        }
     }
 
     @Test

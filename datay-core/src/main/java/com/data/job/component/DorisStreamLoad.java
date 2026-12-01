@@ -552,6 +552,17 @@ public class DorisStreamLoad extends FlowComponent {
                         writer.writeAny(((java.sql.Date) value).toLocalDate());
                         return;
                     }
+                    if (value instanceof Timestamp) {
+                        // Oracle DATE 等 JDBC 日期类型返回 Timestamp（本地墙上时间），
+                        // 必须按本地时区取日期；不能像 Binlog 的 java.util.Date 那样按 UTC 还原，
+                        // 否则 +08:00 时区下 2025-01-01 00:00:00 会被写成 2024-12-31。
+                        writer.writeAny(toLocalDateTimeFast((Timestamp) value).toLocalDate());
+                        return;
+                    }
+                    if (value instanceof LocalDateTime) {
+                        writer.writeAny(((LocalDateTime) value).toLocalDate());
+                        return;
+                    }
                     if (value instanceof java.util.Date) {
                         writer.writeAny(
                             LocalDateTime.ofInstant(((java.util.Date) value).toInstant(), ZoneOffset.UTC).toLocalDate()
