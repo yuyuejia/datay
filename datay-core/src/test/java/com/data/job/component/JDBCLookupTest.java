@@ -350,6 +350,161 @@ public class JDBCLookupTest extends ComponentTestBase {
     }
 
     @Test
+    public void testBuildLookupSqlWithMultipleJoinFields() {
+        JDBCLookup lookup = new JDBCLookup();
+        lookup.setSchema("demo");
+
+        JDBCLookup.LookupSpec spec = new JDBCLookup.LookupSpec();
+        spec.setTable("users");
+        spec.setJoinConditions(
+            List.of(
+                new JDBCLookup.JoinCondition("user_id", "id"),
+                new JDBCLookup.JoinCondition("tenant_id", "tenant_id")
+            )
+        );
+        spec.setSelectColumns("name");
+        spec.setWhere("status = 1");
+
+        assertEquals(
+            "SELECT id, tenant_id, name FROM demo.users " +
+            "WHERE ((id = ? AND tenant_id = ?) OR (id = ? AND tenant_id = ?)) AND (status = 1)",
+            lookup.buildLookupSql(spec, 2)
+        );
+    }
+
+    @Test
+    public void testLegacyCommaSeparatedJoinFieldsAreSupported() {
+        JDBCLookup lookup = new JDBCLookup();
+        lookup.setTable("users");
+        lookup.setLocalField("user_id, tenant_id");
+        lookup.setLookupField("id, tenant_id");
+        lookup.setSelectColumns("name");
+
+        assertEquals(
+            "SELECT id, tenant_id, name FROM users " +
+            "WHERE ((id = ? AND tenant_id = ?) OR (id = ? AND tenant_id = ?))",
+            lookup.buildLookupSql(2)
+        );
+    }
+
+    @Test
+    public void testMultipleJoinFieldsMatchCompositeKey() throws Exception {
+        createMultiFieldLookupTable();
+
+        JDBCLookup lookup = new JDBCLookup();
+        initComponent(lookup, "lookup_multi_fields", "JDBCLookup");
+        lookup.setSourceId(sqliteDatasource());
+        lookup.setSchema("main");
+
+        JDBCLookup.LookupSpec spec = new JDBCLookup.LookupSpec();
+        spec.setTable("users");
+        spec.setJoinConditions(
+            List.of(
+                new JDBCLookup.JoinCondition("user_id", "id"),
+                new JDBCLookup.JoinCondition("tenant_id", "tenant_id")
+            )
+        );
+        spec.setSelectColumns("name");
+        spec.setOutputPrefix("u_");
+        spec.setJoinType("LEFT");
+        lookup.setTables(List.of(spec));
+        prepareOutput(lookup);
+
+        JSONArray rows = new JSONArray();
+        rows.add(orderRow(1, 10, "t1"));
+        rows.add(orderRow(2, 10, "t2"));
+        rows.add(orderRow(3, 10, "t3"));
+        rows.add(orderRow(4, 11, "t1"));
+
+        FlowFile input = new FlowFile();
+        input.setJsonArray(rows);
+
+        lookup.execute(input);
+
+        FlowFile output = pollOutput();
+        assertNotNull(output);
+        JSONArray outputRows = output.getJsonArray();
+        assertEquals(4, outputRows.size());
+        assertEquals("alice", outputRows.getJSONObject(0).getString("u_name"));
+        assertEquals("bob", outputRows.getJSONObject(1).getString("u_name"));
+        assertTrue(outputRows.getJSONObject(2).containsKey("u_name"));
+        assertNull(outputRows.getJSONObject(2).get("u_name"));
+        assertEquals("carol", outputRows.getJSONObject(3).getString("u_name"));
+        assertFalse(outputRows.getJSONObject(0).containsKey("u_id"));
+        assertFalse(outputRows.getJSONObject(0).containsKey("u_tenant_id"));
+    }
+
+    @Test
+    public void testFactoryBindsJsonArrayTablesWithJoinConditions() {
+        JSONObject params = new JSONObject();
+        params.put(".id", "lookup_json_join_conditions");
+        params.put(".name", "JDBCLookup");
+        JSONObject sourceId = new JSONObject();
+        sourceId.put("type", "sqlite");
+        sourceId.put("url", "jdbc:sqlite::memory:");
+        params.put("sourceId", sourceId);
+        params.put("schema", "main");
+
+        JSONArray tables = new JSONArray();
+        JSONObject first = new JSONObject();
+        first.put("table", "users");
+        first.put(
+            "joinConditions",
+            List.of(
+                Map.of("localField", "user_id", "lookupField", "id"),
+                Map.of("localField", "tenant_id", "lookupField", "tenant_id")
+            )
+        );
+        first.put("selectColumns", "name");
+        tables.add(first);
+        params.put("tables", tables);
+
+        Component created = ComponentFactory.create("JDBCLookup", params);
+
+        assertTrue(created instanceof JDBCLookup);
+        List<JDBCLookup.LookupSpec> specs = ((JDBCLookup) created).resolveLookupSpecs();
+        assertEquals(1, specs.size());
+        List<JDBCLookup.JoinCondition> conditions = specs.get(0).getJoinConditions();
+        assertEquals(2, conditions.size());
+        assertEquals("user_id", conditions.get(0).getLocalField());
+        assertEquals("id", conditions.get(0).getLookupField());
+        assertEquals("tenant_id", conditions.get(1).getLocalField());
+        assertEquals("tenant_id", conditions.get(1).getLookupField());
+    }
+
+    @Test
+    public void testFactoryBindsLegacyJoinConditions() {
+        JSONObject params = new JSONObject();
+        params.put(".id", "lookup_legacy_join_conditions");
+        params.put(".name", "JDBCLookup");
+        JSONObject sourceId = new JSONObject();
+        sourceId.put("type", "sqlite");
+        sourceId.put("url", "jdbc:sqlite::memory:");
+        params.put("sourceId", sourceId);
+        params.put("schema", "main");
+        params.put("table", "users");
+        params.put(
+            "joinConditions",
+            List.of(
+                Map.of("localField", "user_id", "lookupField", "id"),
+                Map.of("localField", "tenant_id", "lookupField", "tenant_id")
+            )
+        );
+
+        Component created = ComponentFactory.create("JDBCLookup", params);
+
+        assertTrue(created instanceof JDBCLookup);
+        List<JDBCLookup.LookupSpec> specs = ((JDBCLookup) created).resolveLookupSpecs();
+        assertEquals(1, specs.size());
+        List<JDBCLookup.JoinCondition> conditions = specs.get(0).effectiveJoinConditions();
+        assertEquals(2, conditions.size());
+        assertEquals("user_id", conditions.get(0).getLocalField());
+        assertEquals("id", conditions.get(0).getLookupField());
+        assertEquals("tenant_id", conditions.get(1).getLocalField());
+        assertEquals("tenant_id", conditions.get(1).getLookupField());
+    }
+
+    @Test
     public void testFactoryBindsJsonArrayTables() {
         JSONObject params = new JSONObject();
         params.put(".id", "lookup_json_tables");
@@ -448,6 +603,20 @@ public class JDBCLookupTest extends ComponentTestBase {
         }
     }
 
+    private void createMultiFieldLookupTable() throws Exception {
+        Path dbFile = tempDir.resolve("lookup_multi_fields.db");
+        jdbcUrl = "jdbc:sqlite:" + dbFile.toAbsolutePath();
+        try (
+            java.sql.Connection conn = DriverManager.getConnection(jdbcUrl);
+            Statement statement = conn.createStatement()
+        ) {
+            statement.execute("CREATE TABLE users (id INTEGER, tenant_id TEXT, name TEXT)");
+            statement.execute("INSERT INTO users (id, tenant_id, name) VALUES (10, 't1', 'alice')");
+            statement.execute("INSERT INTO users (id, tenant_id, name) VALUES (10, 't2', 'bob')");
+            statement.execute("INSERT INTO users (id, tenant_id, name) VALUES (11, 't1', 'carol')");
+        }
+    }
+
     private DatasourceInfo sqliteDatasource() {
         DatasourceInfo datasource = new DatasourceInfo();
         datasource.setType("sqlite");
@@ -481,6 +650,12 @@ public class JDBCLookupTest extends ComponentTestBase {
         JSONObject row = new JSONObject();
         row.put("id", id);
         row.put("user_id", userId);
+        return row;
+    }
+
+    private JSONObject orderRow(int id, int userId, String tenantId) {
+        JSONObject row = orderRow(id, userId);
+        row.put("tenant_id", tenantId);
         return row;
     }
 

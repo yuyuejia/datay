@@ -49,6 +49,7 @@ public class DescribeEtlComponentsTool implements AiTool {
         "selectColumns",
         "localField",
         "lookupField",
+        "joinConditions",
         "outputPrefix",
         "joinType",
         "cache",

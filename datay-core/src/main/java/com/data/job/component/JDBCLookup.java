@@ -23,7 +23,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,18 +31,21 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * JDBCLookup 组件 - 根据上游记录中的指定字段作为查询条件，查询另一个数据库的关联表，
+ * JDBCLookup 组件 - 根据上游记录中的一个或多个字段作为查询条件，查询另一个数据库的关联表，
  * 并将查询结果字段回填到上游记录中。
  *
  * <p>组件支持在同一个数据源下配置多张关联表：{@code tables} 数组中的每一项独立配置关联字段与
  * 回填字段，按数组顺序依次执行。后面的关联表可以引用前面已经回填到记录中的字段，从而实现链式 lookup。
  *
+ * <p>每张关联表可以通过 {@code joinConditions} 配置多个关联字段，条件之间按 {@code AND} 组合成
+ * 组合键；未配置 {@code joinConditions} 时回退到单字段的 {@code localField}/{@code lookupField}。
+ *
  * <p>处理流程：
  * <ol>
- *   <li>从每个 FlowFile 的记录中提取当前关联表的 {@code localField} 作为关联键；</li>
- *   <li>按 {@code batchSize} 分批执行 {@code SELECT ... FROM schema.table WHERE lookupField IN (...)}，
- *       避免逐行查询造成大量数据库往返；</li>
- *   <li>将查询结果按关联键回填到原记录：{@code LEFT} 保留未匹配记录并补空，
+ *   <li>从每个 FlowFile 的记录中提取当前关联表的全部关联字段，组成组合键；</li>
+ *   <li>按 {@code batchSize} 分批执行查询：单字段使用 {@code IN}，多字段使用
+ *       {@code (field1 = ? AND field2 = ?) OR (...)}，避免逐行查询造成大量数据库往返；</li>
+ *   <li>将查询结果按组合关联键回填到原记录：{@code LEFT} 保留未匹配记录并补空，
  *       {@code INNER} 丢弃未匹配记录；</li>
  *   <li>把关联表字段追加到 FlowFile 的表元数据中，供下游组件识别新增字段及类型。</li>
  * </ol>
@@ -60,8 +62,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *   "tables": [
  *     {
  *       "table": "customers",
- *       "localField": "customer_id",
- *       "lookupField": "id",
+ *       "joinConditions": [
+ *         {"localField": "tenant_id", "lookupField": "tenant_id"},
+ *         {"localField": "customer_id", "lookupField": "id"}
+ *       ],
  *       "selectColumns": "name, region_id",
  *       "joinType": "LEFT",
  *       "outputPrefix": "customer_",
@@ -80,13 +84,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * </pre>
  *
  * <p>旧版单表配置（顶层 {@code table}、{@code localField}、{@code lookupField} 等）仍然兼容；
- * 当 {@code tables} 为空时，组件按单表配置执行一次 lookup。
+ * 当 {@code tables} 为空时，组件按单表配置执行一次 lookup。旧版 {@code localField} 和
+ * {@code lookupField} 也兼容英文逗号分隔的多字段写法。
  */
 @ComponentRegister(
     value = "JDBCLookup",
     name = "JDBC关联查询",
     group = "数据处理",
-    desc = "根据上游记录中的指定字段，批量查询另一个数据库的表，并将查询结果字段回填到记录中。支持同一数据源下多表顺序回填。",
+    desc = "根据上游记录中的一个或多个字段，批量查询另一个数据库的表，并将查询结果字段回填到记录中。支持多字段关联和同一数据源下多表顺序回填。",
     order = 19
 )
 public class JDBCLookup extends FlowComponent {
@@ -110,6 +115,9 @@ public class JDBCLookup extends FlowComponent {
 
     // 旧版单表配置：关联表中与 localField 对应的字段
     private String lookupField;
+
+    // 旧版单表配置：多字段关联条件；配置后优先于 localField/lookupField
+    private Object joinConditions;
 
     // 旧版单表配置：需要回填的关联表字段，多个字段用英文逗号分隔；为空表示全部字段
     private String selectColumns;
@@ -163,6 +171,9 @@ public class JDBCLookup extends FlowComponent {
 
         private String lookupField;
 
+        // 多字段关联条件；非空时优先于 localField/lookupField
+        private List<JoinCondition> joinConditions = new ArrayList<>();
+
         private String selectColumns;
 
         private String where;
@@ -193,6 +204,25 @@ public class JDBCLookup extends FlowComponent {
 
         public void setLookupField(String lookupField) {
             this.lookupField = lookupField;
+        }
+
+        public List<JoinCondition> getJoinConditions() {
+            return joinConditions;
+        }
+
+        public void setJoinConditions(List<JoinCondition> joinConditions) {
+            this.joinConditions = joinConditions == null ? new ArrayList<>() : new ArrayList<>(joinConditions);
+        }
+
+        /**
+         * 当前生效的关联条件：优先使用 joinConditions，未配置时回退到单字段配置。
+         * 单字段配置也兼容英文逗号分隔的多字段写法。
+         */
+        public List<JoinCondition> effectiveJoinConditions() {
+            if (joinConditions != null && !joinConditions.isEmpty()) {
+                return new ArrayList<>(joinConditions);
+            }
+            return splitJoinConditions(localField, lookupField);
         }
 
         public String getSelectColumns() {
@@ -228,6 +258,40 @@ public class JDBCLookup extends FlowComponent {
         }
     }
 
+    /**
+     * 单个关联字段条件：上游字段 = 关联表字段。
+     */
+    public static class JoinCondition {
+
+        private String localField;
+
+        private String lookupField;
+
+        public JoinCondition() {
+        }
+
+        public JoinCondition(String localField, String lookupField) {
+            this.localField = localField;
+            this.lookupField = lookupField;
+        }
+
+        public String getLocalField() {
+            return localField;
+        }
+
+        public void setLocalField(String localField) {
+            this.localField = localField;
+        }
+
+        public String getLookupField() {
+            return lookupField;
+        }
+
+        public void setLookupField(String lookupField) {
+            this.lookupField = lookupField;
+        }
+    }
+
     public JDBCLookup() {
         setType(ComponentType.OPERATOR);
     }
@@ -255,7 +319,7 @@ public class JDBCLookup extends FlowComponent {
                 LookupSpec spec = specs.get(i);
                 loadLookupTableMeta(conn, spec);
 
-                List<Object> keyValues = collectKeyValues(records, spec.getLocalField());
+                List<List<Object>> keyValues = collectKeyValues(records, spec.effectiveJoinConditions());
                 Map<String, JSONObject> matchedRows = lookupRows(conn, spec, keyValues);
                 records = enrichRecords(records, matchedRows, spec);
 
@@ -304,11 +368,23 @@ public class JDBCLookup extends FlowComponent {
             if (isBlank(spec.getTable())) {
                 throw new IllegalArgumentException("JDBCLookup 组件" + label + " table 不能为空");
             }
-            if (isBlank(spec.getLocalField())) {
-                throw new IllegalArgumentException("JDBCLookup 组件" + label + " 上游关联字段 localField 不能为空");
+            List<JoinCondition> conditions = spec.effectiveJoinConditions();
+            if (conditions.isEmpty()) {
+                throw new IllegalArgumentException("JDBCLookup 组件" + label + " 关联条件 joinConditions 不能为空");
             }
-            if (isBlank(spec.getLookupField())) {
-                throw new IllegalArgumentException("JDBCLookup 组件" + label + " 关联表字段 lookupField 不能为空");
+            for (int j = 0; j < conditions.size(); j++) {
+                JoinCondition condition = conditions.get(j);
+                String conditionLabel = conditions.size() > 1 ? "第 " + (j + 1) + " 个关联条件" : "关联条件";
+                if (isBlank(condition.getLocalField())) {
+                    throw new IllegalArgumentException(
+                        "JDBCLookup 组件" + label + conditionLabel + " 上游关联字段 localField 不能为空"
+                    );
+                }
+                if (isBlank(condition.getLookupField())) {
+                    throw new IllegalArgumentException(
+                        "JDBCLookup 组件" + label + conditionLabel + " 关联表字段 lookupField 不能为空"
+                    );
+                }
             }
         }
         return specs;
@@ -396,11 +472,79 @@ public class JDBCLookup extends FlowComponent {
         spec.setTable(config.getString("table"));
         spec.setLocalField(config.getString("localField"));
         spec.setLookupField(config.getString("lookupField"));
+        spec.setJoinConditions(parseJoinConditions(config.get("joinConditions")));
         spec.setSelectColumns(config.getString("selectColumns"));
         spec.setWhere(config.getString("where"));
         spec.setJoinType(config.getString("joinType"));
         spec.setOutputPrefix(config.getString("outputPrefix"));
         return spec;
+    }
+
+    /**
+     * 解析 joinConditions 配置，支持数组、JSON 字符串、Map 映射和 JoinCondition 列表。
+     */
+    private List<JoinCondition> parseJoinConditions(Object raw) {
+        if (raw == null) {
+            return Collections.emptyList();
+        }
+        if (raw instanceof JoinCondition) {
+            return Collections.singletonList((JoinCondition) raw);
+        }
+
+        JSONArray array = new JSONArray();
+        if (raw instanceof JSONArray) {
+            array = (JSONArray) raw;
+        } else if (raw instanceof List) {
+            array.addAll((List<?>) raw);
+        } else if (raw instanceof String) {
+            String text = ((String) raw).trim();
+            if (!text.isEmpty()) {
+                array = JSONArray.parseArray(text);
+            }
+        } else if (raw instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> map = (Map<String, Object>) raw;
+            if (map.containsKey("localField") || map.containsKey("lookupField")) {
+                array.add(map);
+            } else {
+                for (Map.Entry<String, Object> entry : map.entrySet()) {
+                    JSONObject item = new JSONObject();
+                    item.put("localField", entry.getKey());
+                    item.put("lookupField", entry.getValue());
+                    array.add(item);
+                }
+            }
+        } else {
+            throw new IllegalArgumentException("JDBCLookup 组件 joinConditions 配置格式错误: " + raw.getClass());
+        }
+
+        List<JoinCondition> conditions = new ArrayList<>(array.size());
+        for (int i = 0; i < array.size(); i++) {
+            Object item = array.get(i);
+            if (item instanceof JoinCondition) {
+                conditions.add((JoinCondition) item);
+                continue;
+            }
+            JSONObject config;
+            if (item instanceof JSONObject) {
+                config = (JSONObject) item;
+            } else if (item instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> map = (Map<String, Object>) item;
+                config = new JSONObject(map);
+            } else if (item instanceof String) {
+                config = JSONObject.parseObject(((String) item).trim());
+            } else {
+                throw new IllegalArgumentException(
+                    "JDBCLookup 组件第 " + (i + 1) + " 个关联条件配置格式错误: " + item
+                );
+            }
+            JoinCondition condition = new JoinCondition();
+            condition.setLocalField(config.getString("localField"));
+            condition.setLookupField(config.getString("lookupField"));
+            conditions.add(condition);
+        }
+        return conditions;
     }
 
     /**
@@ -411,6 +555,7 @@ public class JDBCLookup extends FlowComponent {
         spec.setTable(table);
         spec.setLocalField(localField);
         spec.setLookupField(lookupField);
+        spec.setJoinConditions(parseJoinConditions(joinConditions));
         spec.setSelectColumns(selectColumns);
         spec.setWhere(where);
         spec.setJoinType(joinType);
@@ -445,38 +590,38 @@ public class JDBCLookup extends FlowComponent {
     }
 
     /**
-     * 收集本批记录中的关联键，按规范化的字符串去重。
+     * 收集本批记录中的关联键，按规范化后的组合键去重。
      */
-    private List<Object> collectKeyValues(JSONArray records, String localField) {
-        Set<String> seen = new LinkedHashSet<>();
-        List<Object> values = new ArrayList<>();
+    private List<List<Object>> collectKeyValues(JSONArray records, List<JoinCondition> conditions) {
+        Map<String, List<Object>> unique = new LinkedHashMap<>();
         for (Object item : records) {
             if (!(item instanceof JSONObject)) {
                 continue;
             }
-            Object value = getRecordValue((JSONObject) item, localField);
-            String key = canonicalKey(value);
-            if (key != null && seen.add(key)) {
-                values.add(value);
+            List<Object> values = recordJoinValues((JSONObject) item, conditions);
+            String key = compositeKey(values);
+            if (key != null) {
+                unique.putIfAbsent(key, values);
             }
         }
-        return values;
+        return new ArrayList<>(unique.values());
     }
 
     /**
      * 查询关联键对应的记录：优先使用缓存，只查询缓存中缺失的键。
      */
-    private Map<String, JSONObject> lookupRows(Connection conn, LookupSpec spec, List<Object> keyValues) throws SQLException {
+    private Map<String, JSONObject> lookupRows(Connection conn, LookupSpec spec, List<List<Object>> keyValues)
+        throws SQLException {
         Map<String, JSONObject> result = new HashMap<>();
         if (keyValues.isEmpty()) {
             return result;
         }
 
         String cachePrefix = specQueryKey(spec) + "\u0000";
-        List<Object> missingValues = new ArrayList<>();
+        List<List<Object>> missingValues = new ArrayList<>();
         Set<String> missingKeys = new HashSet<>();
-        for (Object value : keyValues) {
-            String key = canonicalKey(value);
+        for (List<Object> values : keyValues) {
+            String key = compositeKey(values);
             if (key == null) {
                 continue;
             }
@@ -490,7 +635,7 @@ public class JDBCLookup extends FlowComponent {
                 }
             }
             if (missingKeys.add(key)) {
-                missingValues.add(value);
+                missingValues.add(values);
             }
         }
 
@@ -501,10 +646,10 @@ public class JDBCLookup extends FlowComponent {
         int effectiveBatchSize = effectiveBatchSize();
         for (int start = 0; start < missingValues.size(); start += effectiveBatchSize) {
             int end = Math.min(start + effectiveBatchSize, missingValues.size());
-            List<Object> chunk = missingValues.subList(start, end);
+            List<List<Object>> chunk = missingValues.subList(start, end);
             Map<String, JSONObject> fetched = queryRows(conn, spec, chunk);
-            for (Object value : chunk) {
-                String key = canonicalKey(value);
+            for (List<Object> values : chunk) {
+                String key = compositeKey(values);
                 if (key == null) {
                     continue;
                 }
@@ -521,40 +666,66 @@ public class JDBCLookup extends FlowComponent {
     }
 
     /**
-     * 执行一批 IN 查询，返回 关联键 -> 查询结果。
+     * 执行一批关联查询，返回 组合关联键 -> 查询结果。
      */
-    private Map<String, JSONObject> queryRows(Connection conn, LookupSpec spec, List<Object> keyValues) throws SQLException {
+    private Map<String, JSONObject> queryRows(Connection conn, LookupSpec spec, List<List<Object>> keyValues)
+        throws SQLException {
+        List<JoinCondition> conditions = spec.effectiveJoinConditions();
         String sql = buildLookupSql(spec, keyValues.size());
         logDebug("执行关联查询 SQL: " + sql + "，关联键数量: " + keyValues.size());
         Map<String, JSONObject> rows = new HashMap<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            for (int i = 0; i < keyValues.size(); i++) {
-                ps.setObject(i + 1, keyValues.get(i));
+            int parameterIndex = 1;
+            for (List<Object> values : keyValues) {
+                for (Object value : values) {
+                    ps.setObject(parameterIndex++, value);
+                }
             }
             try (ResultSet rs = ps.executeQuery()) {
                 ResultSetMetaData metaData = rs.getMetaData();
                 int columnCount = metaData.getColumnCount();
-                int keyIndex = findResultColumn(metaData, actualLookupField(spec));
-                if (keyIndex < 0) {
-                    throw new SQLException("查询结果中未找到关联字段: " + spec.getLookupField());
+                int[] keyIndexes = new int[conditions.size()];
+                for (int i = 0; i < conditions.size(); i++) {
+                    String lookupField = actualColumnName(spec, conditions.get(i).getLookupField());
+                    keyIndexes[i] = findResultColumn(metaData, lookupField);
+                    if (keyIndexes[i] < 0) {
+                        throw new SQLException("查询结果中未找到关联字段: " + conditions.get(i).getLookupField());
+                    }
                 }
                 List<String> columnNames = new ArrayList<>(columnCount);
                 for (int i = 1; i <= columnCount; i++) {
                     String label = metaData.getColumnLabel(i);
                     columnNames.add(label == null || label.trim().isEmpty() ? metaData.getColumnName(i) : label);
                 }
-                boolean keySelected = isLookupFieldSelected(spec);
+                Set<String> joinKeyColumns = new HashSet<>();
+                for (JoinCondition condition : conditions) {
+                    joinKeyColumns.add(actualColumnName(spec, condition.getLookupField()).toLowerCase(Locale.ROOT));
+                }
+                List<String> configuredColumns = parseConfiguredColumns(spec);
+                Set<String> selectedColumns = null;
+                if (configuredColumns != null) {
+                    selectedColumns = new HashSet<>();
+                    for (String column : configuredColumns) {
+                        selectedColumns.add(actualColumnName(spec, column).toLowerCase(Locale.ROOT));
+                    }
+                }
                 while (rs.next()) {
-                    String key = canonicalKey(rs.getObject(keyIndex));
+                    String key = resultJoinKey(rs, conditions, keyIndexes);
                     if (key == null) {
                         continue;
                     }
                     JSONObject row = new JSONObject();
                     for (int i = 1; i <= columnCount; i++) {
-                        if (i == keyIndex && !keySelected) {
+                        String columnName = columnNames.get(i - 1);
+                        String normalizedColumn = columnName.toLowerCase(Locale.ROOT);
+                        if (
+                            selectedColumns != null &&
+                            joinKeyColumns.contains(normalizedColumn) &&
+                            !selectedColumns.contains(normalizedColumn)
+                        ) {
                             continue;
                         }
-                        row.put(columnNames.get(i - 1), rs.getObject(i));
+                        row.put(columnName, rs.getObject(i));
                     }
                     rows.putIfAbsent(key, row);
                 }
@@ -574,16 +745,20 @@ public class JDBCLookup extends FlowComponent {
      * 按单个关联表配置构建查询 SQL。
      */
     String buildLookupSql(LookupSpec spec, int valueCount) {
+        List<JoinCondition> conditions = spec.effectiveJoinConditions();
         List<String> configured = parseConfiguredColumns(spec);
         StringBuilder sql = new StringBuilder("SELECT ");
         if (configured == null) {
             sql.append("*");
         } else {
-            String keyColumn = actualLookupField(spec);
             List<String> selectColumns = new ArrayList<>();
-            selectColumns.add(keyColumn);
             Set<String> seen = new HashSet<>();
-            seen.add(keyColumn.toLowerCase(Locale.ROOT));
+            for (JoinCondition condition : conditions) {
+                String keyColumn = actualColumnName(spec, condition.getLookupField());
+                if (seen.add(keyColumn.toLowerCase(Locale.ROOT))) {
+                    selectColumns.add(keyColumn);
+                }
+            }
             for (String column : configured) {
                 String actual = actualColumnName(spec, column);
                 if (seen.add(actual.toLowerCase(Locale.ROOT))) {
@@ -593,14 +768,35 @@ public class JDBCLookup extends FlowComponent {
             sql.append(String.join(", ", selectColumns));
         }
         sql.append(" FROM ").append(qualifiedTable(spec));
-        sql.append(" WHERE ").append(actualLookupField(spec)).append(" IN (");
-        for (int i = 0; i < valueCount; i++) {
-            if (i > 0) {
-                sql.append(", ");
+        sql.append(" WHERE ");
+        if (conditions.size() == 1) {
+            sql.append(actualColumnName(spec, conditions.get(0).getLookupField())).append(" IN (");
+            for (int i = 0; i < valueCount; i++) {
+                if (i > 0) {
+                    sql.append(", ");
+                }
+                sql.append("?");
             }
-            sql.append("?");
+            sql.append(")");
+        } else {
+            sql.append("(");
+            for (int i = 0; i < valueCount; i++) {
+                if (i > 0) {
+                    sql.append(" OR ");
+                }
+                sql.append("(");
+                for (int j = 0; j < conditions.size(); j++) {
+                    if (j > 0) {
+                        sql.append(" AND ");
+                    }
+                    sql
+                        .append(actualColumnName(spec, conditions.get(j).getLookupField()))
+                        .append(" = ?");
+                }
+                sql.append(")");
+            }
+            sql.append(")");
         }
-        sql.append(")");
         String specWhere = spec.getWhere();
         if (specWhere != null && !specWhere.trim().isEmpty()) {
             sql.append(" AND (").append(specWhere.trim()).append(")");
@@ -615,13 +811,14 @@ public class JDBCLookup extends FlowComponent {
         JSONArray output = new JSONArray(records.size());
         boolean innerJoin = "INNER".equalsIgnoreCase(normalizeJoinType(spec));
         List<String> lookupColumns = resolveLookupColumns(spec);
+        List<JoinCondition> conditions = spec.effectiveJoinConditions();
         for (Object item : records) {
             if (!(item instanceof JSONObject)) {
                 output.add(item);
                 continue;
             }
             JSONObject record = (JSONObject) item;
-            String key = canonicalKey(getRecordValue(record, spec.getLocalField()));
+            String key = compositeKey(recordJoinValues(record, conditions));
             JSONObject matched = key == null ? null : matchedRows.get(key);
             if (matched == null) {
                 if (innerJoin) {
@@ -756,31 +953,11 @@ public class JDBCLookup extends FlowComponent {
     }
 
     /**
-     * 判断查询结果是否需要保留关联字段。配置为空或包含 * 时视为全选。
-     */
-    private boolean isLookupFieldSelected(LookupSpec spec) {
-        List<String> configured = parseConfiguredColumns(spec);
-        if (configured == null) {
-            return true;
-        }
-        for (String column : configured) {
-            if (column.equalsIgnoreCase(spec.getLookupField().trim())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
      * 关联表字段的实际名称：能按元数据匹配时使用元数据中的大小写。
      */
     private String actualColumnName(LookupSpec spec, String column) {
         ColumnMeta meta = findLookupColumn(spec, column);
         return meta == null ? column.trim() : meta.getName();
-    }
-
-    private String actualLookupField(LookupSpec spec) {
-        return actualColumnName(spec, spec.getLookupField().trim());
     }
 
     private ColumnMeta findLookupColumn(LookupSpec spec, String column) {
@@ -836,13 +1013,19 @@ public class JDBCLookup extends FlowComponent {
      * 查询缓存的结构化前缀：相同查询结构的多个配置项可以共享缓存。
      */
     private String specQueryKey(LookupSpec spec) {
-        return nullToEmpty(spec.getTable()).trim().toLowerCase(Locale.ROOT) +
-        "|" +
-        nullToEmpty(spec.getLookupField()).trim().toLowerCase(Locale.ROOT) +
-        "|" +
-        nullToEmpty(spec.getSelectColumns()).trim().toLowerCase(Locale.ROOT) +
-        "|" +
-        nullToEmpty(spec.getWhere()).trim();
+        StringBuilder key = new StringBuilder();
+        key.append(nullToEmpty(spec.getTable()).trim().toLowerCase(Locale.ROOT)).append('|');
+        for (JoinCondition condition : spec.effectiveJoinConditions()) {
+            key
+                .append(nullToEmpty(condition.getLocalField()).trim().toLowerCase(Locale.ROOT))
+                .append('=')
+                .append(nullToEmpty(condition.getLookupField()).trim().toLowerCase(Locale.ROOT))
+                .append(',');
+        }
+        key.append('|');
+        key.append(nullToEmpty(spec.getSelectColumns()).trim().toLowerCase(Locale.ROOT)).append('|');
+        key.append(nullToEmpty(spec.getWhere()).trim());
+        return key.toString();
     }
 
     private String applyPrefix(LookupSpec spec, String column) {
@@ -997,6 +1180,93 @@ public class JDBCLookup extends FlowComponent {
     }
 
     /**
+     * 从记录中读取当前关联表的全部关联字段值；任一字段为 null 时视为无关联键。
+     */
+    private List<Object> recordJoinValues(JSONObject record, List<JoinCondition> conditions) {
+        if (record == null || conditions == null || conditions.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Object> values = new ArrayList<>(conditions.size());
+        for (JoinCondition condition : conditions) {
+            Object value = getRecordValue(record, condition.getLocalField());
+            if (value == null) {
+                return Collections.emptyList();
+            }
+            values.add(value);
+        }
+        return values;
+    }
+
+    /**
+     * 从查询结果中提取组合关联键；任一关联字段为 null 时忽略该行。
+     */
+    private String resultJoinKey(ResultSet rs, List<JoinCondition> conditions, int[] keyIndexes) throws SQLException {
+        List<Object> values = new ArrayList<>(keyIndexes.length);
+        for (int keyIndex : keyIndexes) {
+            Object value = rs.getObject(keyIndex);
+            if (value == null) {
+                return null;
+            }
+            values.add(value);
+        }
+        return compositeKey(values);
+    }
+
+    /**
+     * 组合关联键：逐字段规范化后按「长度:值;」拼接，避免字段值包含分隔符时键冲突。
+     */
+    private String compositeKey(List<Object> values) {
+        if (values == null || values.isEmpty()) {
+            return null;
+        }
+        StringBuilder key = new StringBuilder();
+        for (Object value : values) {
+            String part = canonicalKey(value);
+            if (part == null) {
+                return null;
+            }
+            key.append(part.length()).append(':').append(part).append(';');
+        }
+        return key.toString();
+    }
+
+    /**
+     * 将旧版单字段配置拆分为关联条件；localField/lookupField 也兼容英文逗号分隔的多字段写法。
+     */
+    private static List<JoinCondition> splitJoinConditions(String localFields, String lookupFields) {
+        List<String> locals = splitFields(localFields);
+        List<String> lookups = splitFields(lookupFields);
+        int count = Math.max(locals.size(), lookups.size());
+        if (count == 0) {
+            return Collections.emptyList();
+        }
+        List<JoinCondition> conditions = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            conditions.add(
+                new JoinCondition(
+                    i < locals.size() ? locals.get(i) : null,
+                    i < lookups.size() ? lookups.get(i) : null
+                )
+            );
+        }
+        return conditions;
+    }
+
+    private static List<String> splitFields(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<String> fields = new ArrayList<>();
+        for (String field : value.split(",")) {
+            String trimmed = field.trim();
+            if (!trimmed.isEmpty()) {
+                fields.add(trimmed);
+            }
+        }
+        return fields;
+    }
+
+    /**
      * 关联键的规范化字符串：数值去除多余小数位，时间按毫秒值，其余按 toString。
      * 用于消除上游 Integer 与关联表 Long 等类型差异导致的匹配失败。
      */
@@ -1077,6 +1347,14 @@ public class JDBCLookup extends FlowComponent {
 
     public String getLookupField() {
         return lookupField;
+    }
+
+    public void setJoinConditions(Object joinConditions) {
+        this.joinConditions = joinConditions;
+    }
+
+    public Object getJoinConditions() {
+        return joinConditions;
     }
 
     public void setSelectColumns(String selectColumns) {

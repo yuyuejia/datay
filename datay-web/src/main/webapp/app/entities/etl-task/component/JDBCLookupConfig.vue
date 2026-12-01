@@ -31,31 +31,47 @@
           </div>
 
           <div class="lookup-field">
-            <div class="lookup-field-label">关联条件（上游字段 = 关联表字段）</div>
-            <div class="mapping-row">
+            <div class="lookup-field-label">关联条件（上游字段 = 关联表字段，多个条件按 AND 匹配）</div>
+            <div
+              v-for="(condition, conditionIndex) in item.joinConditions"
+              :key="`condition-${item._key}-${conditionIndex}`"
+              class="mapping-row"
+            >
               <div class="field-with-action">
-                <el-select v-model="item.localField" placeholder="上游字段" filterable allow-create default-first-option>
+                <el-select v-model="condition.localField" placeholder="上游字段" filterable allow-create default-first-option>
                   <el-option
-                    v-for="field in upstreamFieldOptionsFor(index)"
+                    v-for="field in upstreamFieldOptionsFor(index, condition)"
                     :key="field.name"
                     :value="field.name"
                     :label="columnLabel(field)"
                   />
                 </el-select>
-                <el-button size="small" :loading="loadingUpstream" @click="refreshUpstream(true)">调试上游</el-button>
+                <el-button v-if="conditionIndex === 0" size="small" :loading="loadingUpstream" @click="refreshUpstream(true)">
+                  调试上游
+                </el-button>
               </div>
               <span class="mapping-arrow">=</span>
               <DataSourceTableFieldSelector
-                :key="`lookup-field-${item._key}-${item.table || ''}`"
+                :key="`lookup-field-${item._key}-${conditionIndex}-${item.table || ''}`"
                 :dataSourceId="formData.sourceId"
                 :schema="formData.schema"
                 :table="item.table"
                 :selectedFields="[]"
-                :selectedField="item.lookupField || ''"
+                :selectedField="condition.lookupField || ''"
                 :multiple="false"
-                @selected="field => handleLookupFieldSelected(index, field)"
+                @selected="field => handleLookupFieldSelected(index, conditionIndex, field)"
               />
+              <el-button
+                type="danger"
+                link
+                size="small"
+                :disabled="item.joinConditions.length === 1"
+                @click="removeJoinCondition(index, conditionIndex)"
+              >
+                删除
+              </el-button>
             </div>
+            <el-button type="primary" size="small" @click="addJoinCondition(index)">添加关联字段</el-button>
             <small v-if="index === 0" class="form-text text-muted">{{ upstreamHint }}</small>
             <small v-else class="form-text text-muted"> 可选择上游调试字段、手工输入，或引用前面关联表回填出的字段（前缀 + 字段名） </small>
           </div>
@@ -156,11 +172,43 @@ const parseSelectedColumns = value => {
     .map(name => ({ name }));
 };
 
+const normalizeJoinCondition = source => ({
+  localField: source?.localField || '',
+  lookupField: source?.lookupField || '',
+});
+
+const parseJoinConditions = raw => {
+  if (typeof raw === 'string') {
+    if (!raw.trim()) {
+      return [];
+    }
+    try {
+      return parseJoinConditions(JSON.parse(raw));
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.filter(item => item && typeof item === 'object').map(item => normalizeJoinCondition(item));
+};
+
+const buildJoinConditions = source => {
+  const conditions = parseJoinConditions(source?.joinConditions);
+  if (conditions.length) {
+    return conditions;
+  }
+  if (source?.localField || source?.lookupField) {
+    return [normalizeJoinCondition(source)];
+  }
+  return [normalizeJoinCondition({})];
+};
+
 const normalizeLookup = source => ({
   _key: nextLookupKey(),
   table: source?.table || '',
-  localField: source?.localField || '',
-  lookupField: source?.lookupField || '',
+  joinConditions: buildJoinConditions(source),
   selectColumns: source?.selectColumns || '',
   joinType: source?.joinType || 'LEFT',
   outputPrefix: source?.outputPrefix || '',
@@ -222,7 +270,7 @@ const upstreamFieldOptions = computed(() => {
 });
 
 // 当前关联表可用的上游字段：上游调试字段 + 前面关联表回填出的字段
-const upstreamFieldOptionsFor = index => {
+const upstreamFieldOptionsFor = (index, condition) => {
   const fields = [];
   const seen = new Set();
   const push = field => {
@@ -239,7 +287,7 @@ const upstreamFieldOptionsFor = index => {
       push({ name: `${prefix}${column.name}`, type: '' });
     });
   });
-  const current = (formData.tables[index]?.localField || '').trim();
+  const current = (condition?.localField || '').trim();
   if (current && !seen.has(current)) {
     fields.unshift({ name: current, type: '' });
   }
@@ -290,7 +338,9 @@ const handleDataSourceSelected = selectedData => {
   if (dataSourceId !== formData.sourceId || schema !== formData.schema) {
     formData.tables.forEach(item => {
       item.table = '';
-      item.lookupField = '';
+      item.joinConditions.forEach(condition => {
+        condition.lookupField = '';
+      });
       item.selectColumns = '';
     });
   }
@@ -305,16 +355,29 @@ const handleTableSelected = (index, selection) => {
   }
   const table = selection?.table || '';
   if (table !== item.table) {
-    item.lookupField = '';
+    item.joinConditions.forEach(condition => {
+      condition.lookupField = '';
+    });
     item.selectColumns = '';
   }
   item.table = table;
 };
 
-const handleLookupFieldSelected = (index, field) => {
-  const item = formData.tables[index];
-  if (item && field?.name) {
-    item.lookupField = field.name;
+const handleLookupFieldSelected = (index, conditionIndex, field) => {
+  const condition = formData.tables[index]?.joinConditions[conditionIndex];
+  if (condition && field?.name) {
+    condition.lookupField = field.name;
+  }
+};
+
+const addJoinCondition = index => {
+  formData.tables[index]?.joinConditions.push(normalizeJoinCondition({}));
+};
+
+const removeJoinCondition = (index, conditionIndex) => {
+  const conditions = formData.tables[index]?.joinConditions;
+  if (conditions && conditions.length > 1) {
+    conditions.splice(conditionIndex, 1);
   }
 };
 
@@ -361,24 +424,37 @@ const saveConfig = async () => {
   for (let i = 0; i < formData.tables.length; i++) {
     const item = formData.tables[i];
     const table = (item.table || '').trim();
-    const localField = (item.localField || '').trim();
-    const lookupField = (item.lookupField || '').trim();
     if (!table) {
       ElMessage.error(`请选择第 ${i + 1} 个关联表`);
       return;
     }
-    if (!localField) {
-      ElMessage.error(`请选择或输入第 ${i + 1} 个关联表的上游关联字段`);
-      return;
+    const joinConditions = [];
+    for (let j = 0; j < item.joinConditions.length; j++) {
+      const condition = item.joinConditions[j];
+      const localField = (condition.localField || '').trim();
+      const lookupField = (condition.lookupField || '').trim();
+      if (!localField && !lookupField) {
+        continue;
+      }
+      if (!localField) {
+        ElMessage.error(`请选择或输入第 ${i + 1} 个关联表第 ${j + 1} 个条件的上游关联字段`);
+        return;
+      }
+      if (!lookupField) {
+        ElMessage.error(`请选择第 ${i + 1} 个关联表第 ${j + 1} 个条件的关联字段`);
+        return;
+      }
+      joinConditions.push({ localField, lookupField });
     }
-    if (!lookupField) {
-      ElMessage.error(`请选择第 ${i + 1} 个关联表的关联字段`);
+    if (!joinConditions.length) {
+      ElMessage.error(`请为第 ${i + 1} 个关联表配置至少一个关联条件`);
       return;
     }
     savedTables.push({
       table,
-      localField,
-      lookupField,
+      localField: joinConditions[0].localField,
+      lookupField: joinConditions[0].lookupField,
+      joinConditions,
       selectColumns: (item.selectColumns || '').trim(),
       joinType: item.joinType || 'LEFT',
       outputPrefix: (item.outputPrefix || '').trim(),
@@ -459,6 +535,14 @@ defineExpose({ saveConfig });
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.mapping-row + .mapping-row {
+  margin-top: 8px;
+}
+
+.lookup-field > .el-button {
+  margin-top: 8px;
 }
 
 .mapping-row > :deep(.el-select),
