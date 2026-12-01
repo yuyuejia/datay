@@ -1045,6 +1045,28 @@ public class DBUtils {
     }
 
     /**
+     * 读取结果集的列名，优先返回 SQL 中的列别名。
+     *
+     * <p>部分驱动（如 MySQL）的 {@link ResultSetMetaData#getColumnName(int)} 返回原列名，
+     * 对 {@code SELECT no AS car_no} 会得到 {@code no}，而
+     * {@link ResultSetMetaData#getColumnLabel(int)} 才返回别名 {@code car_no}。
+     * 这里统一按别名取值，别名缺失时回退为原列名，保证结果集元数据、输出记录与
+     * 下游组件按同一套字段名处理。</p>
+     *
+     * @param metaData 结果集元数据
+     * @param index    列索引（从 1 开始）
+     * @return 列标签（别名），缺失时返回原列名
+     */
+    public static String getResultColumnName(ResultSetMetaData metaData, int index) throws SQLException {
+        String label = metaData.getColumnLabel(index);
+        if (label != null && !label.trim().isEmpty()) {
+            return label;
+        }
+        String name = metaData.getColumnName(index);
+        return name == null ? "" : name;
+    }
+
+    /**
      * 从ResultSet元数据构建TableMeta
      */
     public static TableMeta getTableMetaFromResultSet(ResultSetMetaData metaData) throws SQLException {
@@ -1065,7 +1087,7 @@ public class DBUtils {
         int columnCount = metaData.getColumnCount();
 
         for (int i = 1; i <= columnCount; i++) {
-            String columnName = metaData.getColumnName(i);
+            String columnName = getResultColumnName(metaData, i);
             String columnType = metaData.getColumnTypeName(i);
             int columnSize = metaData.getPrecision(i);
             int scale = metaData.getScale(i);

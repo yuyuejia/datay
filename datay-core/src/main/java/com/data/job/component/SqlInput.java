@@ -297,15 +297,15 @@ public class SqlInput extends FlowComponent {
                 ResultSetMetaData metaData = rs.getMetaData();
                 int columnCount = metaData.getColumnCount();
 
-                // 构建表元数据
-                TableMeta resultTableMeta = DBUtils.getTableMetaFromResultSet(metaData);
+                // 构建表元数据：列名统一取别名（如 no AS car_no 输出 car_no），
+                // 上游元数据仅用于补充主键、字符长度等信息，不再整体替换结果集元数据。
+                Object upstreamMetaAttr = flowFile == null
+                    ? null
+                    : flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+                TableMeta upstreamMeta = upstreamMetaAttr instanceof TableMeta ? (TableMeta) upstreamMetaAttr : null;
+                TableMeta resultTableMeta = DBUtils.getTableMetaFromResultSet(metaData, upstreamMeta);
                 resultTableMeta.setTable(tableName);
                 resultTableMeta.setDbType(sourceDBType);
-                if (flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA) != null) {
-                    resultTableMeta = (TableMeta) flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
-                    resultTableMeta.setTable(tableName);
-                    resultTableMeta.setDbType(sourceDBType);
-                }
                 int batchCount = 0;
                 int effectiveBatchSize = effectiveBatchSize();
                 List<JSONObject> batchRecords = new ArrayList<>();
@@ -313,9 +313,9 @@ public class SqlInput extends FlowComponent {
                 while (rs.next()) {
                     JSONObject jsonRecord = new JSONObject();
 
-                    // 遍历所有列
+                    // 遍历所有列，列名取别名，保证与结果集元数据一致
                     for (int i = 1; i <= columnCount; i++) {
-                        String columnName = metaData.getColumnName(i);
+                        String columnName = DBUtils.getResultColumnName(metaData, i);
                         Object value = rs.getObject(i);
                         jsonRecord.put(columnName, value);
                     }
