@@ -9,6 +9,14 @@ import com.github.shyiko.mysql.binlog.BinaryLogClient;
 import com.github.shyiko.mysql.binlog.event.*;
 import com.github.shyiko.mysql.binlog.event.deserialization.EventDeserializer;
 import com.github.shyiko.mysql.binlog.event.deserialization.json.JsonBinary;
+import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.alter.Alter;
+import net.sf.jsqlparser.statement.alter.RenameTableStatement;
+import net.sf.jsqlparser.statement.create.table.CreateTable;
+import net.sf.jsqlparser.statement.drop.Drop;
+import net.sf.jsqlparser.statement.truncate.Truncate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,6 +28,7 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -65,6 +74,37 @@ public class MySQLBinlogCollector {
 
     private volatile Pattern databaseNamePattern;
     private volatile Pattern tableNamePattern;
+
+    /**
+     * 匹配带 {@code TABLE} 关键字的 DDL 目标，第一个分组为可选的库名（{@code db.tbl} 形式），
+     * 第二个分组为表名。
+     */
+    private static final Pattern DDL_TABLE_PATTERN = Pattern.compile(
+        "(?i)\\b(?:alter|create|truncate|drop)\\s+table\\s+(?:if\\s+(?:not\\s+)?exists\\s+)?" +
+        "(?:([`\"']?[\\w$]+[`\"']?)\\s*\\.\\s*)?([`\"']?[\\w$]+[`\"']?)"
+    );
+
+    /** 匹配 {@code TRUNCATE db.tbl} 这种省略 {@code TABLE} 关键字的写法。 */
+    private static final Pattern DDL_TRUNCATE_PATTERN = Pattern.compile(
+        "(?i)\\btruncate\\s+(?:([`\"']?[\\w$]+[`\"']?)\\s*\\.\\s*)?([`\"']?[\\w$]+[`\"']?)"
+    );
+
+    /** 匹配 {@code RENAME TABLE db.old TO db.new}，只取第一个被重命名的表。 */
+    private static final Pattern DDL_RENAME_TABLE_PATTERN = Pattern.compile(
+        "(?i)\\brename\\s+table\\s+(?:([`\"']?[\\w$]+[`\"']?)\\s*\\.\\s*)?([`\"']?[\\w$]+[`\"']?)"
+    );
+
+    /** DDL 目标解析结果；{@code schema} 为空表示语句未限定库名，应回退到 {@code USE} 指定的默认库。 */
+    private static final class DdlTarget {
+
+        private final String schema;
+        private final String table;
+
+        private DdlTarget(String schema, String table) {
+            this.schema = schema;
+            this.table = table;
+        }
+    }
 
     // 状态信息
     private volatile boolean running = false;
@@ -542,23 +582,29 @@ public class MySQLBinlogCollector {
         if (!isQueryDDL(data.getSql().toLowerCase())) {
             return;
         }
+
+        DdlTarget target = parseDdlTarget(data.getSql());
+        // DDL 语句中显式限定的库名优先于 USE 指定的默认库：
+        // 例如 USE hk_test; ALTER TABLE hk_dba.t ... 应按 hk_dba 过滤和下发。
+        String database = target != null && target.schema != null ? target.schema : data.getDatabase();
+
         // 按数据库/表过滤，避免同步其它库的 DDL 到目标端
         if (
             databaseNamePattern != null &&
-            data.getDatabase() != null &&
-            !databaseNamePattern.matcher(data.getDatabase()).matches()
+            database != null &&
+            !databaseNamePattern.matcher(database).matches()
         ) {
             return;
         }
         if (tableNamePattern != null) {
-            String table = extractDdlTableName(data.getSql());
+            String table = target == null ? null : target.table;
             if (table == null || !tableNamePattern.matcher(table).matches()) {
                 return;
             }
         }
         // DDL 后表结构已变化，清空 TABLE_MAP 缓存，后续行事件重新读取最新元数据
         tableMapCache.clear();
-        BinlogEvent binlogEvent = new BinlogEvent(BinlogEvent.EventType.QUERY, data.getDatabase(), null);
+        BinlogEvent binlogEvent = new BinlogEvent(BinlogEvent.EventType.QUERY, database, null);
         binlogEvent.setBinlogFileName(getLastBinlogFile());
         binlogEvent.setBinlogPosition(getLastBinlogPosition());
         binlogEvent.setQuery(data.getSql());
@@ -566,23 +612,120 @@ public class MySQLBinlogCollector {
     }
 
     /**
-     * 从 DDL 语句中尽力解析目标表名，用于表过滤。
+     * 从 DDL 语句中解析目标库和表，用于库/表过滤。
+     *
+     * <p>支持 {@code db.tbl} 与 {@code `db`.`tbl`} 两种限定形式；未限定库名时返回的
+     * {@link DdlTarget#schema} 为 {@code null}，由调用方回退到 {@code USE} 指定的默认库。</p>
      */
-    private String extractDdlTableName(String sql) {
-        java.util.regex.Matcher matcher = java.util.regex.Pattern
-            .compile(
-                "(?i)\\b(?:alter|create|truncate|drop)\\s+table\\s+(?:if\\s+(?:not\\s+)?exists\\s+)?" +
-                "(?:[`\"']?[\\w$]+[`\"']?\\s*\\.\\s*)?[`\"']?([\\w$]+)[`\"']?"
-            )
-            .matcher(sql);
-        if (matcher.find()) {
-            return matcher.group(1);
+    private DdlTarget parseDdlTarget(String sql) {
+        if (sql == null) {
+            return null;
         }
-        matcher = java.util.regex.Pattern.compile("(?i)\\brename\\s+table\\s+[`\"']?([\\w$]+)[`\"']?").matcher(sql);
-        if (matcher.find()) {
-            return matcher.group(1);
+        DdlTarget target = parseDdlTargetByJsqlParser(sql);
+        // JSqlParser 未覆盖的 MySQL 方言写法回退到正则解析，保证过滤行为尽量不丢失
+        return target != null ? target : parseDdlTargetByRegex(sql);
+    }
+
+    /**
+     * 使用 JSqlParser 解析 DDL，读取目标表及其显式限定的库名。
+     *
+     * @return 解析结果；非表级 DDL 或解析失败时返回 {@code null}
+     */
+    private DdlTarget parseDdlTargetByJsqlParser(String sql) {
+        try {
+            Statement statement = CCJSqlParserUtil.parse(sql);
+            Table table;
+            if (statement instanceof Alter) {
+                table = ((Alter) statement).getTable();
+            } else if (statement instanceof CreateTable) {
+                table = ((CreateTable) statement).getTable();
+            } else if (statement instanceof Drop) {
+                Drop drop = (Drop) statement;
+                if (drop.getType() == null || !"TABLE".equalsIgnoreCase(drop.getType().trim())) {
+                    return null;
+                }
+                table = drop.getName();
+            } else if (statement instanceof Truncate) {
+                Truncate truncate = (Truncate) statement;
+                table = truncate.getTable();
+                if (table == null && truncate.getTables() != null && !truncate.getTables().isEmpty()) {
+                    table = truncate.getTables().get(0);
+                }
+            } else if (statement instanceof RenameTableStatement) {
+                Set<Map.Entry<Table, Table>> tableNames = ((RenameTableStatement) statement).getTableNames();
+                if (tableNames == null || tableNames.isEmpty()) {
+                    return null;
+                }
+                table = tableNames.iterator().next().getKey();
+            } else {
+                return null;
+            }
+            return toDdlTarget(table);
+        } catch (Exception e) {
+            log.debug("JSqlParser 解析 DDL 失败，回退正则解析: {}", e.getMessage());
+            return null;
         }
-        return null;
+    }
+
+    private DdlTarget toDdlTarget(Table table) {
+        if (table == null) {
+            return null;
+        }
+        String tableName = table.getUnquotedName();
+        if (tableName == null || tableName.isEmpty()) {
+            return null;
+        }
+        // MySQL 的 db.tbl 在 JSqlParser 中按 schema.table 解析；兼容按 database 解析的写法
+        String schema = table.getUnquotedSchemaName();
+        if (schema == null || schema.isEmpty()) {
+            schema = table.getUnquotedDatabaseName();
+        }
+        return new DdlTarget(schema == null || schema.isEmpty() ? null : schema, tableName);
+    }
+
+    /**
+     * JSqlParser 解析失败时的兜底实现。
+     */
+    private DdlTarget parseDdlTargetByRegex(String sql) {
+        Matcher matcher = DDL_TABLE_PATTERN.matcher(sql);
+        if (!matcher.find()) {
+            matcher = DDL_RENAME_TABLE_PATTERN.matcher(sql);
+            if (!matcher.find()) {
+                matcher = DDL_TRUNCATE_PATTERN.matcher(sql);
+                if (!matcher.find()) {
+                    return null;
+                }
+            }
+        }
+        String table = unquoteIdentifier(matcher.group(2));
+        if (table == null || table.isEmpty()) {
+            return null;
+        }
+        return new DdlTarget(unquoteIdentifier(matcher.group(1)), table);
+    }
+
+    /**
+     * 去掉标识符两侧的反引号 / 双引号 / 单引号。
+     */
+    private String unquoteIdentifier(String identifier) {
+        if (identifier == null) {
+            return null;
+        }
+        String trimmed = identifier.trim();
+        if (trimmed.length() < 2) {
+            return trimmed;
+        }
+        char first = trimmed.charAt(0);
+        char last = trimmed.charAt(trimmed.length() - 1);
+        if (
+            (first == '`' && last == '`') ||
+            (first == '"' && last == '"') ||
+            (first == '\'' && last == '\'')
+        ) {
+            String quote = String.valueOf(first);
+            return trimmed.substring(1, trimmed.length() - 1).replace(quote + quote, quote);
+        }
+        return trimmed;
     }
 
     private boolean isQueryDDL(String sql) {

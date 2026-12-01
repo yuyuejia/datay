@@ -199,6 +199,83 @@ public class MysqlCdcToMysqlTest {
     }
 
     /**
+     * 跨库 DDL：会话默认库与 DDL 中显式限定的库不一致时，应按 DDL 中的库名通过 databaseNamePattern 过滤并下发。
+     * 对应场景：{@code USE hk_test; ALTER TABLE hk_dba.t ...}。
+     */
+    @Test
+    public void testCrossDatabaseDdlWithDifferentDefaultSchema() throws Exception {
+        assumeTrue(supportsRowBinlog(), "源 MySQL 未开启 binlog ROW 格式，跳过测试");
+        assumeTrue(targetReachable(), "目标 MySQL 不可用，跳过测试");
+        resetEnvironment();
+
+        String defaultSchema = "hk_test";
+        String ddlSchema = "hk_dba";
+        String table = "dba_task_log_cross";
+
+        try (Connection conn = openSource(); Statement st = conn.createStatement()) {
+            st.execute("CREATE DATABASE IF NOT EXISTS " + defaultSchema + " DEFAULT CHARACTER SET utf8mb4");
+            st.execute("CREATE DATABASE IF NOT EXISTS " + ddlSchema + " DEFAULT CHARACTER SET utf8mb4");
+            st.execute("DROP TABLE IF EXISTS " + ddlSchema + "." + table);
+            st.execute(
+                "CREATE TABLE " + ddlSchema + "." + table +
+                " (id BIGINT PRIMARY KEY, name VARCHAR(50)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+            );
+        }
+        try (
+            Connection conn = DriverManager.getConnection(DST_SERVER_URL, DST_USER, DST_PASSWORD);
+            Statement st = conn.createStatement()
+        ) {
+            st.execute("CREATE DATABASE IF NOT EXISTS " + ddlSchema + " DEFAULT CHARACTER SET utf8mb4");
+            st.execute("DROP TABLE IF EXISTS " + ddlSchema + "." + table);
+            st.execute(
+                "CREATE TABLE " + ddlSchema + "." + table +
+                " (id BIGINT PRIMARY KEY, name VARCHAR(50)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+            );
+        }
+
+        JobHandle job = startJob("mysqlCdcCrossDbDdl.json");
+        try {
+            awaitTrue(this::binlogDumpActive, 30000, "等待 MySQL Binlog 采集器就绪超时", job.error);
+
+            // 会话默认库为 hk_test，DDL 显式限定 hk_dba：应按 hk_dba 匹配 databaseNamePattern
+            try (
+                Connection conn = DriverManager.getConnection(SRC_URL, SRC_USER, SRC_PASSWORD);
+                Statement st = conn.createStatement()
+            ) {
+                st.execute("USE " + defaultSchema);
+                st.execute("ALTER TABLE " + ddlSchema + "." + table + " ADD COLUMN test int DEFAULT 0");
+            }
+            awaitTrue(
+                () -> hasTargetColumn(ddlSchema, table, "test"),
+                30000,
+                "USE hk_test; ALTER TABLE hk_dba." + table + " 的 DDL 未下发到目标 MySQL",
+                job.error
+            );
+
+            // DDL 后写入新列，验证 TABLE_MAP 元数据已刷新
+            executeSource("INSERT INTO " + ddlSchema + "." + table + " VALUES (1, 'cross-db', 7)");
+            awaitTrue(
+                () -> "7".equals(targetColumnValue(ddlSchema, table, "test", 1)),
+                30000,
+                "跨库 DDL 后的 INSERT 未按最新表结构同步到目标 MySQL",
+                job.error
+            );
+        } finally {
+            stopJob(job);
+            DBUtils.closePool(
+                "jdbc:mysql://127.0.0.1:3306/hk_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai",
+                null
+            );
+            DBUtils.closePool(
+                "jdbc:mysql://127.0.0.1:13306/hk_dba?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08%3A00&forceConnectionTimeZoneToSession=true",
+                null
+            );
+        }
+
+        assertJobSucceeded(job);
+    }
+
+    /**
      * 目标表已存在时重启任务（不经过自动建表，直接读取目标 MySQL 元数据绑定参数）。
      */
     @Test
@@ -468,6 +545,27 @@ public class MysqlCdcToMysqlTest {
             return rs.next();
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    private boolean hasTargetColumn(String schema, String table, String column) {
+        try (Connection conn = targetConnection(); Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                 "select 1 from information_schema.columns where table_schema='" + schema +
+                 "' and table_name='" + table + "' and column_name='" + column + "'")) {
+            return rs.next();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String targetColumnValue(String schema, String table, String column, long id) {
+        try (Connection conn = targetConnection(); Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                 "select cast(" + column + " as char) from " + schema + "." + table + " where id=" + id)) {
+            return rs.next() ? rs.getString(1) : null;
+        } catch (Exception e) {
+            return null;
         }
     }
 
