@@ -114,16 +114,9 @@ public class DataSyncService {
         LOG.debug("Request to save DataSync : {}", dataSyncDTO);
         DataSync dataSync = dataSyncMapper.toEntity(dataSyncDTO);
         dataSync = dataSyncRepository.save(dataSync);
-        List<DataSyncTableConfigDTO> selectedTables = dataSyncDTO.getSelectedTables();
-        if (selectedTables != null && !selectedTables.isEmpty()) {
-            for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
-                tableConfigDTO.setSyncTask(dataSync.getId().toString());
-            }
-            List<DataSyncTableConfig> dataSyncTableConfigs = dataSyncTableConfigMapper.toEntity(selectedTables);
-            dataSyncTableConfigRepository.saveAll(dataSyncTableConfigs);
-        }
+        List<DataSyncTableConfig> dataSyncTableConfigs = persistTableConfigs(dataSync.getId().toString(), dataSyncDTO.getSelectedTables());
         DataSyncDTO newDataSyncDTO = dataSyncMapper.toDto(dataSync);
-        newDataSyncDTO.setSelectedTables(selectedTables);
+        newDataSyncDTO.setSelectedTables(dataSyncTableConfigMapper.toDto(dataSyncTableConfigs));
         return newDataSyncDTO;
     }
 
@@ -138,17 +131,28 @@ public class DataSyncService {
         DataSync dataSync = dataSyncMapper.toEntity(dataSyncDTO);
         dataSync = dataSyncRepository.save(dataSync);
         dataSyncTableConfigRepository.deleteAllBySyncTask(dataSync.getId().toString());
-        List<DataSyncTableConfigDTO> selectedTables = dataSyncDTO.getSelectedTables();
-        if (selectedTables != null && !selectedTables.isEmpty()) {
-            for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
-                tableConfigDTO.setSyncTask(dataSync.getId().toString());
-            }
-            List<DataSyncTableConfig> dataSyncTableConfigs = dataSyncTableConfigMapper.toEntity(selectedTables);
-            dataSyncTableConfigRepository.saveAll(dataSyncTableConfigs);
-        }
+        List<DataSyncTableConfig> dataSyncTableConfigs = persistTableConfigs(dataSync.getId().toString(), dataSyncDTO.getSelectedTables());
         DataSyncDTO newDataSyncDTO = dataSyncMapper.toDto(dataSync);
-        newDataSyncDTO.setSelectedTables(selectedTables);
+        newDataSyncDTO.setSelectedTables(dataSyncTableConfigMapper.toDto(dataSyncTableConfigs));
         return newDataSyncDTO;
+    }
+
+    /**
+     * 保存任务的表配置。
+     *
+     * <p>表配置在更新时采用「先删后建」策略，主键需要重新生成。客户端回传的旧 ID 对应的记录
+     * 此时已经从数据库删除，若继续携带旧 ID，{@code saveAll} 会走 merge 去数据库查找不存在的记录，
+     * 从而抛出 {@code StaleObjectStateException}（409 Conflict）。因此这里统一清空 ID 并重新生成。</p>
+     */
+    private List<DataSyncTableConfig> persistTableConfigs(String syncTaskId, List<DataSyncTableConfigDTO> selectedTables) {
+        if (selectedTables == null || selectedTables.isEmpty()) {
+            return Collections.emptyList();
+        }
+        for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
+            tableConfigDTO.setSyncTask(syncTaskId);
+            tableConfigDTO.setId(null);
+        }
+        return dataSyncTableConfigRepository.saveAll(dataSyncTableConfigMapper.toEntity(selectedTables));
     }
 
     /**

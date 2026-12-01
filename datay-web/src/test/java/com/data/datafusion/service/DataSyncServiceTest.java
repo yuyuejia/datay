@@ -1,12 +1,17 @@
 package com.data.datafusion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import com.data.datafusion.domain.DataSync;
+import com.data.datafusion.domain.DataSyncTableConfig;
 import com.data.datafusion.repository.DataSyncRepository;
 import com.data.datafusion.repository.DataSyncTableConfigRepository;
 import com.data.datafusion.service.dto.DataSourceDTO;
@@ -15,6 +20,7 @@ import com.data.datafusion.service.dto.DataSyncTableConfigDTO;
 import com.data.datafusion.service.mapper.DataSyncMapper;
 import com.data.datafusion.service.mapper.DataSyncTableConfigMapper;
 import com.data.datafusion.service.materialize.MaterializeOptionsService;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -111,6 +117,44 @@ class DataSyncServiceTest {
         assertThat(DataSyncService.resolveTargetCatalog("ducklake", false)).isEqualTo("ducklake");
         assertThat(DataSyncService.resolveTargetCatalog("MYSQL", false)).isNull();
         assertThat(DataSyncService.resolveTargetCatalog("DUCKLAKE", true)).isEqualTo("quack");
+    }
+
+    @Test
+    void updateClearsStaleTableConfigIdsBeforeRecreating() {
+        DataSyncRepository dataSyncRepository = mock(DataSyncRepository.class);
+        DataSyncTableConfigRepository tableConfigRepository = mock(DataSyncTableConfigRepository.class);
+        DataSyncTableConfigMapper tableConfigMapper = mock(DataSyncTableConfigMapper.class);
+        DataSyncMapper dataSyncMapper = mock(DataSyncMapper.class);
+
+        DataSync dataSync = new DataSync();
+        dataSync.setId("sync-1");
+        DataSyncDTO dataSyncDTO = new DataSyncDTO();
+        dataSyncDTO.setId("sync-1");
+        DataSyncTableConfigDTO table = table("orders", "orders", "src_schema", "tgt_schema");
+        table.setId("stale-id");
+        dataSyncDTO.setSelectedTables(new ArrayList<>(List.of(table)));
+
+        when(dataSyncMapper.toEntity(any(DataSyncDTO.class))).thenReturn(dataSync);
+        when(dataSyncRepository.save(any(DataSync.class))).thenReturn(dataSync);
+        when(dataSyncMapper.toDto(any(DataSync.class))).thenReturn(new DataSyncDTO());
+        when(tableConfigMapper.toEntity(anyList())).thenReturn(List.of(new DataSyncTableConfig()));
+        when(tableConfigMapper.toDto(anyList())).thenReturn(List.of());
+        when(tableConfigRepository.saveAll(anyList())).thenReturn(List.of());
+
+        new DataSyncService(
+            dataSyncRepository,
+            mock(DataSourceService.class),
+            tableConfigMapper,
+            dataSyncMapper,
+            tableConfigRepository,
+            mock(JobService.class),
+            mock(MaterializeOptionsService.class)
+        ).update(dataSyncDTO);
+
+        // 先删后建后旧主键已不存在，继续携带会让 saveAll 走 merge 并抛出 StaleObjectStateException
+        assertThat(table.getId()).isNull();
+        assertThat(table.getSyncTask()).isEqualTo("sync-1");
+        verify(tableConfigRepository).deleteAllBySyncTask("sync-1");
     }
 
     private static DataSourceDTO datasource(String id, String url, String schemaName) {
