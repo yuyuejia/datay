@@ -1,5 +1,6 @@
 import { type Ref, defineComponent, inject, onMounted, ref, watch } from 'vue';
 
+import ExecutionLoadPanel from './ExecutionLoadPanel.vue';
 import JobInstanceService from './job-instance.service';
 import { type IJobInstance } from '@/shared/model/job-instance.model';
 import { useDateFormat } from '@/shared/composables';
@@ -8,10 +9,12 @@ import { jobTypeLabel } from '@/shared/job/job-type';
 
 export default defineComponent({
   name: 'JobInstance',
+  components: { ExecutionLoadPanel },
   setup() {
     const dateFormat = useDateFormat();
     const jobInstanceService = inject('jobInstanceService', () => new JobInstanceService());
     const alertService = inject('alertService', () => useAlertService(), true);
+    const loadPanel = ref<{ reload?: () => Promise<void> } | null>(null);
 
     const itemsPerPage = ref(20);
     const queryCount: Ref<number> = ref(null);
@@ -122,6 +125,7 @@ export default defineComponent({
 
     const handleSyncList = () => {
       retrieveJobInstances();
+      loadPanel.value?.reload?.();
     };
 
     onMounted(async () => {
@@ -144,6 +148,7 @@ export default defineComponent({
         alertService.showInfo(message, { variant: 'danger' });
         removeId.value = null;
         retrieveJobInstances();
+        loadPanel.value?.reload?.();
         closeDialog();
       } catch (error) {
         alertService.showHttpError(error.response);
@@ -164,6 +169,7 @@ export default defineComponent({
         const message = `任务实例 ${currentStopInstance.value.instanceCode} 已成功终止`;
         alertService.showInfo(message, { variant: 'success' });
         retrieveJobInstances(); // 刷新列表
+        loadPanel.value?.reload?.();
         closeStopDialog();
       } catch (error) {
         alertService.showHttpError(error.response);
@@ -451,6 +457,7 @@ export default defineComponent({
     };
 
     return {
+      loadPanel,
       jobInstances,
       handleSyncList,
       isFetching,

@@ -2,10 +2,13 @@ package com.data.datafusion.web.rest;
 
 import com.data.datafusion.repository.JobInstanceRepository;
 import com.data.datafusion.service.JobInstanceService;
+import com.data.datafusion.service.dto.JobExecutionLoadDTO;
 import com.data.datafusion.service.dto.JobInstanceDTO;
 import com.data.datafusion.web.rest.errors.BadRequestAlertException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.DateTimeException;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,6 +19,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tech.jhipster.web.util.HeaderUtil;
@@ -163,6 +167,32 @@ public class JobInstanceResource {
     ) {
         LOG.debug("REST request to get sub JobInstances of parent : {}, recursive : {}", instanceCode, recursive);
         return ResponseEntity.ok().body(jobInstanceService.findSubInstances(instanceCode, recursive));
+    }
+
+    /**
+     * {@code GET  /job-instances/execution-load} : 统计最近指定小时内的任务执行负载。
+     *
+     * @param hours    统计小时数，默认 24
+     * @param timeZone 调用方时区（IANA），为空时使用服务器默认时区
+     * @return 按小时聚合的任务执行负载
+     */
+    @GetMapping("/execution-load")
+    public ResponseEntity<JobExecutionLoadDTO> getExecutionLoad(
+        @RequestParam(value = "hours", defaultValue = "24") int hours,
+        @RequestParam(value = "timeZone", required = false) String timeZone
+    ) {
+        ZoneId zone;
+        try {
+            zone = StringUtils.hasText(timeZone) ? ZoneId.of(timeZone.trim()) : ZoneId.systemDefault();
+        } catch (DateTimeException e) {
+            throw new BadRequestAlertException("无效的时区: " + timeZone, ENTITY_NAME, "invalidTimezone");
+        }
+        LOG.debug("REST request to get Job execution load: hours={}, timeZone={}", hours, zone);
+        try {
+            return ResponseEntity.ok().body(jobInstanceService.getExecutionLoad(hours, zone));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestAlertException(e.getMessage(), ENTITY_NAME, "invalidLoadRange");
+        }
     }
 
     /**

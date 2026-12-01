@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- 首页近 24 小时任务执行负载：按租户 + 创建时间查询任务实例。 -->
+    <changeSet id="20261201000000-1" author="datafusion">
+        <createIndex tableName="dp_job_instance" indexName="idx_dp_job_instance_tenant_create_time">
+            <column name="tenant_id"/>
+            <column name="create_time"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

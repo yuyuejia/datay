@@ -15,15 +15,21 @@ import com.data.datafusion.job.sql.SqlTaskContextAssembler;
 import com.data.datafusion.repository.JobInstanceRepository;
 import com.data.datafusion.repository.JobRepository;
 import com.data.datafusion.security.TenantContext;
+import com.data.datafusion.service.dto.JobExecutionLoadDTO;
 import com.data.datafusion.service.dto.JobInstanceDTO;
 import com.data.datafusion.service.jobevent.EventServiceFactory;
 import com.data.datafusion.service.jobevent.JobStatusEvent;
 import com.data.datafusion.service.mapper.JobInstanceMapper;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -54,6 +60,14 @@ public class JobInstanceService {
      * 历史依赖数据缺少 last_interval 时使用的默认有效窗口：24 小时。
      */
     private static final long DEFAULT_DEPEND_LAST_INTERVAL_MS = 24L * 60 * 60 * 1000;
+
+    /** 执行负载统计的最小小时数。 */
+    private static final int MIN_LOAD_HOURS = 1;
+
+    /** 执行负载统计的最大小时数（7 天），避免一次查询过大的时间范围。 */
+    private static final int MAX_LOAD_HOURS = 168;
+
+    private static final DateTimeFormatter HOUR_LABEL_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
     public static ConcurrentHashMap<String, JobInstance> waitingJob = new ConcurrentHashMap<String, JobInstance>();
 
@@ -162,6 +176,68 @@ public class JobInstanceService {
         return jobInstanceRepository
             .findByParentInstanceCodeIsNullAndStatus(status.trim(), pageable)
             .map(jobInstanceMapper::toDto);
+    }
+
+    /**
+     * 统计最近指定小时内的任务实例执行负载。
+     *
+     * <p>以调用方时区的整点为桶边界，包含当前未结束的小时；每个小时统计实例创建数量，
+     * 并分别给出任务状态和任务类型的分布。统计范围包含 DAG 编排产生的子任务实例。</p>
+     *
+     * @param hours 统计小时数，范围 1~168
+     * @param zone  调用方时区，为空时使用服务器默认时区
+     * @return 按小时聚合的执行负载
+     */
+    @Transactional(readOnly = true)
+    public JobExecutionLoadDTO getExecutionLoad(int hours, ZoneId zone) {
+        if (hours < MIN_LOAD_HOURS || hours > MAX_LOAD_HOURS) {
+            throw new IllegalArgumentException("统计小时数需在 " + MIN_LOAD_HOURS + "~" + MAX_LOAD_HOURS + " 之间");
+        }
+
+        ZoneId targetZone = zone == null ? ZoneId.systemDefault() : zone;
+        ZonedDateTime endExclusive = ZonedDateTime.now(targetZone).truncatedTo(ChronoUnit.HOURS).plusHours(1);
+        ZonedDateTime start = endExclusive.minusHours(hours);
+
+        Map<ZonedDateTime, JobExecutionLoadDTO.HourBucket> buckets = new LinkedHashMap<>();
+        for (int i = 0; i < hours; i++) {
+            ZonedDateTime bucketStart = start.plusHours(i);
+            JobExecutionLoadDTO.HourBucket bucket = new JobExecutionLoadDTO.HourBucket();
+            bucket.setStart(bucketStart);
+            bucket.setEnd(bucketStart.plusHours(1));
+            bucket.setLabel(HOUR_LABEL_FORMATTER.format(bucketStart));
+            buckets.put(bucketStart, bucket);
+        }
+
+        long totalCount = 0;
+        for (JobInstanceRepository.JobLoadPoint point : jobInstanceRepository.findExecutionLoadPoints(start, endExclusive)) {
+            if (point.getCreateTime() == null) {
+                continue;
+            }
+            ZonedDateTime bucketStart = point
+                .getCreateTime()
+                .withZoneSameInstant(targetZone)
+                .truncatedTo(ChronoUnit.HOURS);
+            JobExecutionLoadDTO.HourBucket bucket = buckets.get(bucketStart);
+            if (bucket == null) {
+                continue;
+            }
+            bucket.setTotal(bucket.getTotal() + 1);
+            bucket.getStatusCounts().merge(normalizeDistributionKey(point.getStatus()), 1L, Long::sum);
+            bucket.getTypeCounts().merge(normalizeDistributionKey(point.getType()), 1L, Long::sum);
+            totalCount++;
+        }
+
+        JobExecutionLoadDTO result = new JobExecutionLoadDTO();
+        result.setHours(hours);
+        result.setStartTime(start);
+        result.setEndTime(endExclusive);
+        result.setTotalCount(totalCount);
+        result.setBuckets(new ArrayList<>(buckets.values()));
+        return result;
+    }
+
+    private static String normalizeDistributionKey(String value) {
+        return StringUtils.hasText(value) ? value : "UNKNOWN";
     }
 
     /**

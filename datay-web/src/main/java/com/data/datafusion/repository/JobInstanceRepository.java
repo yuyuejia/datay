@@ -2,6 +2,7 @@ package com.data.datafusion.repository;
 
 import com.data.datafusion.config.SkipTenantFilter;
 import com.data.datafusion.domain.JobInstance;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -59,4 +60,28 @@ public interface JobInstanceRepository extends JpaRepository<JobInstance, String
      * 按父实例代码查询 DAG 编排产生的子任务实例。
      */
     List<JobInstance> findByParentInstanceCodeOrderByIdAsc(String parentInstanceCode);
+
+    /**
+     * 查询指定时间范围内任务实例的轻量投影，用于首页执行负载统计。
+     *
+     * <p>只选择时间、状态、类型三个字段，避免加载 {@code job_context} 等大字段。
+     * 使用 JPQL 查询，实体的租户过滤器会自动生效。</p>
+     */
+    @Query(
+        """
+        select i.createTime as createTime, i.status as status, i.type as type
+        from JobInstance i
+        where i.createTime >= :start and i.createTime < :end
+        """
+    )
+    List<JobLoadPoint> findExecutionLoadPoints(@Param("start") ZonedDateTime start, @Param("end") ZonedDateTime end);
+
+    /** 执行负载统计的投影接口。 */
+    interface JobLoadPoint {
+        ZonedDateTime getCreateTime();
+
+        String getStatus();
+
+        String getType();
+    }
 }

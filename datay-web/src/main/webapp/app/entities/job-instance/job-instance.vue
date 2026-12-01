@@ -14,23 +14,12 @@
           <el-option label="全部状态" value="" />
           <el-option v-for="opt in statusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
         </el-select>
-        <el-button type="info" class="mr-2" @click="handleSyncList" :disabled="isFetching">
+        <el-button type="info" @click="handleSyncList" :disabled="isFetching">
           <font-awesome-icon icon="sync" :spin="isFetching"></font-awesome-icon> <span>刷新</span>
         </el-button>
-        <router-link :to="{ name: 'JobInstanceCreate' }" custom v-slot="{ navigate }">
-          <el-button
-            type="primary"
-            @click="navigate"
-            id="jh-create-entity"
-            data-cy="entityCreateButton"
-            class="jh-create-entity create-job-instance"
-          >
-            <font-awesome-icon icon="plus"></font-awesome-icon>
-            <span>创建任务实例</span>
-          </el-button>
-        </router-link>
       </div>
     </h2>
+    <execution-load-panel ref="loadPanel" />
     <div class="alert alert-warning" v-if="!isFetching && jobInstances && jobInstances.length === 0">
       <span>未找到任务实例</span>
     </div>

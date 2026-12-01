@@ -2,6 +2,7 @@ import axios from 'axios';
 
 import buildPaginationQueryOpts from '@/shared/sort/sorts';
 
+import { type IJobExecutionLoad } from '@/shared/model/job-execution-load.model';
 import { type IJobInstance } from '@/shared/model/job-instance.model';
 
 const baseApiUrl = 'api/job-instances';
@@ -76,6 +77,20 @@ export default class JobInstanceService {
     return new Promise<IJobInstance>((resolve, reject) => {
       axios
         .patch(`${baseApiUrl}/${entity.id}`, entity)
+        .then(res => {
+          resolve(res.data);
+        })
+        .catch(err => {
+          reject(err);
+        });
+    });
+  }
+
+  // 获取最近指定小时内的任务执行负载统计，timeZone 用于对齐小时桶（IANA 时区）
+  getExecutionLoad(hours: number = 24, timeZone?: string): Promise<IJobExecutionLoad> {
+    return new Promise<IJobExecutionLoad>((resolve, reject) => {
+      axios
+        .get(`${baseApiUrl}/execution-load`, { params: { hours, timeZone } })
         .then(res => {
           resolve(res.data);
         })
