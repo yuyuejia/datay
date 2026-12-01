@@ -3,13 +3,13 @@
     <div>
       <!-- 引入 DataSourceSelector 组件 -->
       <el-form-item label="数据源">
-      <DataSourceSelector
+        <DataSourceSelector
           type="source"
           :datasourceId="formData.sourceId"
           :schema="formData.schema"
           @selected="handleDataSourceSelected"
         />
-    </el-form-item>
+      </el-form-item>
       <el-form-item label="表名">
         <!-- 使用 DataSourceTableSelector 组件（多选） -->
         <DataSourceTableSelector
@@ -23,15 +23,15 @@
         />
         <small class="form-text text-muted"> 不选择任何表时，表示同步该 schema 下的所有表 </small>
         <small class="form-text text-muted"> 并发数大于 1 时自动按增量字段或单列主键分区；没有可用字段时整表读取 </small>
-    </el-form-item>
+      </el-form-item>
       <el-form-item label="同步模式">
-      <el-select id="syncMode" name="syncMode" v-model="formData.syncMode">
-            <el-option value="full" label="全量同步" />
-            <el-option value="incremental" label="增量同步" />
-          </el-select>
-    </el-form-item>
+        <el-select id="syncMode" name="syncMode" v-model="formData.syncMode">
+          <el-option value="full" label="全量同步" />
+          <el-option value="incremental" label="增量同步" />
+        </el-select>
+      </el-form-item>
       <el-form-item v-if="formData.syncMode === 'incremental'" label="增量字段">
-      <div v-if="formData.tables.length === 0" class="empty-tip">增量同步需至少选择一张表，并为其选择增量字段</div>
+        <div v-if="formData.tables.length === 0" class="empty-tip">增量同步需至少选择一张表，并为其选择增量字段</div>
         <div v-else class="incr-column-list">
           <div v-for="item in formData.tables" :key="item.table" class="incr-column-item">
             <label class="incr-column-label">{{ item.table }}</label>
@@ -42,11 +42,11 @@
               :selectedFields="[]"
               :selectedField="formData.incrColumns[item.table] || ''"
               :multiple="false"
-              @selected="(field) => handleIncrColumnSelected(item.table, field)"
+              @selected="field => handleIncrColumnSelected(item.table, field)"
             />
           </div>
         </div>
-    </el-form-item>
+      </el-form-item>
       <el-form-item>
         <template #label>where <DynamicParameterHelp /></template>
         <el-input
@@ -56,6 +56,18 @@
           placeholder="例如 stat_date >= '${attr:start_date}'，支持 ${attr:属性名}、#{...} 动态参数"
         />
         <small class="form-text text-muted">支持 ${attr:属性名}、${属性名}、#{...} 等动态参数；字符串和日期需要自行加引号</small>
+      </el-form-item>
+      <el-form-item label="每批行数">
+        <el-input-number
+          id="batchSize"
+          name="batchSize"
+          :controls="false"
+          v-model="formData.batchSize"
+          :min="1"
+          :step="1000"
+          controls-position="right"
+        />
+        <small class="form-text text-muted"> 每个 FlowFile 承载的记录数，默认 10000；调小可降低单批内存占用并让下游更早处理 </small>
       </el-form-item>
     </div>
   </el-form>
@@ -84,13 +96,13 @@ const initTables = () => {
   }
   return tableStr
     .split(',')
-    .map((name) => name.trim())
+    .map(name => name.trim())
     .filter(Boolean)
-    .map((name) => ({ table: name }));
+    .map(name => ({ table: name }));
 };
 
 // 解析已保存的增量字段（新格式为 JSON，兼容旧的纯字段名格式）
-const initIncrColumns = (tables) => {
+const initIncrColumns = tables => {
   const raw = props.node?.data?.config?.incrColumn;
   if (!raw || typeof raw !== 'string' || !raw.trim()) {
     return {};
@@ -112,6 +124,12 @@ const initIncrColumns = (tables) => {
 const tables = initTables();
 const incrColumns = initIncrColumns(tables);
 
+const initBatchSize = () => {
+  const raw = props.node?.data?.config?.batchSize ?? props.node?.data?.config?.maxRowsPerPartition;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? value : 10000;
+};
+
 const formData = reactive({
   sourceId: props.node?.data?.config?.sourceId,
   schema: props.node?.data?.config?.schema,
@@ -119,13 +137,14 @@ const formData = reactive({
   incrColumns,
   syncMode: Object.keys(incrColumns).length > 0 ? 'incremental' : 'full',
   where: props.node?.data?.config?.where,
+  batchSize: initBatchSize(),
 });
 
 // 表选择变化时重新挂载选择器，保证弹窗中的勾选状态与已选表一致
-const tableSelectorKey = computed(() => formData.tables.map((item) => item.table).join(','));
+const tableSelectorKey = computed(() => formData.tables.map(item => item.table).join(','));
 
 // 处理数据源选择事件
-const handleDataSourceSelected = (selectedData) => {
+const handleDataSourceSelected = selectedData => {
   formData.sourceId = selectedData.dataSourceId;
   formData.schema = selectedData.schema;
   formData.tables = []; // 切换数据源时清空表名
@@ -133,11 +152,11 @@ const handleDataSourceSelected = (selectedData) => {
 };
 
 // 处理表选择事件（多选）
-const handleTablesSelected = (selection) => {
+const handleTablesSelected = selection => {
   const selected = Array.isArray(selection) ? selection : [];
   formData.tables = selected;
-  const names = new Set(selected.map((item) => item.table));
-  Object.keys(formData.incrColumns).forEach((name) => {
+  const names = new Set(selected.map(item => item.table));
+  Object.keys(formData.incrColumns).forEach(name => {
     if (!names.has(name)) {
       delete formData.incrColumns[name];
     }
@@ -154,8 +173,12 @@ const saveConfig = async () => {
     ElMessage.error('请选择数据源');
     return;
   }
+  if (!formData.batchSize || formData.batchSize < 1) {
+    ElMessage.error('每批行数必须大于 0');
+    return;
+  }
 
-  const tableStr = formData.tables.map((item) => item.table).join(',');
+  const tableStr = formData.tables.map(item => item.table).join(',');
 
   let incrColumn = '';
   if (formData.syncMode === 'incremental') {
@@ -163,13 +186,13 @@ const saveConfig = async () => {
       ElMessage.error('增量同步需至少选择一张表');
       return;
     }
-    const missing = formData.tables.filter((item) => !formData.incrColumns[item.table]);
+    const missing = formData.tables.filter(item => !formData.incrColumns[item.table]);
     if (missing.length > 0) {
-      ElMessage.error(`请为表 ${missing.map((item) => item.table).join('、')} 选择增量字段`);
+      ElMessage.error(`请为表 ${missing.map(item => item.table).join('、')} 选择增量字段`);
       return;
     }
     const incrMap = {};
-    formData.tables.forEach((item) => {
+    formData.tables.forEach(item => {
       incrMap[item.table] = formData.incrColumns[item.table];
     });
     incrColumn = JSON.stringify(incrMap);
@@ -181,6 +204,7 @@ const saveConfig = async () => {
     table: tableStr,
     where: formData.where,
     incrColumn,
+    batchSize: formData.batchSize,
   });
 };
 

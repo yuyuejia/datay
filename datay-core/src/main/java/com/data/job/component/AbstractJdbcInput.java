@@ -54,6 +54,12 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     // 流式读取配置
     protected static final int FETCH_SIZE = 10000;
 
+    // 每个 FlowFile 承载的记录数；<= 0 表示未配置，回退为 maxRowsPerPartition 或 FETCH_SIZE
+    protected int batchSize = 0;
+
+    // 兼容旧任务的每批行数配置；<= 0 表示未配置
+    protected int maxRowsPerPartition = -1;
+
     // 增量同步状态存储（多表支持）：本次运行观察到的最新值
     protected final Map<String, Object> lastIncrValues = new ConcurrentHashMap<>();
 
@@ -464,6 +470,7 @@ public abstract class AbstractJdbcInput extends FlowComponent {
             }
 
             int batchCount = 0;
+            int batchLimit = effectiveBatchSize();
             List<JSONObject> batchRecords = new ArrayList<>();
             Object currentTableLastIncrValue = lastIncrValues.get(srcTable.getTable());
 
@@ -487,8 +494,8 @@ public abstract class AbstractJdbcInput extends FlowComponent {
                 batchRecords.add(jsonRecord);
                 batchCount++;
 
-                // 每 FETCH_SIZE 条记录作为一组交给子类处理
-                if (batchCount % FETCH_SIZE == 0) {
+                // 每 batchLimit 条记录作为一组交给子类处理
+                if (batchCount % batchLimit == 0) {
                     emitBatch(batchRecords, srcTable);
                     batchRecords.clear();
                     logInfo("已处理 " + batchCount + " 条记录, table: " + srcTable.getTable());
@@ -784,6 +791,60 @@ public abstract class AbstractJdbcInput extends FlowComponent {
      */
     protected boolean isDebugMode() {
         return getContext() != null && getContext().isDebugMode();
+    }
+
+    /**
+     * 当前生效的每批输出行数：优先使用 batchSize，其次兼容 maxRowsPerPartition，最后回退默认值。
+     */
+    private int effectiveBatchSize() {
+        if (batchSize > 0) {
+            return batchSize;
+        }
+        if (maxRowsPerPartition > 0) {
+            return maxRowsPerPartition;
+        }
+        return FETCH_SIZE;
+    }
+
+    public int getBatchSize() {
+        return effectiveBatchSize();
+    }
+
+    public void setBatchSize(int batchSize) {
+        this.batchSize = Math.max(batchSize, 1);
+    }
+
+    public void setBatchSize(String batchSize) {
+        if (batchSize == null || batchSize.trim().isEmpty()) {
+            return;
+        }
+        try {
+            setBatchSize(Integer.parseInt(batchSize.trim()));
+        } catch (NumberFormatException e) {
+            this.batchSize = FETCH_SIZE;
+        }
+    }
+
+    /**
+     * 兼容旧任务中的 maxRowsPerPartition 配置，统一作为每批输出行数处理。
+     */
+    public void setMaxRowsPerPartition(int maxRowsPerPartition) {
+        this.maxRowsPerPartition = Math.max(maxRowsPerPartition, 1);
+    }
+
+    public void setMaxRowsPerPartition(String maxRowsPerPartition) {
+        if (maxRowsPerPartition == null || maxRowsPerPartition.trim().isEmpty()) {
+            return;
+        }
+        try {
+            setMaxRowsPerPartition(Integer.parseInt(maxRowsPerPartition.trim()));
+        } catch (NumberFormatException e) {
+            this.maxRowsPerPartition = -1;
+        }
+    }
+
+    public int getMaxRowsPerPartition() {
+        return maxRowsPerPartition;
     }
 
     // 自动注入参数的setters

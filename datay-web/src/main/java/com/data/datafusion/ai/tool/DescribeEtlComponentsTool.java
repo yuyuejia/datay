@@ -56,6 +56,7 @@ public class DescribeEtlComponentsTool implements AiTool {
         "joins",
         "fromTable",
         "header_map",
+        "tableMapping",
         "updateColumn",
         "maxRows",
         "filePath",

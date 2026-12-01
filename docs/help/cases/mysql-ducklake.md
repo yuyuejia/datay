@@ -182,7 +182,7 @@ java -jar datay-1.0.1-jar-with-dependencies.jar mysql_to_ducklake_sync_task.json
 | `datasource.password` | String | 是 | - | 数据库密码 |
 | `datasource.dbschema` | String | 是 | - | 数据库模式名 |
 | `table` | String | 是 | - | 要同步的表名，支持多表（逗号分隔） |
-| `maxRowsPerPartition` | String | 否 | "10000" | 每个分区的最大行数 |
+| `batchSize` | String | 否 | "10000" | 每个 FlowFile 承载的记录数（`maxRowsPerPartition` 为兼容别名） |
 | `incrColumn` | String | 否 | - | 增量字段配置 |
 | `where` | String | 否 | - | 自定义WHERE条件 |
 

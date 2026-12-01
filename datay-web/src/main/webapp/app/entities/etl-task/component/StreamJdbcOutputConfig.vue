@@ -29,53 +29,88 @@
         </el-select>
       </el-form-item>
 
-      <!-- 字段映射 -->
-      <el-form-item label="字段映射">
-        <div class="mapping-container">
-          <div class="mapping-toolbar">
-            <el-button size="small" :loading="loadingUpstream" @click="refreshUpstream(true)">获取上游字段</el-button>
-            <el-button size="small" :disabled="!targetFields.length" @click="fillSameNameMapping">按同名字段填充</el-button>
-            <el-button size="small" text :disabled="!formData.header_map.length" @click="clearMapping">清空</el-button>
-            <span class="mapping-status">{{ mappingHint }}</span>
-          </div>
-          <div v-if="!formData.header_map.length" class="mapping-empty">暂未配置映射，留空表示按同名字段（忽略大小写）自动映射</div>
-          <div v-for="(mapping, index) in formData.header_map" :key="index" class="mapping-row">
-            <el-select
-              v-model="mapping.source"
-              filterable
-              allow-create
-              default-first-option
-              clearable
-              :loading="loadingUpstream"
-              placeholder="源字段（上游）"
-            >
-              <el-option v-for="field in sourceFieldOptions" :key="field.name" :value="field.name" :label="fieldLabel(field)" />
-            </el-select>
-            <span class="mapping-arrow">→</span>
-            <el-select
-              v-model="mapping.target"
-              filterable
-              allow-create
-              default-first-option
-              clearable
-              :loading="loadingTargetFields"
-              placeholder="目标字段"
-            >
-              <el-option v-for="field in targetFieldOptions" :key="field.name" :value="field.name" :label="fieldLabel(field)" />
-            </el-select>
-            <el-button type="danger" link size="small" @click="removeMapping(index)">删除</el-button>
-          </div>
-          <el-button type="primary" size="small" @click="addMapping">添加映射</el-button>
-          <small class="form-text text-muted">
-            配置源字段到目标字段的映射关系，留空则按字段名自动映射；目标字段建议从目标表字段中选择。
-          </small>
-        </div>
-      </el-form-item>
+      <!-- 高级配置 -->
+      <el-collapse>
+        <el-collapse-item title="高级配置" name="advanced">
+          <!-- 目标表名映射 -->
+          <el-form-item label="目标表名映射">
+            <div class="mapping-container">
+              <div class="mapping-toolbar">
+                <el-button size="small" :loading="loadingUpstream" @click="refreshUpstream(true)">获取上游表名</el-button>
+                <el-button size="small" text :disabled="!formData.tableMapping.length" @click="clearTableMapping">清空</el-button>
+                <span class="mapping-status">未命中映射时沿用上游表名</span>
+              </div>
+              <div v-if="!formData.tableMapping.length" class="mapping-empty">暂未配置表名映射，写入时沿用上游表名</div>
+              <div v-for="(mapping, index) in formData.tableMapping" :key="index" class="mapping-row">
+                <el-select
+                  v-model="mapping.source"
+                  filterable
+                  allow-create
+                  default-first-option
+                  clearable
+                  :loading="loadingUpstream"
+                  placeholder="上游表名"
+                >
+                  <el-option v-for="table in sourceTableOptions" :key="table" :value="table" :label="table" />
+                </el-select>
+                <span class="mapping-arrow">→</span>
+                <el-input v-model="mapping.target" clearable placeholder="目标表名" />
+                <el-button type="danger" link size="small" @click="removeTableMapping(index)">删除</el-button>
+              </div>
+              <el-button type="primary" size="small" @click="addTableMapping">添加映射</el-button>
+              <small class="form-text text-muted"> 用于多表同步时重命名目标表，按上游表名匹配；未配置或未命中时沿用上游表名。 </small>
+            </div>
+          </el-form-item>
 
-      <!-- 批处理数 -->
-      <el-form-item label="批处理数">
-        <el-input-number :controls="false" v-model="formData.maxRows" controls-position="right" />
-      </el-form-item>
+          <!-- 字段映射 -->
+          <el-form-item label="字段映射">
+            <div class="mapping-container">
+              <div class="mapping-toolbar">
+                <el-button size="small" :loading="loadingUpstream" @click="refreshUpstream(true)">获取上游字段</el-button>
+                <el-button size="small" :disabled="!targetFields.length" @click="fillSameNameMapping">按同名字段填充</el-button>
+                <el-button size="small" text :disabled="!formData.header_map.length" @click="clearMapping">清空</el-button>
+                <span class="mapping-status">{{ mappingHint }}</span>
+              </div>
+              <div v-if="!formData.header_map.length" class="mapping-empty">暂未配置映射，留空表示按同名字段（忽略大小写）自动映射</div>
+              <div v-for="(mapping, index) in formData.header_map" :key="index" class="mapping-row">
+                <el-select
+                  v-model="mapping.source"
+                  filterable
+                  allow-create
+                  default-first-option
+                  clearable
+                  :loading="loadingUpstream"
+                  placeholder="源字段（上游）"
+                >
+                  <el-option v-for="field in sourceFieldOptions" :key="field.name" :value="field.name" :label="fieldLabel(field)" />
+                </el-select>
+                <span class="mapping-arrow">→</span>
+                <el-select
+                  v-model="mapping.target"
+                  filterable
+                  allow-create
+                  default-first-option
+                  clearable
+                  :loading="loadingTargetFields"
+                  placeholder="目标字段"
+                >
+                  <el-option v-for="field in targetFieldOptions" :key="field.name" :value="field.name" :label="fieldLabel(field)" />
+                </el-select>
+                <el-button type="danger" link size="small" @click="removeMapping(index)">删除</el-button>
+              </div>
+              <el-button type="primary" size="small" @click="addMapping">添加映射</el-button>
+              <small class="form-text text-muted">
+                配置源字段到目标字段的映射关系，留空则按字段名自动映射；目标字段建议从目标表字段中选择。
+              </small>
+            </div>
+          </el-form-item>
+
+          <!-- 批处理数 -->
+          <el-form-item label="批处理数">
+            <el-input-number :controls="false" v-model="formData.maxRows" controls-position="right" />
+          </el-form-item>
+        </el-collapse-item>
+      </el-collapse>
     </div>
   </el-form>
 </template>
@@ -144,6 +179,34 @@ const normalizeHeaderMap = raw => {
     }));
 };
 
+const normalizeTableMapping = raw => {
+  if (typeof raw === 'string') {
+    if (!raw.trim()) {
+      return [];
+    }
+    try {
+      return normalizeTableMapping(JSON.parse(raw));
+    } catch {
+      return [];
+    }
+  }
+  if (Array.isArray(raw)) {
+    return raw
+      .filter(item => item && typeof item === 'object')
+      .map(item => ({
+        source: String(item.source ?? item.key ?? item.from ?? ''),
+        target: String(item.target ?? item.value ?? item.to ?? ''),
+      }));
+  }
+  if (raw && typeof raw === 'object') {
+    return Object.entries(raw).map(([source, target]) => ({
+      source: String(source ?? ''),
+      target: String(target ?? ''),
+    }));
+  }
+  return [];
+};
+
 const formData = reactive({
   sourceId: props.node?.data?.config?.sourceId,
   schema: props.node?.data?.config?.schema,
@@ -153,6 +216,7 @@ const formData = reactive({
   updateColumn: props.node?.data?.config?.updateColumn,
   maxRows: props.node?.data?.config?.maxRows || 20000,
   header_map: normalizeHeaderMap(props.node?.data?.config?.header_map),
+  tableMapping: normalizeTableMapping(props.node?.data?.config?.tableMapping),
 });
 
 // 目标表字段：用于目标字段下拉选择
@@ -199,6 +263,23 @@ const refreshUpstream = async (force = false) => {
     loadingUpstream.value = false;
   }
 };
+
+const sourceTableOptions = computed(() => {
+  const tables = new Set();
+  upstreamTables.value.forEach(table => {
+    const name = (table?.name || table?.tableName || '').trim();
+    if (name) {
+      tables.add(name);
+    }
+  });
+  formData.tableMapping.forEach(mapping => {
+    const name = (mapping.source || '').trim();
+    if (name) {
+      tables.add(name);
+    }
+  });
+  return Array.from(tables).sort((a, b) => a.localeCompare(b));
+});
 
 const sourceFieldOptions = computed(() => {
   const fields = [];
@@ -270,6 +351,18 @@ const clearMapping = () => {
   formData.header_map.splice(0, formData.header_map.length);
 };
 
+const addTableMapping = () => {
+  formData.tableMapping.push({ source: '', target: '' });
+};
+
+const removeTableMapping = index => {
+  formData.tableMapping.splice(index, 1);
+};
+
+const clearTableMapping = () => {
+  formData.tableMapping.splice(0, formData.tableMapping.length);
+};
+
 const fillSameNameMapping = () => {
   const existingTargets = new Set(formData.header_map.map(mapping => (mapping.target || '').trim()).filter(Boolean));
   const sourceNames = new Set(sourceFieldOptions.value.map(field => field.name));
@@ -326,7 +419,32 @@ const saveConfig = async () => {
     targets.add(target);
     headerMap.push({ source, target });
   }
-  emits('save', { ...formData, header_map: headerMap });
+
+  const tableMapping = {};
+  for (const mapping of formData.tableMapping) {
+    const source = (mapping.source || '').trim();
+    const target = (mapping.target || '').trim();
+    if (!source && !target) {
+      continue;
+    }
+    if (!source || !target) {
+      ElMessage.error('目标表名映射需同时填写上游表名和目标表名');
+      return;
+    }
+    if (tableMapping[source] !== undefined) {
+      ElMessage.error(`上游表名「${source}」存在重复映射`);
+      return;
+    }
+    tableMapping[source] = target;
+  }
+
+  const config = { ...formData, header_map: headerMap };
+  if (Object.keys(tableMapping).length) {
+    config.tableMapping = tableMapping;
+  } else {
+    delete config.tableMapping;
+  }
+  emits('save', config);
 };
 
 defineExpose({ saveConfig });
@@ -391,10 +509,15 @@ textarea.form-control {
   margin-bottom: 8px;
 }
 
-.mapping-row > :deep(.el-select) {
+.mapping-row > :deep(.el-select),
+.mapping-row > :deep(.el-input) {
   flex: 1 1 0;
   width: auto;
   min-width: 0;
+}
+
+.el-collapse {
+  margin-top: 8px;
 }
 
 .mapping-arrow {
