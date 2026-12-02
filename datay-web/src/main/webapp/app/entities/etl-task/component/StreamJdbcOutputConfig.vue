@@ -20,6 +20,9 @@
           :multiple="false"
           @selected="handleTableSelected"
         />
+        <small class="form-text text-muted">
+          不设置时默认使用上游表名；设置后，上游多张表的数据都会写入该表。如果需要将多张表分别映射到不同的目标表名，请使用「高级配置」中的「目标表名映射」。
+        </small>
       </el-form-item>
 
       <!-- 写入策略 -->
