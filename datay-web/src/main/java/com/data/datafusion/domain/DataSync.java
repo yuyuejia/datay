@@ -39,6 +39,10 @@ public class DataSync implements Serializable, TenantAware {
     @Column(name = "type")
     private String type;
 
+    /** 自动建表时表名/字段名命名策略：SOURCE/UPPER/LOWER。 */
+    @Column(name = "naming_strategy", length = 32)
+    private String namingStrategy;
+
     @Column(name = "source")
     private String source;
 
@@ -150,6 +154,19 @@ public class DataSync implements Serializable, TenantAware {
 
     public void setType(String type) {
         this.type = type;
+    }
+
+    public String getNamingStrategy() {
+        return this.namingStrategy;
+    }
+
+    public DataSync namingStrategy(String namingStrategy) {
+        this.setNamingStrategy(namingStrategy);
+        return this;
+    }
+
+    public void setNamingStrategy(String namingStrategy) {
+        this.namingStrategy = namingStrategy;
     }
 
     public String getSource() {
@@ -324,6 +341,7 @@ public class DataSync implements Serializable, TenantAware {
             ", jobDesc='" + getJobDesc() + "'" +
             ", dir='" + getDir() + "'" +
             ", type='" + getType() + "'" +
+            ", namingStrategy='" + getNamingStrategy() + "'" +
             ", source='" + getSource() + "'" +
             ", target='" + getTarget() + "'" +
             ", cron='" + getCron() + "'" +

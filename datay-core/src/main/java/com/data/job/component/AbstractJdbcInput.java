@@ -8,7 +8,9 @@ import com.data.job.FlowComponent;
 import com.data.job.FlowFile;
 import com.data.job.util.TablePartitionPlanner;
 import com.data.metadata.ColumnMeta;
+import com.data.metadata.DatabaseConverter;
 import com.data.metadata.TableMeta;
+import com.data.metadata.TypeConverter;
 import com.data.metadata.util.DBUtils;
 
 import java.math.BigDecimal;
@@ -296,7 +298,32 @@ public abstract class AbstractJdbcInput extends FlowComponent {
         if (provider != null && provider.targetCatalog(datasource) != null) {
             return provider.qualifiedTableName(datasource, tableSchema, tableName);
         }
-        return tableSchema == null || tableSchema.trim().isEmpty() ? tableName : tableSchema + "." + tableName;
+        String sourceTable = quoteSourceTableName(tableName);
+        return tableSchema == null || tableSchema.trim().isEmpty() ? sourceTable : tableSchema + "." + sourceTable;
+    }
+
+    /**
+     * 按源端方言引用需要保留大小写的表名。
+     *
+     * <p>PostgreSQL / Oracle 等数据库会把未加引号的标识符折叠为统一大小写，源表若是通过
+     * 引号创建的混合大小写名称，直接拼 {@code schema.table} 会查询到另一个不存在的表。
+     * 仅对「无法安全裸写」的名称加引号，普通小写（PG）或大写（Oracle/DM）表名保持原有 SQL。</p>
+     */
+    private String quoteSourceTableName(String tableName) {
+        if (tableName == null || tableName.isBlank() || datasource == null) {
+            return tableName;
+        }
+        String dbType = DBUtils.getDBType(datasource.getType(), datasource.getUrl());
+        boolean needsQuoting = switch (dbType) {
+            case "POSTGRESQL", "GREENPLUM", "YMATRIX", "KINGBASE" -> !tableName.matches("[a-z_][a-z0-9_$]*");
+            case "ORACLE", "DM" -> !tableName.matches("[A-Z_][A-Z0-9_$#]*");
+            default -> false;
+        };
+        if (!needsQuoting) {
+            return tableName;
+        }
+        TypeConverter converter = DatabaseConverter.getConverter(dbType);
+        return converter == null ? tableName : converter.quoteIdentifier(tableName);
     }
 
     /**

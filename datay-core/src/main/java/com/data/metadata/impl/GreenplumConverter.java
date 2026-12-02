@@ -99,7 +99,8 @@ public class GreenplumConverter extends PostgresqlConverter {
             }
             List<String> quoted = new ArrayList<>();
             for (String column : columns) {
-                quoted.add("\"" + resolveColumn(table, column).getName().toLowerCase(Locale.ROOT) + "\"");
+                ColumnMeta resolved = resolveColumn(table, column);
+                quoted.add(table.isQuoteIdentifiers() ? quoteIdentifier(resolved.getName()) : "\"" + resolved.getName().toLowerCase(Locale.ROOT) + "\"");
             }
             return "DISTRIBUTED BY (" + String.join(", ", quoted) + ")";
         }

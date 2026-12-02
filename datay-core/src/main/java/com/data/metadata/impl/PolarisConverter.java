@@ -206,9 +206,9 @@ public class PolarisConverter extends DuckLakeConverter {
         if (table.getSchema() != null && !table.getSchema().isBlank()) {
             sb.append(quote(table.getSchema())).append('.');
         }
-        // 与 DuckDB Provider 的 normalizeTargetTableName 保持一致：统一使用小写表名，
-        // 避免同步建表与后续 DML 使用不同大小写导致表找不到
-        sb.append(quote(table.getTable().toLowerCase(Locale.ROOT)));
+        // 未指定命名策略时与 DuckDB Provider 的 normalizeTargetTableName 保持一致：统一使用小写表名，
+        // 避免同步建表与后续 DML 使用不同大小写导致表找不到；指定策略后保留调用方给定大小写。
+        sb.append(quote(table.isQuoteIdentifiers() ? table.getTable() : table.getTable().toLowerCase(Locale.ROOT)));
         return sb.toString();
     }
 

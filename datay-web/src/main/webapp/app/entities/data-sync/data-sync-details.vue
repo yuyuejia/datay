@@ -35,6 +35,12 @@
             <span>{{ dataSync.type }}</span>
           </dd>
           <dt>
+            <span>Naming Strategy</span>
+          </dt>
+          <dd>
+            <span>{{ dataSync.namingStrategy }}</span>
+          </dd>
+          <dt>
             <span>Source</span>
           </dt>
           <dd>

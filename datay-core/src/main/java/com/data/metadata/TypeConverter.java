@@ -38,6 +38,23 @@ public interface TypeConverter {
 
     String generateColumnDDL(ColumnMeta column);
 
+    /**
+     * 生成字段 DDL，并携带表级上下文。
+     *
+     * <p>数据迁移开启标识符引用后，转换器需要根据 {@link TableMeta#isQuoteIdentifiers()}
+     * 决定字段名是否保持原样并加引号。默认忽略表上下文，保持既有实现兼容。</p>
+     */
+    default String generateColumnDDL(TableMeta table, ColumnMeta column) {
+        return generateColumnDDL(column);
+    }
+
+    /**
+     * 按方言引用单个标识符。默认使用 SQL 标准的双引号。
+     */
+    default String quoteIdentifier(String identifier) {
+        return "\"" + (identifier == null ? "" : identifier.replace("\"", "\"\"")) + "\"";
+    }
+
     String generateTableDDL(TableMeta tableMeta);
 
     /**

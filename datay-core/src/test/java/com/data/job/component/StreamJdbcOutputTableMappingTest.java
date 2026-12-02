@@ -36,6 +36,25 @@ class StreamJdbcOutputTableMappingTest {
     }
 
     @Test
+    void appliesNamingStrategyToTargetTable() throws Exception {
+        Map<String, Object> params = new HashMap<>();
+        params.put("namingStrategy", "UPPER");
+        params.put("tableMapping", Map.of("orders", "Order_New"));
+        StreamJdbcOutput output = (StreamJdbcOutput) ComponentFactory.create("StreamJdbcOutput", params);
+
+        Method method = StreamJdbcOutput.class.getDeclaredMethod("getTargetTableName", FlowFile.class);
+        method.setAccessible(true);
+
+        FlowFile renamed = new FlowFile();
+        renamed.setAttribute(FlowFile.ATTRIBUTE_TABLE, "orders");
+        assertEquals("ORDER_NEW", method.invoke(output, renamed), "映射值也要应用命名策略");
+
+        FlowFile untouched = new FlowFile();
+        untouched.setAttribute(FlowFile.ATTRIBUTE_TABLE, "users");
+        assertEquals("USERS", method.invoke(output, untouched), "未命中映射时按上游表名应用命名策略");
+    }
+
+    @Test
     void resolvesRenamedTargetTableIgnoringCase() throws Exception {
         Map<String, Object> params = new HashMap<>();
         params.put("tableMapping", Map.of("orders", "orders_new"));

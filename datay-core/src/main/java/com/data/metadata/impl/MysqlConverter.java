@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -345,16 +346,17 @@ public class MysqlConverter implements TypeConverter {
     //    }
 
     public String generateTableDDL(TableMeta table) {
+        boolean quoted = table.isQuoteIdentifiers();
         StringBuilder ddl = new StringBuilder("CREATE TABLE ");
         if (table.getSchema() != null) {
             ddl.append(table.getSchema()).append(".");
         }
-        ddl.append(table.getTable().toLowerCase()).append(" (\n");
+        ddl.append(quoted ? quoteIdentifier(table.getTable()) : table.getTable().toLowerCase(Locale.ROOT)).append(" (\n");
 
         List<String> primaryKeys = new ArrayList<>();
 
         for (ColumnMeta col : table.columns()) {
-            String columnDDL = generateColumnDDL(col);
+            String columnDDL = generateColumnDDL(table, col);
             ddl.append("  ").append(columnDDL);
 
             // 添加列注释
@@ -366,7 +368,7 @@ public class MysqlConverter implements TypeConverter {
 
             // 收集主键
             if (col.isPrimaryKey()) {
-                primaryKeys.add("`" + col.getName() + "`");
+                primaryKeys.add(quoted ? quoteIdentifier(col.getName()) : "`" + col.getName().toLowerCase(Locale.ROOT) + "`");
             }
         }
 
@@ -391,13 +393,13 @@ public class MysqlConverter implements TypeConverter {
     public String generateInsertSQL(TableMeta tableMeta) {
         List<String> columnNames = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add("`" + column.getName() + "`");
+            columnNames.add(quoteIdentifier(column.getName()));
         }
 
         String columns = String.join(", ", columnNames);
         String placeholders = String.join(", ", Collections.nCopies(columnNames.size(), "?"));
 
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         return String.format("INSERT INTO %s (%s) VALUES (%s)", tableName, columns, placeholders);
     }
@@ -439,13 +441,13 @@ public class MysqlConverter implements TypeConverter {
     @Override
     public String generateDeleteSQL(TableMeta tableMeta) {
         // 获取表名（包含schema）
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         // 获取主键列
         List<String> primaryKeyColumns = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
             if (column.isPrimaryKey()) {
-                primaryKeyColumns.add("`" + column.getName() + "`");
+                primaryKeyColumns.add(quoteIdentifier(column.getName()));
             }
         }
 
@@ -462,7 +464,7 @@ public class MysqlConverter implements TypeConverter {
             // 没有主键时，使用所有列作为WHERE条件
             List<String> whereParts = new ArrayList<>();
             for (ColumnMeta column : tableMeta.columns()) {
-                whereParts.add("`" + column.getName() + "` = ?");
+                whereParts.add(quoteIdentifier(column.getName()) + " = ?");
             }
             whereClause = "WHERE " + String.join(" AND ", whereParts);
         }
@@ -474,15 +476,25 @@ public class MysqlConverter implements TypeConverter {
     public String generateReplaceSQL(TableMeta tableMeta) {
         List<String> columnNames = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add("`" + column.getName() + "`");
+            columnNames.add(quoteIdentifier(column.getName()));
         }
 
         String columns = String.join(", ", columnNames);
         String placeholders = String.join(", ", Collections.nCopies(columnNames.size(), "?"));
 
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         return String.format("REPLACE INTO %s (%s) VALUES (%s)", tableName, columns, placeholders);
+    }
+
+    private String qualifiedTableName(TableMeta tableMeta) {
+        String table = tableMeta.isQuoteIdentifiers() ? quoteIdentifier(tableMeta.getTable()) : tableMeta.getTable();
+        return tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + table : table;
+    }
+
+    @Override
+    public String quoteIdentifier(String identifier) {
+        return "`" + (identifier == null ? "" : identifier.replace("`", "``")) + "`";
     }
 
     public String generateColumnDDL(ColumnMeta column) {
@@ -550,7 +562,21 @@ public class MysqlConverter implements TypeConverter {
         //            }
         //        }
 
-        return String.format("`%s` %s", column.getName().toLowerCase(), sb.toString());
+        return String.format("`%s` %s", column.getName().toLowerCase(Locale.ROOT), sb.toString());
+    }
+
+    @Override
+    public String generateColumnDDL(TableMeta table, ColumnMeta column) {
+        String ddl = generateColumnDDL(column);
+        if (table == null || !table.isQuoteIdentifiers()) {
+            return ddl;
+        }
+        // 引用模式下按调用方给定名称原样输出，仅替换字段名前缀
+        int suffixIndex = ddl.indexOf("` ", 1);
+        if (suffixIndex < 0) {
+            return ddl;
+        }
+        return quoteIdentifier(column.getName()) + ddl.substring(suffixIndex + 1);
     }
 
     /**

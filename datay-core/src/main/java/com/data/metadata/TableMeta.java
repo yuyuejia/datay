@@ -20,6 +20,14 @@ public class TableMeta {
     private List<IndexMeta> indexes = new ArrayList<>();
 
     /**
+     * 是否按调用方给定的名称原样引用标识符（加方言引号）。
+     *
+     * <p>数据迁移任务会先按命名策略转换表名/字段名，再设置该标记，避免转换器继续
+     * 强制大小写或输出未加引号的标识符。</p>
+     */
+    private boolean quoteIdentifiers;
+
+    /**
      * 目标数据库方言的建表参数，例如 Doris 的表模型、分桶方式、副本数等。
      *
      * <p>键名由各方言自行约定（如 {@code doris.buckets}），未识别的键会被忽略，
@@ -158,5 +166,16 @@ public class TableMeta {
             options = new LinkedHashMap<>();
         }
         options.put(key, value);
+    }
+
+    /**
+     * 是否按调用方给定的名称原样引用标识符。默认 {@code false}，保持历史建表行为。
+     */
+    public boolean isQuoteIdentifiers() {
+        return quoteIdentifiers;
+    }
+
+    public void setQuoteIdentifiers(boolean quoteIdentifiers) {
+        this.quoteIdentifiers = quoteIdentifiers;
     }
 }

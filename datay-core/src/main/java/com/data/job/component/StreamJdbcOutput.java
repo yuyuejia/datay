@@ -9,7 +9,9 @@ import com.data.job.FlowComponent;
 import com.data.job.FlowFile;
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.DatabaseConverter;
+import com.data.metadata.IdentifierCaseStrategy;
 import com.data.metadata.TableMeta;
+import com.data.metadata.TypeConverter;
 import com.data.metadata.util.DBUtils;
 
 import java.sql.Connection;
@@ -54,6 +56,12 @@ public class StreamJdbcOutput extends FlowComponent {
      * 未配置时回退全局 header_map，再回退按同名字段忽略大小写自动匹配。
      */
     private Map<String, List<Map<String, Object>>> tableHeaderMap;
+
+    /**
+     * 自动建表时表名/字段名命名策略：SOURCE/UPPER/LOWER。
+     * 为空时保持历史行为（由 Provider 规范化表名，转换器默认大小写规则）。
+     */
+    private String namingStrategy;
 
     private DatasourceInfo datasource;
 
@@ -180,9 +188,14 @@ public class StreamJdbcOutput extends FlowComponent {
         }
 
         String targetTableName = resolveMappedTableName(sourceTableName);
-        JdbcDataSourceProvider provider = jdbcProvider();
-        if (provider != null) {
-            targetTableName = provider.normalizeTargetTableName(datasource, targetTableName);
+        if (hasNamingStrategy()) {
+            // 配置命名策略时保留策略结果，跳过 Provider 的强制小写规范化
+            targetTableName = IdentifierCaseStrategy.from(this.namingStrategy).apply(targetTableName);
+        } else {
+            JdbcDataSourceProvider provider = jdbcProvider();
+            if (provider != null) {
+                targetTableName = provider.normalizeTargetTableName(datasource, targetTableName);
+            }
         }
         return targetTableName;
     }
@@ -286,6 +299,10 @@ public class StreamJdbcOutput extends FlowComponent {
                         targetTable.setTable(table);
                         targetTable.setSchema(schema);
                         targetTable.setCatalog(catalog);
+                        if (hasNamingStrategy()) {
+                            IdentifierCaseStrategy.from(this.namingStrategy).apply(targetTable);
+                            targetTable.setQuoteIdentifiers(true);
+                        }
                     }
                     // 目标命名空间准备（如 Iceberg namespace 不存在时自动创建）
                     JdbcDataSourceProvider targetProvider = jdbcProvider();
@@ -305,6 +322,10 @@ public class StreamJdbcOutput extends FlowComponent {
                 if (targetTable != null && catalog != null) {
                     // 需要显式 catalog 的数据源（由 Provider 决定）在建表后补上 catalog 限定
                     targetTable.setCatalog(catalog);
+                }
+                if (targetTable != null && hasNamingStrategy()) {
+                    // DML 必须按目标表实际元数据引用标识符，保持与建表时的大小写/引号一致
+                    targetTable.setQuoteIdentifiers(true);
                 }
 
                 // 处理overwrite模式（非dropIfTableExists为true的情况）
@@ -420,10 +441,30 @@ public class StreamJdbcOutput extends FlowComponent {
 
     private String qualifiedTableName(String schema, String table) {
         JdbcDataSourceProvider provider = jdbcProvider();
+        String qualified;
         if (provider == null) {
-            return schema == null || schema.isBlank() ? table : schema + "." + table;
+            qualified = schema == null || schema.isBlank() ? table : schema + "." + table;
+        } else {
+            qualified = provider.qualifiedTableName(datasource, schema, table);
         }
-        return provider.qualifiedTableName(datasource, schema, table);
+        if (hasNamingStrategy()) {
+            // 命名策略保留了大小写，清表/删表也必须引用表名，避免被数据库折叠成不同名称
+            String dbType = DBUtils.getDBType(this.datasource.getType(), this.datasource.getUrl());
+            TypeConverter converter = DatabaseConverter.getConverter(dbType);
+            if (converter != null) {
+                String quotedTable = converter.quoteIdentifier(table);
+                String catalog = targetCatalog();
+                if (catalog != null && !catalog.isBlank()) {
+                    // DuckLake / Polaris 等必须保留 catalog，否则会误操作本地 scratch 库
+                    qualified = schema == null || schema.isBlank()
+                        ? catalog + "." + quotedTable
+                        : catalog + "." + schema + "." + quotedTable;
+                } else {
+                    qualified = schema == null || schema.isBlank() ? quotedTable : schema + "." + quotedTable;
+                }
+            }
+        }
+        return qualified;
     }
 
     private void migrateDataWithJDBC(Connection targetConn, TableMeta targetTable, FlowFile flowFile,
@@ -503,6 +544,7 @@ public class StreamJdbcOutput extends FlowComponent {
         writeTable.setComment(targetTable.getComment());
         writeTable.setOptions(targetTable.getOptions());
         writeTable.setIndexes(targetTable.getIndexes());
+        writeTable.setQuoteIdentifiers(targetTable.isQuoteIdentifiers());
         return writeTable;
     }
 
@@ -905,6 +947,18 @@ public class StreamJdbcOutput extends FlowComponent {
     public void setTableHeaderMap(Map<String, List<Map<String, Object>>> tableHeaderMap) {
         this.tableHeaderMap = tableHeaderMap;
         this.columnMappingCache.clear();
+    }
+
+    public String getNamingStrategy() {
+        return namingStrategy;
+    }
+
+    public void setNamingStrategy(String namingStrategy) {
+        this.namingStrategy = namingStrategy;
+    }
+
+    private boolean hasNamingStrategy() {
+        return namingStrategy != null && !namingStrategy.trim().isEmpty();
     }
 
     public Map<String, List<Map<String, Object>>> getTableHeaderMap() {

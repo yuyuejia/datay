@@ -27,6 +27,7 @@ import com.data.job.DatasourceInfo;
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.DatabaseConverter;
 import com.data.metadata.DBType;
+import com.data.metadata.IdentifierCaseStrategy;
 import com.data.metadata.TableMeta;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -278,6 +279,7 @@ public class DataSyncService {
                     // 未选择表时按全库同步处理：创建源 schema 下所有表的目标表结构
                     String srcSchema = resolveSourceSchema(dataSyncDTO, source.get());
                     String desSchema = resolveTargetSchema(dataSyncDTO, target.get());
+                    IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
                     for (TableMeta tableMeta : DBUtils.getBaseTableList(sConnection, srcSchema)) {
                         String tableName = tableMeta.getTable();
                         if (!hasText(tableName) || tableName.endsWith("_backup") || tableName.endsWith("_tmp")) {
@@ -295,11 +297,13 @@ public class DataSyncService {
                             tableName,
                             null,
                             null,
+                            namingStrategy,
                             quackTarget
                         );
                     }
                     return;
                 }
+                IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
                 for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
                     if (!hasText(tableConfigDTO.getSrcTableName())) {
                         continue;
@@ -315,6 +319,7 @@ public class DataSyncService {
                         tableConfigDTO.getDesTableName(),
                         firstNonBlank(tableConfigDTO.getDesColPks(), tableConfigDTO.getSrcColPks()),
                         tableConfigDTO.getColumeConfig(),
+                        namingStrategy,
                         quackTarget
                     );
                 }
@@ -333,10 +338,11 @@ public class DataSyncService {
         String desTableName,
         String desColPks,
         String tableConfigJson,
+        IdentifierCaseStrategy namingStrategy,
         boolean quackTarget
     ) throws SQLException {
         String targetSchema = hasText(desSchema) ? desSchema : target.getSchemaName();
-        String targetTableName = hasText(desTableName) ? desTableName : srcTableName;
+        String targetTableName = namingStrategy.apply(hasText(desTableName) ? desTableName : srcTableName);
         if (DBUtils.tableExists(tConnection, targetSchema, targetTableName)) {
             return;
         }
@@ -354,7 +360,10 @@ public class DataSyncService {
             targetDbType,
             srcTable
         );
+        // 先按任务级命名策略转换表名与字段名，再开启标识符引用；已有目标表不会走到这里，因此不会被重命名。
+        namingStrategy.apply(targetTable);
         targetTable.setTable(targetTableName);
+        targetTable.setQuoteIdentifiers(true);
         targetTable.setSchema(targetSchema);
         String targetCatalog = resolveTargetCatalog(targetDbType, quackTarget);
         if (targetCatalog != null) {
@@ -660,6 +669,7 @@ public class DataSyncService {
         JSONObject incrColumn = new JSONObject();
         Map<String, String> tableMapping = new LinkedHashMap<>();
         Map<String, List<Map<String, Object>>> tableHeaderMap = new LinkedHashMap<>();
+        IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
         boolean overwrite = "FULL_SYNC".equals(dataSyncDTO.getType()) || "DATA_ONLY".equals(dataSyncDTO.getType());
         for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
             if (!hasText(tableConfigDTO.getSrcTableName())) {
@@ -670,12 +680,12 @@ public class DataSyncService {
             if (!fieldMapping.isEmpty()) {
                 tableHeaderMap.put(tableConfigDTO.getSrcTableName(), fieldMapping);
             }
-            // 目标表重命名：仅登记确实发生变化的映射，未配置时沿用源表名
-            if (
-                hasText(tableConfigDTO.getDesTableName()) &&
-                !tableConfigDTO.getSrcTableName().equals(tableConfigDTO.getDesTableName())
-            ) {
-                tableMapping.put(tableConfigDTO.getSrcTableName(), tableConfigDTO.getDesTableName());
+            // 目标表重命名：仅登记确实发生变化的映射，未配置时沿用源表名；映射值也应用任务级命名策略
+            String mappedTableName = namingStrategy.apply(
+                hasText(tableConfigDTO.getDesTableName()) ? tableConfigDTO.getDesTableName() : tableConfigDTO.getSrcTableName()
+            );
+            if (!tableConfigDTO.getSrcTableName().equals(mappedTableName)) {
+                tableMapping.put(tableConfigDTO.getSrcTableName(), mappedTableName);
             }
             // OVERWRITE 模式下不使用增量列，避免「增量输入 + OVERWRITE 输出」导致的覆盖丢失
             if (!overwrite) {
@@ -714,6 +724,7 @@ public class DataSyncService {
         if (jdbcTarget) {
             outputNode.put("schema", desSchema);
             outputNode.put("table", ""); // 目标表由上游 FlowFile 表名属性决定
+            outputNode.put("namingStrategy", namingStrategy.name());
             if (!tableMapping.isEmpty()) {
                 // 目标表重命名映射：StreamJdbcOutput 按上游表名查表，未命中时沿用原表名
                 outputNode.put("tableMapping", tableMapping);

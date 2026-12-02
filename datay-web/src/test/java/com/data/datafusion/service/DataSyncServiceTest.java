@@ -68,6 +68,44 @@ class DataSyncServiceTest {
     }
 
     @Test
+    void generateETLJobJsonAppliesNamingStrategyToTargetTables() {
+        DataSourceService dataSourceService = mock(DataSourceService.class);
+        when(dataSourceService.findOne("src"))
+            .thenReturn(Optional.of(datasource("src", "jdbc:mysql://localhost:3306/src", "src_schema")));
+        when(dataSourceService.findOne("tgt"))
+            .thenReturn(Optional.of(datasource("tgt", "jdbc:mysql://localhost:3306/tgt", "tgt_schema")));
+
+        DataSyncService service = new DataSyncService(
+            mock(DataSyncRepository.class),
+            dataSourceService,
+            mock(DataSyncTableConfigMapper.class),
+            mock(DataSyncMapper.class),
+            mock(DataSyncTableConfigRepository.class),
+            mock(JobService.class),
+            mock(MaterializeOptionsService.class)
+        );
+
+        DataSyncDTO dataSyncDTO = new DataSyncDTO();
+        dataSyncDTO.setSource("src");
+        dataSyncDTO.setTarget("tgt");
+        dataSyncDTO.setType("FULL_SYNC");
+        dataSyncDTO.setNamingStrategy("UPPER");
+        dataSyncDTO.setSelectedTables(
+            List.of(
+                table("orders", "orders_new", "src_schema", "tgt_schema"),
+                table("users", "users", "src_schema", "tgt_schema")
+            )
+        );
+
+        JSONObject jobJson = JSONUtil.parseObj(service.generateETLJobJson(dataSyncDTO));
+        JSONObject output = jobJson.getJSONArray("units").getJSONObject(1);
+
+        assertThat(output.getStr("namingStrategy")).isEqualTo("UPPER");
+        java.util.Map<String, Object> tableMapping = output.getJSONObject("tableMapping");
+        assertThat(tableMapping).containsEntry("orders", "ORDERS_NEW").containsEntry("users", "USERS");
+    }
+
+    @Test
     void generateETLJobJsonKeepsPerTableFieldMapping() {
         DataSourceService dataSourceService = mock(DataSourceService.class);
         when(dataSourceService.findOne("src"))

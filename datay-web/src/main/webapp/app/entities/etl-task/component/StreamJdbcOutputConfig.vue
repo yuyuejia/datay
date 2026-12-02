@@ -32,6 +32,20 @@
         </el-select>
       </el-form-item>
 
+      <!-- 命名策略 -->
+      <el-form-item label="命名策略">
+        <el-select
+          id="namingStrategy"
+          name="namingStrategy"
+          v-model="formData.namingStrategy"
+          placeholder="选择表名与字段名命名策略"
+          style="width: 100%"
+        >
+          <el-option v-for="item in namingStrategyOptions" :key="item.value" :value="item.value" :label="item.name" />
+        </el-select>
+        <small class="form-text text-muted"> 仅在自动建表时作用于表名和字段名，已有目标表不受影响。 </small>
+      </el-form-item>
+
       <!-- 高级配置 -->
       <el-collapse>
         <el-collapse-item title="高级配置" name="advanced">
@@ -170,6 +184,13 @@ const writeModeOptions = [
   },
 ];
 
+// 自动建表命名策略选项
+const namingStrategyOptions = [
+  { name: '保持源表一致（默认）', value: 'SOURCE' },
+  { name: '全部大写', value: 'UPPER' },
+  { name: '全部小写', value: 'LOWER' },
+];
+
 const normalizeHeaderMap = raw => {
   if (typeof raw === 'string') {
     if (!raw.trim()) {
@@ -226,6 +247,7 @@ const formData = reactive({
   table: props.node?.data?.config?.table,
   columnsMap: props.node?.data?.config?.columnsMap,
   model: props.node?.data?.config?.model || 'overwrite',
+  namingStrategy: props.node?.data?.config?.namingStrategy || 'SOURCE',
   updateColumn: props.node?.data?.config?.updateColumn,
   maxRows: props.node?.data?.config?.maxRows || 20000,
   header_map: normalizeHeaderMap(props.node?.data?.config?.header_map),

@@ -75,6 +75,19 @@
             </el-form-item>
           </el-col>
         </el-row>
+
+        <el-row :gutter="20">
+          <el-col :xs="24" :md="12">
+            <el-form-item label="命名策略">
+              <el-select v-model="dataSync.namingStrategy" placeholder="选择表名与字段名命名策略" style="width: 100%">
+                <el-option label="保持源表一致（默认）" value="SOURCE" />
+                <el-option label="全部大写" value="UPPER" />
+                <el-option label="全部小写" value="LOWER" />
+              </el-select>
+              <div class="form-hint">仅在自动建表时作用于表名和字段名，已有目标表不受影响。</div>
+            </el-form-item>
+          </el-col>
+        </el-row>
       </section>
 
       <section class="form-section">
@@ -391,5 +404,12 @@
   .range-selector {
     width: 100%;
   }
+}
+
+.form-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.4;
 }
 </style>

@@ -1311,7 +1311,7 @@ public class ClickHouseConverter implements TypeConverter {
 
     // ------------------------------------------------------------------ 杂项
 
-    private static String qualifiedTableName(TableMeta tableMeta) {
+    private String qualifiedTableName(TableMeta tableMeta) {
         String schema = tableMeta.getSchema();
         if (schema == null || schema.isBlank()) {
             schema = tableMeta.getCatalog();
@@ -1322,7 +1322,8 @@ public class ClickHouseConverter implements TypeConverter {
         return quoteIdentifier(schema) + "." + quoteIdentifier(tableMeta.getTable());
     }
 
-    private static String quoteIdentifier(String name) {
+    @Override
+    public String quoteIdentifier(String name) {
         return "`" + (name == null ? "" : name.replace("`", "``")) + "`";
     }
 

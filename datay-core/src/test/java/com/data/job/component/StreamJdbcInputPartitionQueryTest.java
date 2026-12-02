@@ -67,6 +67,46 @@ class StreamJdbcInputPartitionQueryTest extends ComponentTestBase {
     }
 
     @Test
+    void quotesMixedCasePostgresSourceTableButKeepsSimpleNameUnquoted() {
+        DatasourceInfo datasource = new DatasourceInfo();
+        datasource.setType("postgresql");
+        datasource.setUrl("jdbc:postgresql://127.0.0.1:5432/testdb");
+        component.setDatasource(datasource);
+
+        TableMeta mixedCase = new TableMeta("public", "MixedCase");
+        assertEquals(
+            "SELECT * FROM public.\"MixedCase\"",
+            component.buildQuery(mixedCase, null, new FlowFile(), null)
+        );
+
+        TableMeta simple = new TableMeta("public", "orders");
+        assertEquals(
+            "SELECT * FROM public.orders",
+            component.buildQuery(simple, null, new FlowFile(), null)
+        );
+    }
+
+    @Test
+    void quotesMixedCaseOracleSourceTableButKeepsUppercaseNameUnquoted() {
+        DatasourceInfo datasource = new DatasourceInfo();
+        datasource.setType("oracle");
+        datasource.setUrl("jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1");
+        component.setDatasource(datasource);
+
+        TableMeta mixedCase = new TableMeta("DATAY", "ns_o2m_Mixed_Src");
+        assertEquals(
+            "SELECT * FROM DATAY.\"ns_o2m_Mixed_Src\"",
+            component.buildQuery(mixedCase, null, new FlowFile(), null)
+        );
+
+        TableMeta upperCase = new TableMeta("DATAY", "ORDERS");
+        assertEquals(
+            "SELECT * FROM DATAY.ORDERS",
+            component.buildQuery(upperCase, null, new FlowFile(), null)
+        );
+    }
+
+    @Test
     void parallelBatchesDoNotCarryIncrStatus() {
         StatusCapturingInput input = new StatusCapturingInput();
         initComponent(input, "status-test", "StreamJdbcInput");

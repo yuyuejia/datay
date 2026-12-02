@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 
 public class DuckDBConverter implements TypeConverter {
 
@@ -192,7 +193,11 @@ public class DuckDBConverter implements TypeConverter {
         if (table.getSchema() != null && !table.getSchema().isEmpty()) {
             sb.append(table.getSchema()).append(".");
         }
-        sb.append(table.getTable() == null ? "" : table.getTable().toLowerCase());
+        if (table.isQuoteIdentifiers() && table.getTable() != null) {
+            sb.append(quoteIdentifier(table.getTable()));
+        } else {
+            sb.append(table.getTable() == null ? "" : table.getTable().toLowerCase(Locale.ROOT));
+        }
         return sb.toString();
     }
 
@@ -203,7 +208,7 @@ public class DuckDBConverter implements TypeConverter {
         List<String> primaryKeys = new ArrayList<>();
 
         for (ColumnMeta col : table.columns()) {
-            String columnDDL = generateColumnDDL(col);
+            String columnDDL = generateColumnDDL(table, col);
             ddl.append("  ").append(columnDDL);
 
             // 添加列注释
@@ -215,7 +220,7 @@ public class DuckDBConverter implements TypeConverter {
 
             // 收集主键
             if (col.isPrimaryKey()) {
-                primaryKeys.add(col.getName());
+                primaryKeys.add(table.isQuoteIdentifiers() ? quoteIdentifier(col.getName()) : col.getName());
             }
         }
 
@@ -257,9 +262,9 @@ public class DuckDBConverter implements TypeConverter {
         List<String> primaryKeyColumns = new ArrayList<>();
 
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add(column.getName());
+            columnNames.add(tableMeta.isQuoteIdentifiers() ? quoteIdentifier(column.getName()) : column.getName());
             if (column.isPrimaryKey()) {
-                primaryKeyColumns.add(column.getName());
+                primaryKeyColumns.add(tableMeta.isQuoteIdentifiers() ? quoteIdentifier(column.getName()) : column.getName());
             }
         }
 
@@ -289,9 +294,9 @@ public class DuckDBConverter implements TypeConverter {
         List<String> allColumns = new ArrayList<>();
 
         for (ColumnMeta column : tableMeta.columns()) {
-            allColumns.add(column.getName());
+            allColumns.add(tableMeta.isQuoteIdentifiers() ? quoteIdentifier(column.getName()) : column.getName());
             if (column.isPrimaryKey()) {
-                primaryKeyColumns.add(column.getName());
+                primaryKeyColumns.add(tableMeta.isQuoteIdentifiers() ? quoteIdentifier(column.getName()) : column.getName());
             }
         }
 
@@ -373,6 +378,16 @@ public class DuckDBConverter implements TypeConverter {
         //        }
 
         return String.format("%s %s", column.getName(), sb.toString());
+    }
+
+    @Override
+    public String generateColumnDDL(TableMeta table, ColumnMeta column) {
+        String ddl = generateColumnDDL(column);
+        if (table == null || !table.isQuoteIdentifiers()) {
+            return ddl;
+        }
+        String name = column.getName() == null ? "" : column.getName();
+        return quoteIdentifier(column.getName()) + ddl.substring(name.length());
     }
 
     private int getDefaultLength(String type) {

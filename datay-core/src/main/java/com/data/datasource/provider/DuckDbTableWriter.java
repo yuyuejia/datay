@@ -326,10 +326,11 @@ final class DuckDbTableWriter {
     // ------------------------------------------------------------------ SQL 辅助
 
     private String qualifiedTableName(TableMeta table) {
+        String tableName = table.isQuoteIdentifiers() ? quoteIdentifier(table.getTable()) : table.getTable();
         if (table.getSchema() == null || table.getSchema().isBlank()) {
-            return table.getTable();
+            return tableName;
         }
-        return table.getSchema() + "." + table.getTable();
+        return table.getSchema() + "." + tableName;
     }
 
     private int resolveSetRows(int boundColumns) {

@@ -12,6 +12,7 @@ import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 达梦数据库（DaMeng / DM）类型转换与 DDL 生成器。
@@ -312,20 +313,23 @@ public class DmConverter implements TypeConverter {
     public String generateTableDDL(TableMeta table) {
         StringBuilder ddl = new StringBuilder("CREATE TABLE ");
         if (table.getSchema() != null && !table.getSchema().isBlank()) {
-            ddl.append("\"").append(table.getSchema().toUpperCase()).append("\".");
+            ddl.append("\"").append(table.getSchema().toUpperCase(Locale.ROOT)).append("\".");
         }
-        ddl.append("\"").append(table.getTable().toUpperCase()).append("\" (\n");
+        ddl.append(table.isQuoteIdentifiers() ? quoteIdentifier(table.getTable()) : "\"" + table.getTable().toUpperCase(Locale.ROOT) + "\"").append(" (\n");
 
         List<String> primaryKeys = new ArrayList<>();
         for (ColumnMeta col : table.columns()) {
-            ddl.append("  ").append(generateColumnDDL(col)).append(",\n");
+            ddl.append("  ").append(generateColumnDDL(table, col)).append(",\n");
             if (col.isPrimaryKey()) {
-                primaryKeys.add("\"" + col.getName().toUpperCase() + "\"");
+                primaryKeys.add(columnName(table, col));
             }
         }
 
         if (!primaryKeys.isEmpty()) {
-            ddl.append("  CONSTRAINT PK_").append(table.getTable().toUpperCase()).append(" PRIMARY KEY (").append(String.join(", ", primaryKeys)).append(")");
+            String constraintName = table.isQuoteIdentifiers()
+                ? quoteIdentifier("PK_" + table.getTable())
+                : "PK_" + table.getTable().toUpperCase(Locale.ROOT);
+            ddl.append("  CONSTRAINT ").append(constraintName).append(" PRIMARY KEY (").append(String.join(", ", primaryKeys)).append(")");
         } else {
             ddl.deleteCharAt(ddl.lastIndexOf(","));
         }
@@ -361,7 +365,32 @@ public class DmConverter implements TypeConverter {
         if (!column.isNullable()) {
             sb.append(" NOT NULL");
         }
-        return String.format("\"%s\" %s", column.getName().toUpperCase(), sb.toString());
+        return String.format("\"%s\" %s", column.getName().toUpperCase(Locale.ROOT), sb.toString());
+    }
+
+    @Override
+    public String generateColumnDDL(TableMeta table, ColumnMeta column) {
+        String ddl = generateColumnDDL(column);
+        if (table == null || !table.isQuoteIdentifiers()) {
+            return ddl;
+        }
+        int suffixIndex = ddl.indexOf("\" ", 1);
+        if (suffixIndex < 0) {
+            return ddl;
+        }
+        return quoteIdentifier(column.getName()) + ddl.substring(suffixIndex + 1);
+    }
+
+    private String columnName(TableMeta table, ColumnMeta column) {
+        if (table.isQuoteIdentifiers()) {
+            return quoteIdentifier(column.getName());
+        }
+        return quoteIdentifier(column.getName().toUpperCase(Locale.ROOT));
+    }
+
+    private String qualifiedTableName(TableMeta tableMeta) {
+        String table = tableMeta.isQuoteIdentifiers() ? quoteIdentifier(tableMeta.getTable()) : tableMeta.getTable();
+        return tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + table : table;
     }
 
     /**
@@ -468,13 +497,11 @@ public class DmConverter implements TypeConverter {
     public String generateInsertSQL(TableMeta tableMeta) {
         List<String> columnNames = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add("\"" + column.getName().toUpperCase() + "\"");
+            columnNames.add(columnName(tableMeta, column));
         }
         String columns = String.join(", ", columnNames);
         String placeholders = String.join(", ", Collections.nCopies(columnNames.size(), "?"));
-        String tableName = tableMeta.getSchema() != null
-            ? tableMeta.getSchema() + "." + tableMeta.getTable()
-            : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
         return String.format("INSERT INTO %s (%s) VALUES (%s)", tableName, columns, placeholders);
     }
 
@@ -483,18 +510,16 @@ public class DmConverter implements TypeConverter {
         List<String> columnNames = new ArrayList<>();
         List<String> primaryKeyColumns = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add("\"" + column.getName().toUpperCase() + "\"");
+            columnNames.add(columnName(tableMeta, column));
             if (column.isPrimaryKey()) {
-                primaryKeyColumns.add("\"" + column.getName().toUpperCase() + "\"");
+                primaryKeyColumns.add(columnName(tableMeta, column));
             }
         }
         if (primaryKeyColumns.isEmpty()) {
             return generateInsertSQL(tableMeta);
         }
 
-        String tableName = tableMeta.getSchema() != null
-            ? tableMeta.getSchema() + "." + tableMeta.getTable()
-            : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         StringBuilder mergeSQL = new StringBuilder();
         mergeSQL.append("MERGE INTO ").append(tableName).append(" t USING (SELECT ");
@@ -539,14 +564,12 @@ public class DmConverter implements TypeConverter {
         List<String> primaryKeyColumns = new ArrayList<>();
         List<String> allColumns = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
-            allColumns.add("\"" + column.getName().toUpperCase() + "\"");
+            allColumns.add(columnName(tableMeta, column));
             if (column.isPrimaryKey()) {
-                primaryKeyColumns.add("\"" + column.getName().toUpperCase() + "\"");
+                primaryKeyColumns.add(columnName(tableMeta, column));
             }
         }
-        String tableName = tableMeta.getSchema() != null
-            ? tableMeta.getSchema() + "." + tableMeta.getTable()
-            : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         List<String> whereColumns = primaryKeyColumns.isEmpty() ? allColumns : primaryKeyColumns;
         List<String> whereConditions = new ArrayList<>();

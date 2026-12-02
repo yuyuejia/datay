@@ -255,6 +255,7 @@ public class DatasourceMcpServerConfig {
         properties.put("sourceId", stringProp("源数据源 ID"));
         properties.put("targetId", stringProp("目标数据源 ID"));
         properties.put("type", stringProp("同步类型：FULL_SYNC / DATA_ONLY / SCHEMA_ONLY，默认 FULL_SYNC"));
+        properties.put("namingStrategy", stringProp("自动建表命名策略：SOURCE / UPPER / LOWER，默认 SOURCE"));
         properties.put("cron", stringProp("调度表达式（可选）"));
         properties.put("tables", tablesArray);
 
@@ -387,6 +388,8 @@ public class DatasourceMcpServerConfig {
             dto.setTarget(targetId);
             String type = asString(args, "type");
             dto.setType(type == null || type.isBlank() ? "FULL_SYNC" : type);
+            String namingStrategy = asString(args, "namingStrategy");
+            dto.setNamingStrategy(namingStrategy == null || namingStrategy.isBlank() ? "SOURCE" : namingStrategy);
             dto.setCron(asString(args, "cron"));
             dto.setStatus(TASK_STATUS_OFFLINE);
             ZonedDateTime now = ZonedDateTime.now();
@@ -407,6 +410,7 @@ public class DatasourceMcpServerConfig {
             result.put("jobCode", saved.getJobCode());
             result.put("status", saved.getStatus());
             result.put("type", saved.getType());
+            result.put("namingStrategy", saved.getNamingStrategy());
             result.put("source", saved.getSource());
             result.put("target", saved.getTarget());
             result.put("cron", saved.getCron());

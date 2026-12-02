@@ -1,4 +1,4 @@
-import type { DataSyncTableConfig } from "@/shared/model/data-sync-table-config.model";
+import type { DataSyncTableConfig } from '@/shared/model/data-sync-table-config.model';
 
 export interface IDataSync {
   id?: string;
@@ -7,6 +7,7 @@ export interface IDataSync {
   jobDesc?: string | null;
   dir?: string | null;
   type?: string | null;
+  namingStrategy?: string | null;
   source?: string | null;
   target?: string | null;
   cron?: string | null;
@@ -43,5 +44,6 @@ export class DataSync implements IDataSync {
     public dr?: number | null,
     // 初始化 selectedTables 字段
     public selectedTables: DataSyncTableConfig[] = [],
+    public namingStrategy?: string | null,
   ) {}
 }

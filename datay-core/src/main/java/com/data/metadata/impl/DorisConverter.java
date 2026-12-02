@@ -367,14 +367,14 @@ public class DorisConverter implements TypeConverter {
         if (table.getSchema() != null) {
             ddl.append(table.getSchema()).append(".");
         }
-        ddl.append(table.getTable().toLowerCase()).append(" (\n");
+        ddl.append(table.isQuoteIdentifiers() ? quoteIdentifier(table.getTable()) : table.getTable().toLowerCase(Locale.ROOT)).append(" (\n");
 
         // Doris 要求 KEY 列必须是列定义的有序前缀：从第一列开始、顺序一致且连续。
         // 因此把 KEY 列按配置顺序前置，普通列依次后移。
         List<ColumnMeta> orderedColumns = orderColumns(table.columns(), keyColumns);
 
         for (ColumnMeta col : orderedColumns) {
-            String columnDDL = generateColumnDDL(col);
+            String columnDDL = generateColumnDDL(table, col);
             ddl.append("  ").append(columnDDL);
 
             // 添加列注释
@@ -388,9 +388,9 @@ public class DorisConverter implements TypeConverter {
         ddl.append(")\n");
 
         if ("UNIQUE".equals(tableModel) && !keyColumns.isEmpty()) {
-            ddl.append("UNIQUE KEY (").append(joinColumnNames(keyColumns)).append(")\n");
+            ddl.append("UNIQUE KEY (").append(joinColumnNames(table, keyColumns)).append(")\n");
         } else if ("DUPLICATE".equals(tableModel) && hasExplicitKeyColumns && !keyColumns.isEmpty()) {
-            ddl.append("DUPLICATE KEY (").append(joinColumnNames(keyColumns)).append(")\n");
+            ddl.append("DUPLICATE KEY (").append(joinColumnNames(table, keyColumns)).append(")\n");
         }
 
         String tableComment = table.getComment();
@@ -442,13 +442,17 @@ public class DorisConverter implements TypeConverter {
             if (!distributionColumns.isEmpty()) {
                 List<String> names = new ArrayList<>();
                 for (ColumnMeta column : distributionColumns) {
-                    names.add(column.getName().toLowerCase(Locale.ROOT));
+                    names.add(table.isQuoteIdentifiers() ? quoteIdentifier(column.getName()) : column.getName().toLowerCase(Locale.ROOT));
                 }
                 distributionColumn = String.join(", ", names);
             } else if (!keyColumns.isEmpty()) {
-                distributionColumn = keyColumns.get(0).getName().toLowerCase(Locale.ROOT);
+                distributionColumn = table.isQuoteIdentifiers()
+                    ? quoteIdentifier(keyColumns.get(0).getName())
+                    : keyColumns.get(0).getName().toLowerCase(Locale.ROOT);
             } else if (!table.columns().isEmpty()) {
-                distributionColumn = table.columns().get(0).getName();
+                distributionColumn = table.isQuoteIdentifiers()
+                    ? quoteIdentifier(table.columns().get(0).getName())
+                    : table.columns().get(0).getName();
             } else {
                 distributionColumn = "id"; // 默认使用id作为分布键
             }
@@ -584,10 +588,14 @@ public class DorisConverter implements TypeConverter {
         return names;
     }
 
-    private String joinColumnNames(List<ColumnMeta> columns) {
+    private String joinColumnNames(TableMeta table, List<ColumnMeta> columns) {
         List<String> names = new ArrayList<>();
         for (ColumnMeta column : columns) {
-            names.add("`" + column.getName().toLowerCase(Locale.ROOT) + "`");
+            names.add(
+                table.isQuoteIdentifiers()
+                    ? quoteIdentifier(column.getName())
+                    : "`" + column.getName().toLowerCase(Locale.ROOT) + "`"
+            );
         }
         return String.join(", ", names);
     }
@@ -615,13 +623,13 @@ public class DorisConverter implements TypeConverter {
     public String generateInsertSQL(TableMeta tableMeta) {
         List<String> columnNames = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add("`" + column.getName() + "`");
+            columnNames.add(quoteIdentifier(column.getName()));
         }
 
         String columns = String.join(", ", columnNames);
         String placeholders = String.join(", ", Collections.nCopies(columnNames.size(), "?"));
 
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         return String.format("INSERT INTO %s (%s) VALUES (%s)", tableName, columns, placeholders);
     }
@@ -640,13 +648,13 @@ public class DorisConverter implements TypeConverter {
     @Override
     public String generateDeleteSQL(TableMeta tableMeta) {
         // 获取表名（包含schema）
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         // 获取主键列
         List<String> primaryKeyColumns = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
             if (column.isPrimaryKey()) {
-                primaryKeyColumns.add("`" + column.getName() + "`");
+                primaryKeyColumns.add(quoteIdentifier(column.getName()));
             }
         }
 
@@ -663,7 +671,7 @@ public class DorisConverter implements TypeConverter {
             // 没有主键时，使用所有列作为WHERE条件
             List<String> whereParts = new ArrayList<>();
             for (ColumnMeta column : tableMeta.columns()) {
-                whereParts.add("`" + column.getName() + "` = ?");
+                whereParts.add(quoteIdentifier(column.getName()) + " = ?");
             }
             whereClause = "WHERE " + String.join(" AND ", whereParts);
         }
@@ -675,15 +683,25 @@ public class DorisConverter implements TypeConverter {
     public String generateReplaceSQL(TableMeta tableMeta) {
         List<String> columnNames = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add("`" + column.getName() + "`");
+            columnNames.add(quoteIdentifier(column.getName()));
         }
 
         String columns = String.join(", ", columnNames);
         String placeholders = String.join(", ", Collections.nCopies(columnNames.size(), "?"));
 
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         return String.format("REPLACE INTO %s (%s) VALUES (%s)", tableName, columns, placeholders);
+    }
+
+    private String qualifiedTableName(TableMeta tableMeta) {
+        String table = tableMeta.isQuoteIdentifiers() ? quoteIdentifier(tableMeta.getTable()) : tableMeta.getTable();
+        return tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + table : table;
+    }
+
+    @Override
+    public String quoteIdentifier(String identifier) {
+        return "`" + (identifier == null ? "" : identifier.replace("`", "``")) + "`";
     }
 
     public String generateColumnDDL(ColumnMeta column) {
@@ -724,7 +742,20 @@ public class DorisConverter implements TypeConverter {
         
         // 不生成默认值：Doris 对默认值语法/版本兼容性较差，源库（如 SQL Server 的 ((0))）
         // 的默认约束定义也不一定能直接转换，自动建表时统一忽略，避免建表失败。
-        return String.format("`%s` %s", column.getName().toLowerCase(), sb.toString());
+        return String.format("`%s` %s", column.getName().toLowerCase(Locale.ROOT), sb.toString());
+    }
+
+    @Override
+    public String generateColumnDDL(TableMeta table, ColumnMeta column) {
+        String ddl = generateColumnDDL(column);
+        if (table == null || !table.isQuoteIdentifiers()) {
+            return ddl;
+        }
+        int suffixIndex = ddl.indexOf("` ", 1);
+        if (suffixIndex < 0) {
+            return ddl;
+        }
+        return quoteIdentifier(column.getName()) + ddl.substring(suffixIndex + 1);
     }
 
     private int getDefaultLength(String type) {

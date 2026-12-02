@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 
 public class OracleConverter implements TypeConverter {
 
@@ -266,31 +267,33 @@ public class OracleConverter implements TypeConverter {
     }
 
     public String generateTableDDL(TableMeta table) {
+        boolean quoted = table.isQuoteIdentifiers();
+        String tableName = quoted ? quoteIdentifier(table.getTable()) : table.getTable().toUpperCase(Locale.ROOT);
         StringBuilder ddl = new StringBuilder("CREATE TABLE ")
             .append(table.getSchema())
             .append(".")
-            .append(table.getTable().toUpperCase())
+            .append(tableName)
             .append(" (\n");
 
         List<String> primaryKeys = new ArrayList<>();
 
         for (ColumnMeta col : table.columns()) {
-            String columnDDL = generateColumnDDL(col);
+            String columnDDL = generateColumnDDL(table, col);
             ddl.append("  ").append(columnDDL);
 
             // Oracle列注释需要单独语句
             ddl.append(",\n");
 
             if (col.isPrimaryKey()) {
-                primaryKeys.add(col.getName());
+                primaryKeys.add(quoted ? columnName(table, col) : col.getName());
             }
         }
 
-        // 添加主键约束
+        // 添加主键约束。引用模式下约束名保留表名大小写，避免同 schema 下仅大小写不同的表同名。
         if (!primaryKeys.isEmpty()) {
             ddl
-                .append("  CONSTRAINT PK_")
-                .append(table.getTable())
+                .append("  CONSTRAINT ")
+                .append(quoted ? quoteIdentifier("PK_" + table.getTable()) : "PK_" + table.getTable())
                 .append(" PRIMARY KEY (")
                 .append(String.join(", ", primaryKeys))
                 .append(")");
@@ -307,13 +310,13 @@ public class OracleConverter implements TypeConverter {
     public String generateInsertSQL(TableMeta tableMeta) {
         List<String> columnNames = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add("\"" + column.getName().toUpperCase() + "\"");
+            columnNames.add(columnName(tableMeta, column));
         }
 
         String columns = String.join(", ", columnNames);
         String placeholders = String.join(", ", Collections.nCopies(columnNames.size(), "?"));
 
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         return String.format("INSERT INTO %s (%s) VALUES (%s)", tableName, columns, placeholders);
     }
@@ -324,13 +327,13 @@ public class OracleConverter implements TypeConverter {
         List<String> primaryKeyColumns = new ArrayList<>();
 
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add("\"" + column.getName().toUpperCase() + "\"");
+            columnNames.add(columnName(tableMeta, column));
             if (column.isPrimaryKey()) {
-                primaryKeyColumns.add("\"" + column.getName().toUpperCase() + "\"");
+                primaryKeyColumns.add(columnName(tableMeta, column));
             }
         }
 
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         // 如果没有主键，则回退到普通INSERT
         if (primaryKeyColumns.isEmpty()) {
@@ -394,13 +397,13 @@ public class OracleConverter implements TypeConverter {
         List<String> allColumns = new ArrayList<>();
 
         for (ColumnMeta column : tableMeta.columns()) {
-            allColumns.add("\"" + column.getName().toUpperCase() + "\"");
+            allColumns.add(columnName(tableMeta, column));
             if (column.isPrimaryKey()) {
-                primaryKeyColumns.add("\"" + column.getName().toUpperCase() + "\"");
+                primaryKeyColumns.add(columnName(tableMeta, column));
             }
         }
 
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         // 如果有主键，使用主键作为WHERE条件
         if (!primaryKeyColumns.isEmpty()) {
@@ -443,7 +446,32 @@ public class OracleConverter implements TypeConverter {
 //            sb.append(" DEFAULT '").append(column.getDefaultValue().toString().replace("'", "''")).append("'");
 //        }
 
-        return String.format("\"%s\" %s", column.getName().toUpperCase(), sb.toString());
+        return String.format("\"%s\" %s", column.getName().toUpperCase(Locale.ROOT), sb.toString());
+    }
+
+    @Override
+    public String generateColumnDDL(TableMeta table, ColumnMeta column) {
+        String ddl = generateColumnDDL(column);
+        if (table == null || !table.isQuoteIdentifiers()) {
+            return ddl;
+        }
+        int suffixIndex = ddl.indexOf("\" ", 1);
+        if (suffixIndex < 0) {
+            return ddl;
+        }
+        return quoteIdentifier(column.getName()) + ddl.substring(suffixIndex + 1);
+    }
+
+    private String columnName(TableMeta table, ColumnMeta column) {
+        if (table.isQuoteIdentifiers()) {
+            return quoteIdentifier(column.getName());
+        }
+        return quoteIdentifier(column.getName().toUpperCase(Locale.ROOT));
+    }
+
+    private String qualifiedTableName(TableMeta tableMeta) {
+        String table = tableMeta.isQuoteIdentifiers() ? quoteIdentifier(tableMeta.getTable()) : tableMeta.getTable();
+        return tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + table : table;
     }
 
     /**

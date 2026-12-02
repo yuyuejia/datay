@@ -407,6 +407,8 @@ class DataSyncBatchOracleIntegrationTest {
         dto.setSource(sourceId);
         dto.setTarget("oracle-tgt");
         dto.setType("FULL_SYNC");
+        // 显式使用大写策略，保持 Oracle 未加引号标识符的历史断言
+        dto.setNamingStrategy("UPPER");
         dto.setSelectedTables(List.of(tables));
         return dto;
     }

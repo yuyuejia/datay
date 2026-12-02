@@ -110,9 +110,10 @@ class StreamJdbcInputDebugLimitTest extends ComponentTestBase {
     void oracleUsesRownumWrapper() {
         context.setDebugMode(true);
         useDatasource("oracle", "jdbc:oracle:thin:@//localhost:1521/demo");
+        table.setTable("ORDERS");
 
         assertEquals(
-            "SELECT * FROM (SELECT * FROM demo.orders) t WHERE ROWNUM <= 100",
+            "SELECT * FROM (SELECT * FROM demo.ORDERS) t WHERE ROWNUM <= 100",
             component.buildQuery(table, null, null)
         );
     }
@@ -122,9 +123,10 @@ class StreamJdbcInputDebugLimitTest extends ComponentTestBase {
         context.setDebugMode(true);
         useDatasource("oracle", "jdbc:oracle:thin:@//localhost:1521/demo");
         component.setWhere("status = 'PAID'");
+        table.setTable("ORDERS");
 
         assertEquals(
-            "SELECT * FROM (SELECT * FROM demo.orders WHERE status = 'PAID') t WHERE ROWNUM <= 100",
+            "SELECT * FROM (SELECT * FROM demo.ORDERS WHERE status = 'PAID') t WHERE ROWNUM <= 100",
             component.buildQuery(table, null, null)
         );
     }

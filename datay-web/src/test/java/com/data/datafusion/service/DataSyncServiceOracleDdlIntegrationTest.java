@@ -50,6 +50,10 @@ class DataSyncServiceOracleDdlIntegrationTest {
 
     private static final String SOURCE_TABLE = "ds_m2o_ddl_src";
     private static final String TARGET_TABLE = "ds_m2o_ddl_tgt";
+    private static final String BATCH_SOURCE_TABLE_A = "ds_batch_Mixed_A";
+    private static final String BATCH_SOURCE_TABLE_B = "ds_Batch_Mixed_B";
+    private static final String BATCH_TARGET_TABLE_A = "ds_batch_tgt_a";
+    private static final String BATCH_TARGET_TABLE_B = "DS_BATCH_TGT_B";
 
     @BeforeEach
     void checkDatabases() {
@@ -65,10 +69,14 @@ class DataSyncServiceOracleDdlIntegrationTest {
 
     @AfterEach
     void tearDown() {
-        try {
-            execute(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD, "DROP TABLE IF EXISTS test." + SOURCE_TABLE);
-        } catch (Exception ignored) {}
-        dropOracleTable(TARGET_TABLE);
+        for (String sourceTable : List.of(SOURCE_TABLE, BATCH_SOURCE_TABLE_A, BATCH_SOURCE_TABLE_B)) {
+            try {
+                execute(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD, "DROP TABLE IF EXISTS test.`" + sourceTable + "`");
+            } catch (Exception ignored) {}
+        }
+        for (String targetTable : List.of(TARGET_TABLE, "DS_BATCH_TGT_A", "DS_BATCH_TGT_B")) {
+            dropOracleTable(targetTable);
+        }
         DBUtils.closePool(MYSQL_URL, MYSQL_USER);
         DBUtils.closePool(ORACLE_URL, ORACLE_USER);
     }
@@ -86,6 +94,23 @@ class DataSyncServiceOracleDdlIntegrationTest {
         service.syncTablesDDL(dto);
 
         assertOracleDdl();
+    }
+
+    @Test
+    @Timeout(180000)
+    void savingBatchTaskCreatesAllTargetTablesWithStrategy() throws Exception {
+        prepareBatchSourceTables();
+        dropOracleTable("DS_BATCH_TGT_A");
+        dropOracleTable("DS_BATCH_TGT_B");
+
+        DataSyncService service = service();
+        DataSyncDTO dto = batchDataSync();
+        service.syncTablesDDL(dto);
+        // 批量任务重复保存时，所有目标表都必须命中已存在表，不能再次 CREATE TABLE
+        service.syncTablesDDL(dto);
+
+        assertOracleBatchDdl("DS_BATCH_TGT_A");
+        assertOracleBatchDdl("DS_BATCH_TGT_B");
     }
 
     @Test
@@ -236,6 +261,69 @@ class DataSyncServiceOracleDdlIntegrationTest {
         }
     }
 
+    private void prepareBatchSourceTables() throws SQLException {
+        for (String sourceTable : List.of(BATCH_SOURCE_TABLE_A, BATCH_SOURCE_TABLE_B)) {
+            execute(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD, "DROP TABLE IF EXISTS test.`" + sourceTable + "`");
+            execute(
+                MYSQL_URL,
+                MYSQL_USER,
+                MYSQL_PASSWORD,
+                "CREATE TABLE test.`" + sourceTable + "` "
+                    + "(`Id` BIGINT PRIMARY KEY, `UserName` VARCHAR(50), `Amount` DECIMAL(10,2))"
+            );
+            execute(
+                MYSQL_URL,
+                MYSQL_USER,
+                MYSQL_PASSWORD,
+                "INSERT INTO test.`" + sourceTable + "` (`Id`, `UserName`, `Amount`) VALUES (1, 'alice', 12.34)"
+            );
+        }
+    }
+
+    private DataSyncDTO batchDataSync() {
+        DataSyncDTO dto = dataSync();
+        dto.setSelectedTables(
+            List.of(
+                batchTable(BATCH_SOURCE_TABLE_A, BATCH_TARGET_TABLE_A),
+                batchTable(BATCH_SOURCE_TABLE_B, BATCH_TARGET_TABLE_B)
+            )
+        );
+        return dto;
+    }
+
+    private DataSyncTableConfigDTO batchTable(String sourceTable, String targetTable) {
+        DataSyncTableConfigDTO table = new DataSyncTableConfigDTO();
+        table.setSrcSchemaName(MYSQL_SCHEMA);
+        table.setSrcTableName(sourceTable);
+        table.setDesSchemaName(ORACLE_SCHEMA);
+        table.setDesTableName(targetTable);
+        return table;
+    }
+
+    private void assertOracleBatchDdl(String table) throws SQLException {
+        try (
+            Connection conn = DriverManager.getConnection(ORACLE_URL, ORACLE_USER, ORACLE_PASSWORD);
+            Statement statement = conn.createStatement()
+        ) {
+            try (ResultSet rs = statement.executeQuery(
+                "SELECT COLUMN_NAME FROM ALL_TAB_COLUMNS WHERE OWNER = 'DATAY' AND TABLE_NAME = '" + table + "'"
+            )) {
+                java.util.Set<String> columns = new java.util.HashSet<>();
+                while (rs.next()) {
+                    columns.add(rs.getString("COLUMN_NAME"));
+                }
+                assertThat(columns).containsExactlyInAnyOrder("ID", "USERNAME", "AMOUNT");
+            }
+            try (ResultSet rs = statement.executeQuery(
+                "SELECT COUNT(*) FROM ALL_CONSTRAINTS WHERE OWNER = 'DATAY' "
+                    + "AND TABLE_NAME = '" + table + "' AND CONSTRAINT_TYPE = 'P'"
+            )) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).as("应保留主键约束").isEqualTo(1);
+            }
+        }
+    }
+
     private DataSyncDTO dataSync() {
         DataSyncTableConfigDTO table = new DataSyncTableConfigDTO();
         table.setSrcSchemaName(MYSQL_SCHEMA);
@@ -247,6 +335,8 @@ class DataSyncServiceOracleDdlIntegrationTest {
         dto.setSource("mysql-src");
         dto.setTarget("oracle-tgt");
         dto.setType("FULL_SYNC");
+        // 显式使用大写策略，保持 Oracle 未加引号标识符的历史断言
+        dto.setNamingStrategy("UPPER");
         dto.setSelectedTables(List.of(table));
         return dto;
     }

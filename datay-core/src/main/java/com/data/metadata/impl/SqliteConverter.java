@@ -25,14 +25,14 @@ public class SqliteConverter extends MysqlConverter {
         if (table.getSchema() != null && !table.getSchema().trim().isEmpty()) {
             ddl.append(table.getSchema()).append(".");
         }
-        ddl.append(table.getTable().toLowerCase()).append(" (\n");
+        ddl.append(table.isQuoteIdentifiers() ? quoteIdentifier(table.getTable()) : table.getTable().toLowerCase(java.util.Locale.ROOT)).append(" (\n");
 
         List<String> parts = new ArrayList<>();
         List<String> primaryKeys = new ArrayList<>();
         for (ColumnMeta column : table.columns()) {
-            parts.add("  " + generateColumnDDL(column));
+            parts.add("  " + generateColumnDDL(table, column));
             if (column.isPrimaryKey()) {
-                primaryKeys.add("`" + column.getName() + "`");
+                primaryKeys.add(quoteIdentifier(column.getName()));
             }
         }
         if (!primaryKeys.isEmpty()) {

@@ -300,6 +300,7 @@
                         <exclude>**/MysqlToDuckDBConcurrencyPerformanceTest.java</exclude>
                         <exclude>**/DuckLakeWritePerformanceTest.java</exclude>
                         <exclude>**/StreamJdbcOutputCrossDatabaseCaseTest.java</exclude>
+                        <exclude>**/DataSyncNamingStrategyIntegrationTest.java</exclude>
                         <exclude>**/StreamJdbcOutputSqlServerCrossDatabaseCaseTest.java</exclude>
                         <exclude>**/StreamJdbcOutputFieldMappingTest.java</exclude>
                         <exclude>**/DecisionExampleJobTest.java</exclude>

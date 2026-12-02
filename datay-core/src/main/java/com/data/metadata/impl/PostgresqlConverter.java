@@ -441,8 +441,10 @@ public class PostgresqlConverter implements TypeConverter {
 
     @Override
     public String generateTableDDL(TableMeta table) {
-        // PostgreSQL 自动建表统一使用小写表名/字段名，避免未加引号时被数据库折叠后与内存元数据不一致
-        String tableName = table.getTable().toLowerCase(Locale.ROOT);
+        // 未开启引用时 PostgreSQL 自动建表统一使用小写表名/字段名，避免未加引号时被数据库折叠后与内存元数据不一致；
+        // 数据迁移指定命名策略时按原样引用，保留调用方给定的大小写。
+        boolean quoted = table.isQuoteIdentifiers();
+        String tableName = quoted ? quoteIdentifier(table.getTable()) : table.getTable().toLowerCase(Locale.ROOT);
         StringBuilder ddl = new StringBuilder("CREATE TABLE ")
             .append(table.getSchema())
             .append(".")
@@ -453,17 +455,21 @@ public class PostgresqlConverter implements TypeConverter {
         List<String> primaryKeys = new ArrayList<>();
 
         for (ColumnMeta col : table.columns()) {
-            String columnName = col.getName().toLowerCase(Locale.ROOT);
-            String columnDDL = generateColumnDDL(col);
+            String columnName = quoted ? quoteIdentifier(col.getName()) : "\"" + col.getName().toLowerCase(Locale.ROOT) + "\"";
+            String columnDDL = generateColumnDDL(table, col);
             columns.add("  " + columnDDL);
             if (col.isPrimaryKey()) {
-                primaryKeys.add("\"" + columnName + "\"");
+                primaryKeys.add(columnName);
             }
         }
 
-        // 处理主键约束
+        // 处理主键约束。引用模式下约束名也必须保留表名大小写，
+        // 否则同一 schema 下仅大小写不同的两张表会生成同名约束。
         if (!primaryKeys.isEmpty()) {
-            columns.add("  CONSTRAINT pk_" + tableName + " PRIMARY KEY (" + String.join(", ", primaryKeys) + ")");
+            String constraintName = quoted
+                ? quoteIdentifier("pk_" + table.getTable())
+                : "pk_" + table.getTable().toLowerCase(Locale.ROOT);
+            columns.add("  CONSTRAINT " + constraintName + " PRIMARY KEY (" + String.join(", ", primaryKeys) + ")");
         }
 
         ddl.append(String.join(",\n", columns));
@@ -480,11 +486,12 @@ public class PostgresqlConverter implements TypeConverter {
         ddl.append(";");
 
         // 表注释
+        String commentTable = quoted ? tableName : "\"" + table.getTable().toLowerCase(Locale.ROOT) + "\"";
         if (table.getComment() != null && !table.getComment().isEmpty()) {
             ddl
-                .append("\nCOMMENT ON TABLE \"")
-                .append(tableName)
-                .append("\" IS '")
+                .append("\nCOMMENT ON TABLE ")
+                .append(commentTable)
+                .append(" IS '")
                 .append(escapeComment(table.getComment()))
                 .append("';");
         }
@@ -492,12 +499,13 @@ public class PostgresqlConverter implements TypeConverter {
         // 列注释
         for (ColumnMeta col : table.columns()) {
             if (col.getComment() != null && !col.getComment().isEmpty()) {
+                String commentColumn = quoted ? quoteIdentifier(col.getName()) : "\"" + col.getName().toLowerCase(Locale.ROOT) + "\"";
                 ddl
-                    .append("\nCOMMENT ON COLUMN \"")
-                    .append(tableName)
-                    .append("\".\"")
-                    .append(col.getName().toLowerCase(Locale.ROOT))
-                    .append("\" IS '")
+                    .append("\nCOMMENT ON COLUMN ")
+                    .append(commentTable)
+                    .append(".")
+                    .append(commentColumn)
+                    .append(" IS '")
                     .append(escapeComment(col.getComment()))
                     .append("';");
             }
@@ -522,17 +530,35 @@ public class PostgresqlConverter implements TypeConverter {
         return null;
     }
 
+    private String qualifiedTableName(TableMeta tableMeta) {
+        String table = tableMeta.isQuoteIdentifiers() ? quoteIdentifier(tableMeta.getTable()) : tableMeta.getTable();
+        return tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + table : table;
+    }
+
+    @Override
+    public String generateColumnDDL(TableMeta table, ColumnMeta column) {
+        String ddl = generateColumnDDL(column);
+        if (table == null || !table.isQuoteIdentifiers()) {
+            return ddl;
+        }
+        int suffixIndex = ddl.indexOf("\" ", 1);
+        if (suffixIndex < 0) {
+            return ddl;
+        }
+        return quoteIdentifier(column.getName()) + ddl.substring(suffixIndex + 1);
+    }
+
     // 生成INSERT语句（append模式）
     public String generateInsertSQL(TableMeta tableMeta) {
         List<String> columnNames = new ArrayList<>();
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add("\"" + column.getName() + "\"");
+            columnNames.add(quoteIdentifier(column.getName()));
         }
 
         String columns = String.join(", ", columnNames);
         String placeholders = String.join(", ", Collections.nCopies(columnNames.size(), "?"));
 
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         return String.format("INSERT INTO %s (%s) VALUES (%s)", tableName, columns, placeholders);
     }
@@ -543,16 +569,16 @@ public class PostgresqlConverter implements TypeConverter {
         List<String> primaryKeyColumns = new ArrayList<>();
 
         for (ColumnMeta column : tableMeta.columns()) {
-            columnNames.add("\"" + column.getName() + "\"");
+            columnNames.add(quoteIdentifier(column.getName()));
             if (column.isPrimaryKey()) {
-                primaryKeyColumns.add("\"" + column.getName() + "\"");
+                primaryKeyColumns.add(quoteIdentifier(column.getName()));
             }
         }
 
         String columns = String.join(", ", columnNames);
         String placeholders = String.join(", ", Collections.nCopies(columnNames.size(), "?"));
 
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         // 如果没有主键，则回退到普通INSERT
         if (primaryKeyColumns.isEmpty()) {
@@ -587,13 +613,13 @@ public class PostgresqlConverter implements TypeConverter {
         List<String> allColumns = new ArrayList<>();
 
         for (ColumnMeta column : tableMeta.columns()) {
-            allColumns.add("\"" + column.getName() + "\"");
+            allColumns.add(quoteIdentifier(column.getName()));
             if (column.isPrimaryKey()) {
-                primaryKeyColumns.add("\"" + column.getName() + "\"");
+                primaryKeyColumns.add(quoteIdentifier(column.getName()));
             }
         }
 
-        String tableName = tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + tableMeta.getTable() : tableMeta.getTable();
+        String tableName = qualifiedTableName(tableMeta);
 
         // 如果有主键，使用主键作为WHERE条件
         if (!primaryKeyColumns.isEmpty()) {

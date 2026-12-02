@@ -155,6 +155,7 @@ export default defineComponent({
         const res = await dataSyncService().find(dataSyncId);
         res.updateTime = new Date(res.updateTime);
         res.createTime = new Date(res.createTime);
+        res.namingStrategy = res.namingStrategy || 'SOURCE';
         sourceDataSourceId.value = res.source;
         targetDataSourceId.value = res.target;
         dataSync.value = res;
@@ -176,6 +177,7 @@ export default defineComponent({
       retrieveDataSync(route.params.dataSyncId);
     } else {
       dataSync.value.type = 'FULL_SYNC';
+      dataSync.value.namingStrategy = 'SOURCE';
       dataSyncLoaded.value = true;
     }
 
