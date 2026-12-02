@@ -1,6 +1,7 @@
 package com.data.job.component;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.alibaba.fastjson2.JSONArray;
@@ -53,6 +54,35 @@ class StreamJdbcOutputColumnMappingTest {
         assertEquals("userid", mapping.get("UserId"), "header_map 的目标字段大小写不一致时应命中映射");
         assertEquals("created_at", mapping.get("created_at"), "header_map 的源字段大小写不一致时应命中映射");
         assertEquals("remark", mapping.get("remark"), "未配置映射的字段应按同名自动匹配");
+    }
+
+    @Test
+    void targetOnlyColumnsAreExcludedFromMapping() throws Exception {
+        StreamJdbcOutput output = new StreamJdbcOutput();
+
+        // 目标表多出 archive_flag（源表没有），它不能被映射，否则写入时会被绑定为 NULL
+        TableMeta target = table("target_table", "id", "user_name", "archive_flag");
+        FlowFile flowFile = flowFile(table("source_table", "id", "user_name"), row("id", 1L, "user_name", "alice"));
+
+        Map<String, String> mapping = buildColumnMapping(output, target, flowFile);
+
+        assertEquals("id", mapping.get("id"));
+        assertEquals("user_name", mapping.get("user_name"));
+        assertFalse(mapping.containsKey("archive_flag"), "目标表独有字段不应进入写入映射");
+    }
+
+    @Test
+    void configuredMappingToMissingSourceColumnIsExcluded() throws Exception {
+        StreamJdbcOutput output = new StreamJdbcOutput();
+        output.setHeader_map(List.of(Map.of("source", "not_exists", "target", "archive_flag")));
+
+        TableMeta target = table("target_table", "id", "archive_flag");
+        FlowFile flowFile = flowFile(table("source_table", "id"), row("id", 1L));
+
+        Map<String, String> mapping = buildColumnMapping(output, target, flowFile);
+
+        assertEquals("id", mapping.get("id"));
+        assertFalse(mapping.containsKey("archive_flag"), "映射到不存在的源字段时也不应写入");
     }
 
     @Test

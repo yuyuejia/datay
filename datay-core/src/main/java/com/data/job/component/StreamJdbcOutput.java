@@ -429,7 +429,10 @@ public class StreamJdbcOutput extends FlowComponent {
     private void migrateDataWithJDBC(Connection targetConn, TableMeta targetTable, FlowFile flowFile,
                                       String targetDbType, String eventType, Map<String, String> columnMapping)
         throws SQLException {
-        String writeSQL = DatabaseConverter.generateWriteSQL(targetDbType, targetTable, eventType);
+        // 只写入源端确实提供的字段：目标表独有的字段不参与 DML，
+        // 由数据库应用字段默认值，避免被显式写成 NULL。
+        TableMeta writeTable = resolveWriteTable(targetTable, columnMapping, eventType);
+        String writeSQL = DatabaseConverter.generateWriteSQL(targetDbType, writeTable, eventType);
         PreparedStatement deleteStmt = null;
         try {
             // 只有 UPDATE 才需要处理「主键变更」，避免 INSERT/DELETE 额外 prepared statement 开销
@@ -452,7 +455,7 @@ public class StreamJdbcOutput extends FlowComponent {
                         setDeleteParameters(deleteStmt, targetTable, record.getJSONObject("__before"), targetDbType, columnMapping);
                         deleteStmt.executeUpdate();
                     }
-                    setStatementParameters(targetStmt, targetTable, record, eventType, targetDbType, columnMapping);
+                    setStatementParameters(targetStmt, writeTable, record, eventType, targetDbType, columnMapping);
                     targetStmt.addBatch();
                     hasPendingBatch = true;
                 }
@@ -465,6 +468,58 @@ public class StreamJdbcOutput extends FlowComponent {
                 deleteStmt.close();
             }
         }
+    }
+
+    /**
+     * 构造实际参与写入的目标字段集合。
+     * <p>源表没有、目标表独有的字段（例如带默认值的 archive_flag）不参与 INSERT/UPDATE，
+     * 这样 INSERT 时数据库会应用字段默认值，而不是被绑定为 NULL。</p>
+     * <p>DELETE、没有任何可写字段、以及 UPDATE 缺少主键字段时保持原表结构，避免生成非法 SQL。</p>
+     */
+    private TableMeta resolveWriteTable(TableMeta targetTable, Map<String, String> columnMapping, String eventType) {
+        if ("DELETE".equals(eventType) || columnMapping == null || columnMapping.isEmpty()) {
+            return targetTable;
+        }
+
+        List<ColumnMeta> writableColumns = new ArrayList<>();
+        for (ColumnMeta column : targetTable.columns()) {
+            if (columnMapping.containsKey(column.getName())) {
+                writableColumns.add(column);
+            }
+        }
+        if (writableColumns.isEmpty() || writableColumns.size() == targetTable.columns().size()) {
+            return targetTable;
+        }
+        // UPDATE 生成 ON CONFLICT / 主键匹配条件时需要主键字段，缺失时退回完整字段集合
+        if ("UPDATE".equals(eventType) && !containsAllPrimaryKeys(writableColumns, targetTable)) {
+            return targetTable;
+        }
+
+        TableMeta writeTable = new TableMeta(targetTable.getTable(), writableColumns);
+        writeTable.setSchema(targetTable.getSchema());
+        writeTable.setCatalog(targetTable.getCatalog());
+        writeTable.setDbType(targetTable.getDbType());
+        writeTable.setTableType(targetTable.getTableType());
+        writeTable.setComment(targetTable.getComment());
+        writeTable.setOptions(targetTable.getOptions());
+        writeTable.setIndexes(targetTable.getIndexes());
+        return writeTable;
+    }
+
+    private boolean containsAllPrimaryKeys(List<ColumnMeta> columns, TableMeta table) {
+        for (ColumnMeta primaryKey : getPrimaryKeyColumns(table)) {
+            boolean found = false;
+            for (ColumnMeta column : columns) {
+                if (column.getName() != null && column.getName().equals(primaryKey.getName())) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -510,6 +565,8 @@ public class StreamJdbcOutput extends FlowComponent {
      * 构造目标字段 -> 源字段映射。
      * <p>header_map 中配置的字段名、目标表字段名、源数据字段名均忽略大小写匹配；
      * header_map 未配置映射的目标字段，回退为按同名字段（忽略大小写）自动匹配。</p>
+     * <p>只保留源端确实存在对应字段的映射：目标表独有字段（例如带默认值的 archive_flag）
+     * 不进入映射，写入时既不绑定参数、也不参与 SQL，从而让数据库使用字段默认值。</p>
      */
     private Map<String, String> buildColumnMapping(TableMeta targetTable, FlowFile flowFile) {
         Map<String, String> sourceColumns = resolveSourceColumns(flowFile);
@@ -524,7 +581,11 @@ public class StreamJdbcOutput extends FlowComponent {
                 sourceColumnName = targetColumnName;
             }
             String actualSourceColumn = sourceColumns.get(normalizeColumnName(sourceColumnName));
-            columnMapping.put(targetColumnName, actualSourceColumn == null ? sourceColumnName : actualSourceColumn);
+            if (actualSourceColumn == null) {
+                // 源端没有该字段：跳过映射，避免写入时把它显式置为 NULL 覆盖目标端默认值
+                continue;
+            }
+            columnMapping.put(targetColumnName, actualSourceColumn);
         }
         return columnMapping;
     }

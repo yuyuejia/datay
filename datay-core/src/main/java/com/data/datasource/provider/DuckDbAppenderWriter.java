@@ -57,6 +57,15 @@ public final class DuckDbAppenderWriter {
         if (connection == null || table == null || records == null || records.isEmpty()) {
             return false;
         }
+        // Appender 必须按目标表全部字段顺序写入，无法跳过源表没有的字段。
+        // 存在未映射字段时回退 SQL 写入，让数据库对缺失字段应用默认值，而不是写入 NULL。
+        if (columnMapping != null && table.columns() != null) {
+            for (ColumnMeta column : table.columns()) {
+                if (!columnMapping.containsKey(column.getName())) {
+                    return false;
+                }
+            }
+        }
 
         DuckDBConnection duckDBConnection;
         try {
