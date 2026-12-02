@@ -28,6 +28,32 @@ public interface JobInstanceRepository extends JpaRepository<JobInstance, String
 
     @SkipTenantFilter
     List<JobInstance> findByStatus(String status);
+
+    /**
+     * 查询指定状态、且对应任务类型匹配的顶层任务实例。
+     *
+     * <p>用于 master 启动对账时只获取运行中的实时任务，避免把所有批量任务的
+     * RUNNING 实例也加载出来再过滤。</p>
+     *
+     * @param status   任务状态
+     * @param taskType 任务类型（如 STREAM）
+     * @return 任务实例列表
+     */
+    @SkipTenantFilter
+    @Query(
+        """
+        select i from JobInstance i
+        where i.status = :status
+          and i.parentInstanceCode is null
+          and i.jobCode in (select t.jobId from ETLTask t where upper(t.type) = :taskType)
+        order by i.createTime asc
+        """
+    )
+    List<JobInstance> findTopLevelInstancesByStatusAndJobType(
+        @Param("status") String status,
+        @Param("taskType") String taskType
+    );
+
     /**
      * 根据任务代码和状态查询任务实例
      *

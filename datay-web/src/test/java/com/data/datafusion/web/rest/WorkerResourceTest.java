@@ -32,6 +32,8 @@ public class WorkerResourceTest {
 
     private WorkerLogForwardService workerLogForwardService;
 
+    private TaskManagementService taskManagementService;
+
     @TempDir
     Path tempDir;
 
@@ -39,7 +41,8 @@ public class WorkerResourceTest {
     public void setUp() {
         jobInstanceService = Mockito.mock(JobInstanceService.class);
         workerLogForwardService = Mockito.mock(WorkerLogForwardService.class);
-        workerResource = new WorkerResource(new TaskManagementService(), jobInstanceService, workerLogForwardService);
+        taskManagementService = Mockito.mock(TaskManagementService.class);
+        workerResource = new WorkerResource(taskManagementService, jobInstanceService, workerLogForwardService);
     }
 
     private Path writeLog(String dir, String fileName, String content) throws Exception {
@@ -250,6 +253,19 @@ public class WorkerResourceTest {
                 ),
                 Mockito.eq("Bearer jwt")
             );
+    }
+
+    @Test
+    public void testRunningStatusQueriesLocalExecutionMap() {
+        Mockito.when(taskManagementService.isTaskRunning("running-1")).thenReturn(true);
+
+        ResponseEntity<Map<String, Object>> response = workerResource.isJobInstanceRunning("running-1");
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals(Boolean.TRUE, response.getBody().get("success"));
+        assertEquals(Boolean.TRUE, response.getBody().get("running"));
+        assertEquals("running-1", response.getBody().get("instanceCode"));
+        Mockito.verify(taskManagementService).isTaskRunning("running-1");
     }
 
     @Test

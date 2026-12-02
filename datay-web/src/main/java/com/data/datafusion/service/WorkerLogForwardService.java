@@ -57,21 +57,29 @@ public class WorkerLogForwardService {
 
     private final HttpClient httpClient;
 
+    private final TaskManagementService taskManagementService;
+
     @Autowired
-    public WorkerLogForwardService(DeploymentProperties deploymentProperties, ObjectMapper objectMapper) {
-        this(deploymentProperties, objectMapper, WorkerNodeAddress.currentExecNode(), HTTP_CLIENT);
+    public WorkerLogForwardService(
+        DeploymentProperties deploymentProperties,
+        ObjectMapper objectMapper,
+        TaskManagementService taskManagementService
+    ) {
+        this(deploymentProperties, objectMapper, WorkerNodeAddress.currentExecNode(), HTTP_CLIENT, taskManagementService);
     }
 
     WorkerLogForwardService(
         DeploymentProperties deploymentProperties,
         ObjectMapper objectMapper,
         String currentExecNode,
-        HttpClient httpClient
+        HttpClient httpClient,
+        TaskManagementService taskManagementService
     ) {
         this.deploymentProperties = deploymentProperties;
         this.objectMapper = objectMapper;
         this.currentExecNode = currentExecNode;
         this.httpClient = httpClient;
+        this.taskManagementService = taskManagementService;
     }
 
     /**
@@ -89,6 +97,67 @@ public class WorkerLogForwardService {
             return false;
         }
         return !isCurrentNode(execNode);
+    }
+
+    /**
+     * 查询任务实例是否仍在执行节点运行。
+     *
+     * <p>本机实例直接查询执行线程池；其他节点通过 {@code execNode} 调用 worker 的
+     * {@code /api/worker/{instanceCode}/running}。当网络或执行节点异常、无法确认时返回
+     * {@code null}，由调用方决定是否按停止处理。</p>
+     *
+     * @param jobInstance 任务实例
+     * @return true-仍在运行；false-确认未运行；null-无法确认
+     */
+    public Boolean isInstanceRunning(JobInstance jobInstance) {
+        if (jobInstance == null || !StringUtils.hasText(jobInstance.getInstanceCode())) {
+            return false;
+        }
+        String instanceCode = jobInstance.getInstanceCode().trim();
+        if (!isSafePathSegment(instanceCode)) {
+            return false;
+        }
+        if (!shouldForward(jobInstance, false)) {
+            return taskManagementService.isTaskRunning(instanceCode);
+        }
+
+        try {
+            Map<String, Object> body = forwardGet(
+                jobInstance.getExecNode(),
+                "/api/worker/" + instanceCode + "/running",
+                null,
+                null
+            );
+            Object running = body.get("running");
+            if (running instanceof Boolean value) {
+                return value;
+            }
+            if (running != null) {
+                return Boolean.parseBoolean(String.valueOf(running));
+            }
+            return null;
+        } catch (Exception e) {
+            LOG.warn(
+                "查询执行节点实例状态失败: instanceCode={}, execNode={}, error={}",
+                instanceCode,
+                jobInstance.getExecNode(),
+                e.getMessage()
+            );
+            return null;
+        }
+    }
+
+    /**
+     * 实例编码会拼入 worker 接口路径，拒绝包含路径分隔符的异常值。
+     */
+    private static boolean isSafePathSegment(String value) {
+        return (
+            StringUtils.hasText(value) &&
+            value.equals(value.trim()) &&
+            !value.contains("/") &&
+            !value.contains("\\") &&
+            !value.contains("..")
+        );
     }
 
     /**

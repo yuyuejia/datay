@@ -118,6 +118,23 @@ public class StartJobEventHandler implements Runnable {
     }
 
     /**
+     * 判断指定实例当前是否仍在本节点执行。
+     *
+     * <p>用于 master 启动对账时确认实时任务实例是否存活：只有实例已进入执行队列/线程池，
+     * 且尚未完成、未被停止时，才认为仍在运行。</p>
+     *
+     * @param instanceCode 任务实例代码
+     * @return 实例仍在本节点运行时返回 true
+     */
+    public static boolean isInstanceRunning(String instanceCode) {
+        if (instanceCode == null || instanceCode.isBlank()) {
+            return false;
+        }
+        TaskExecutionInfo taskInfo = runningTasks.get(instanceCode);
+        return taskInfo != null && !taskInfo.isCompleted() && !taskInfo.isStopped();
+    }
+
+    /**
      * 停止指定任务
      * @param instanceCode 任务实例代码
      * @return 是否成功停止

@@ -20,6 +20,16 @@ public class TaskManagementService {
     public TaskManagementService() {}
 
     /**
+     * 判断指定实例当前是否仍在本节点执行。
+     *
+     * @param instanceCode 任务实例代码
+     * @return 实例仍在本节点运行时返回 true
+     */
+    public boolean isTaskRunning(String instanceCode) {
+        return StartJobEventHandler.isInstanceRunning(instanceCode);
+    }
+
+    /**
      * 停止指定任务
      * @param instanceCode 任务实例代码
      * @return 是否成功停止

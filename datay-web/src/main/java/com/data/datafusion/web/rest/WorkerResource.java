@@ -162,6 +162,31 @@ public class WorkerResource {
         };
     }
 
+    /**
+     * {@code GET  /worker/{instanceCode}/running} : 查询实例是否仍在本节点执行。
+     *
+     * <p>集群模式下 master 启动对账时按任务实例的 {@code execNode} 调用该接口，
+     * 判断实时任务是否真的还在运行，避免仅凭数据库状态做出错误恢复。</p>
+     *
+     * @param instanceCode the instance code of the job instance to check.
+     * @return {@code 200 (OK)} with the running flag.
+     */
+    @GetMapping("/{instanceCode}/running")
+    public ResponseEntity<Map<String, Object>> isJobInstanceRunning(@PathVariable String instanceCode) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (!StringUtils.hasText(instanceCode)) {
+            result.put("success", false);
+            result.put("running", false);
+            result.put("message", "任务实例编码不能为空");
+            return ResponseEntity.badRequest().body(result);
+        }
+        boolean running = taskManagementService.isTaskRunning(instanceCode);
+        result.put("success", true);
+        result.put("instanceCode", instanceCode);
+        result.put("running", running);
+        return ResponseEntity.ok(result);
+    }
+
     //根据任务实例信息，获取对应的任务执行日志，支持增量获取日志文件内容
     @RequestMapping("/log")
     public ResponseEntity<Map<String, Object>> getTaskLog(

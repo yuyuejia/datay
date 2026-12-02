@@ -132,14 +132,66 @@ class WorkerLogForwardServiceTest {
         }
     }
 
+    @Test
+    void isInstanceRunningQueriesRemoteWorker() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/worker/instance-1/running", exchange -> {
+            byte[] body = "{\"success\":true,\"instanceCode\":\"instance-1\",\"running\":true}".getBytes(
+                StandardCharsets.UTF_8
+            );
+            exchange.getResponseHeaders().add("Content-Type", "application/json;charset=UTF-8");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+        });
+        server.start();
+
+        try {
+            WorkerLogForwardService service = service("master", "10.0.0.1:8080");
+            JobInstance instance = instance("127.0.0.1:" + server.getAddress().getPort());
+            instance.setInstanceCode("instance-1");
+
+            assertThat(service.isInstanceRunning(instance)).isTrue();
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void isInstanceRunningUsesLocalExecutionMap() {
+        TaskManagementService taskManagementService = org.mockito.Mockito.mock(TaskManagementService.class);
+        org.mockito.Mockito.when(taskManagementService.isTaskRunning("instance-1")).thenReturn(true);
+        WorkerLogForwardService service = service("master,worker", "10.0.0.1:8080", taskManagementService);
+        JobInstance instance = instance("10.0.0.1:8080");
+        instance.setInstanceCode("instance-1");
+
+        assertThat(service.isInstanceRunning(instance)).isTrue();
+        org.mockito.Mockito.verify(taskManagementService).isTaskRunning("instance-1");
+    }
+
+    @Test
+    void isInstanceRunningReturnsNullWhenWorkerUnavailable() {
+        WorkerLogForwardService service = service("master", "10.0.0.1:8080");
+        JobInstance instance = instance("127.0.0.1:1");
+        instance.setInstanceCode("instance-1");
+
+        assertThat(service.isInstanceRunning(instance)).isNull();
+    }
+
     private WorkerLogForwardService service(String mode, String currentNode) {
+        return service(mode, currentNode, new TaskManagementService());
+    }
+
+    private WorkerLogForwardService service(String mode, String currentNode, TaskManagementService taskManagementService) {
         DeploymentProperties deploymentProperties = new DeploymentProperties();
         deploymentProperties.setMode(mode);
         return new WorkerLogForwardService(
             deploymentProperties,
             new ObjectMapper(),
             currentNode,
-            HttpClient.newHttpClient()
+            HttpClient.newHttpClient(),
+            taskManagementService
         );
     }
 

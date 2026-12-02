@@ -138,6 +138,8 @@ public class SecurityConfiguration {
                     // 版本信息接口对外公开，便于部署平台与监控系统在未登录时探测应用版本
                     .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/version")).permitAll()
                     .requestMatchers(mvc.pattern("/api/admin/**")).hasAuthority(AuthoritiesConstants.ADMIN)
+                    // master 启动对账需要无用户上下文调用 worker 的实例运行状态查询；仅放行只读检测接口
+                    .requestMatchers(mvc.pattern(HttpMethod.GET, "/api/worker/*/running")).permitAll()
                     .requestMatchers(mvc.pattern("/api/**")).authenticated()
                     .requestMatchers(mvc.pattern("/v3/api-docs/**")).hasAuthority(AuthoritiesConstants.ADMIN)
                     .requestMatchers(mvc.pattern("/management/health")).permitAll()
