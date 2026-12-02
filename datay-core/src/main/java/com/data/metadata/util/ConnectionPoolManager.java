@@ -32,7 +32,7 @@ public class ConnectionPoolManager {
     private static final Map<String, List<java.sql.Driver>> registeredDrivers = new ConcurrentHashMap<>();
 
     // 默认连接池配置
-    private static final int DEFAULT_MAX_POOL_SIZE = 10;
+    private static final int DEFAULT_MAX_POOL_SIZE = 20;
     private static final int DEFAULT_MIN_IDLE = 2;
     private static final long DEFAULT_CONNECTION_TIMEOUT = 10000;
     private static final long DEFAULT_IDLE_TIMEOUT = 600000;
