@@ -37,6 +37,8 @@ public class ConnectionPoolManager {
     private static final long DEFAULT_CONNECTION_TIMEOUT = 10000;
     private static final long DEFAULT_IDLE_TIMEOUT = 600000;
     private static final long DEFAULT_MAX_LIFETIME = 1800000;
+    // 定期探活空闲连接，提前剔除被 NAT/防火墙静默断开的死连接；Hikari 要求不小于 30s
+    private static final long DEFAULT_KEEPALIVE_TIME = 30000;
 
 
     /**
@@ -208,6 +210,7 @@ public class ConnectionPoolManager {
         config.setConnectionTimeout(DEFAULT_CONNECTION_TIMEOUT);
         config.setIdleTimeout(DEFAULT_IDLE_TIMEOUT);
         config.setMaxLifetime(DEFAULT_MAX_LIFETIME);
+        config.setKeepaliveTime(DEFAULT_KEEPALIVE_TIME);
 
         if (testQuery != null && !testQuery.isBlank()) {
             config.setConnectionTestQuery(testQuery);
