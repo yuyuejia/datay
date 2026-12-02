@@ -26,6 +26,8 @@ public class FlowFile {
     public static final String ATTRIBUTE_TABLE_METADATA = "_tableMetadata";
     public static final String ATTRIBUTE_DATABASE = "_database";
     public static final String ATTRIBUTE_TABLE = "_table";
+    /** 调试模式下多表源组件写入的完整表名清单（JSON 数组字符串）。 */
+    public static final String ATTRIBUTE_DEBUG_TABLE_NAMES = "_debug_table_names";
     public static final String ATTRIBUTE_EVENT_TYPE = "_eventType";
     public static final String ATTRIBUTE_QUERY = "_query";
     public static final String ATTRIBUTE_SQL = "_sql";

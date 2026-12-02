@@ -1,5 +1,6 @@
 package com.data.job;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.data.metadata.TableMeta;
 import com.data.metadata.util.DBUtils;
@@ -126,6 +127,8 @@ public abstract class FlowComponent extends Component {
             logError("组件执行被中断:" + getName());
             throw new RuntimeException("组件执行被中断:" + getName());
         }
+        // 调试模式：多表源组件在每条 FlowFile 上声明完整表名清单，供下游调试获取表名
+        applyDebugTableNames(flowFile);
         // 合并当前FlowFile的状态到新的FlowFile，将状态传递下去
         FlowFile sourceFlowFile = currentFlowFile.get();
         if (!getOutput().isEmpty() && sourceFlowFile != null && !sourceFlowFile.getStatusMap().isEmpty()) {
@@ -158,6 +161,28 @@ public abstract class FlowComponent extends Component {
                 }
             }
         }
+    }
+
+    /**
+     * 调试模式下当前组件可输出的全部表名，供多表源组件覆盖。
+     * <p>返回 null 或数量不超过 1 时不写入调试属性。</p>
+     */
+    protected List<String> debugSourceTableNames() {
+        return null;
+    }
+
+    /**
+     * 调试模式下把多表源组件的完整表名清单写入 FlowFile，供下游组件调试时获取表名。
+     */
+    private void applyDebugTableNames(FlowFile flowFile) {
+        if (flowFile == null || getContext() == null || !getContext().isDebugMode()) {
+            return;
+        }
+        List<String> tableNames = debugSourceTableNames();
+        if (tableNames == null || tableNames.size() <= 1) {
+            return;
+        }
+        flowFile.setAttribute(FlowFile.ATTRIBUTE_DEBUG_TABLE_NAMES, JSON.toJSONString(tableNames));
     }
 
     private int countRows(FlowFile flowFile) {

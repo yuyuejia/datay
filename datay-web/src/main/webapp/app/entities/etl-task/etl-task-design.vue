@@ -632,6 +632,36 @@ const parseMetadataColumns = meta => {
     .filter(item => item.name);
 };
 
+const DEBUG_TABLE_NAMES_ATTR = '_debug_table_names';
+
+/**
+ * 解析多表源组件写入的调试表名清单，兼容 JSON 数组字符串和逗号分隔格式。
+ */
+const parseDebugTableNames = raw => {
+  if (raw === null || raw === undefined) {
+    return [];
+  }
+  if (Array.isArray(raw)) {
+    return raw.map(item => String(item).trim()).filter(Boolean);
+  }
+  const text = String(raw).trim();
+  if (!text) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed)) {
+      return parsed.map(item => String(item).trim()).filter(Boolean);
+    }
+  } catch {
+    // 兼容逗号分隔的旧格式
+  }
+  return text
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean);
+};
+
 const collectUpstreamTables = debugMap => {
   // name -> Map<字段名, 字段类型>
   const tableMap = new Map();
@@ -658,6 +688,8 @@ const collectUpstreamTables = debugMap => {
     if (!result) {
       return;
     }
+    // 多表源组件优先声明完整表名，避免调试仅采样第一张表时表名缺失
+    parseDebugTableNames(result.attributes?.[DEBUG_TABLE_NAMES_ATTR]).forEach(name => ensureTable(name));
     const tables = result.tables || [];
     if (tables.length > 0) {
       tables.forEach(table => {

@@ -78,6 +78,9 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     // 任一并发线程读取失败时，禁止推进增量水位
     private volatile boolean partitionReadFailed = false;
 
+    // 本次运行解析出的完整表清单，调试模式下写入 FlowFile 供下游获取表名
+    private volatile List<String> debugTableNames = List.of();
+
     protected AbstractJdbcInput() {
         setType(ComponentType.SOURCE);
     }
@@ -121,6 +124,7 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     @Override
     public void execute(FlowFile flowFile) {
         List<String> tables = parseTables();
+        this.debugTableNames = List.copyOf(tables);
         Map<String, String> incrColumns = parseIncrColumns(tables);
 
         // 加载增量同步状态
@@ -185,6 +189,14 @@ public abstract class AbstractJdbcInput extends FlowComponent {
             logInfo("数据库连接失败: " + e.getMessage());
             throw new RuntimeException("数据迁移失败", e);
         }
+    }
+
+    /**
+     * 调试模式下把本次运行解析出的完整表清单写入 FlowFile，供下游组件获取多表表名。
+     */
+    @Override
+    protected List<String> debugSourceTableNames() {
+        return debugTableNames;
     }
 
     /**

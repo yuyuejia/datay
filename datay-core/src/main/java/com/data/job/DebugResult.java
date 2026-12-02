@@ -38,6 +38,9 @@ public class DebugResult {
     // 单个属性值最大长度
     private static final int MAX_ATTRIBUTE_LENGTH = 1000;
 
+    // 调试表名清单属性最大长度：多表/整 schema 时表名可能很多，不能按普通属性截断
+    private static final int MAX_DEBUG_TABLE_NAMES_LENGTH = 200_000;
+
     public DebugResult() {}
 
     /**
@@ -193,7 +196,11 @@ public class DebugResult {
             if (attributes.containsKey(key)) {
                 continue;
             }
-            attributes.put(key, formatAttributeValue(entry.getValue()));
+            if (FlowFile.ATTRIBUTE_DEBUG_TABLE_NAMES.equals(key)) {
+                attributes.put(key, formatAttributeValue(entry.getValue(), MAX_DEBUG_TABLE_NAMES_LENGTH));
+            } else {
+                attributes.put(key, formatAttributeValue(entry.getValue()));
+            }
             if (attributes.size() >= MAX_ATTRIBUTES) {
                 break;
             }
@@ -201,6 +208,10 @@ public class DebugResult {
     }
 
     private String formatAttributeValue(Object value) {
+        return formatAttributeValue(value, MAX_ATTRIBUTE_LENGTH);
+    }
+
+    private String formatAttributeValue(Object value, int maxLength) {
         if (value == null) {
             return "null";
         }
@@ -210,8 +221,8 @@ public class DebugResult {
         } else {
             text = String.valueOf(value);
         }
-        if (text.length() > MAX_ATTRIBUTE_LENGTH) {
-            text = text.substring(0, MAX_ATTRIBUTE_LENGTH) + "...";
+        if (text.length() > maxLength) {
+            text = text.substring(0, maxLength) + "...";
         }
         return text;
     }

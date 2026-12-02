@@ -186,6 +186,9 @@ public class DorisArrowFlightInput extends FlowComponent {
     // 调试模式下当前组件已读取的行数，保证多表合计不超过采样上限
     private int debugRowsEmitted = 0;
 
+    // 本次运行解析出的完整表清单，调试模式下写入 FlowFile 供下游获取表名
+    private volatile List<String> debugTableNames = List.of();
+
     public DorisArrowFlightInput() {
         setType(ComponentType.SOURCE);
     }
@@ -208,6 +211,7 @@ public class DorisArrowFlightInput extends FlowComponent {
         try (Connection metaConnection = DBUtils.getConnection(sourceId)) {
             String dbType = DBUtils.getDBType(sourceId.getType(), sourceId.getUrl());
             List<String> tables = resolveTables(metaConnection);
+            this.debugTableNames = List.copyOf(tables);
             Map<String, String> incrColumns = resolveIncrColumns(tables);
             loadIncrStatus(incrColumns);
 
@@ -228,6 +232,14 @@ public class DorisArrowFlightInput extends FlowComponent {
         } catch (SQLException e) {
             throw new RuntimeException("Doris 元数据读取失败: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * 调试模式下把本次运行解析出的完整表清单写入 FlowFile，供下游组件获取多表表名。
+     */
+    @Override
+    protected List<String> debugSourceTableNames() {
+        return debugTableNames;
     }
 
     /**
