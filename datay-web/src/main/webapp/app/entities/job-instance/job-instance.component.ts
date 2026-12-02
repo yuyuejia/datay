@@ -162,11 +162,20 @@ export default defineComponent({
     };
     // 新增：终止任务实例
     const stopJobInstance = async () => {
-      if (!currentStopInstance.value) return;
+      const instance = currentStopInstance.value;
+      if (!instance?.instanceCode) {
+        alertService.showWarning('任务实例编码为空，无法终止');
+        return;
+      }
 
       try {
-        await jobInstanceService().stopJobInstance(currentStopInstance.value.instanceCode);
-        const message = `任务实例 ${currentStopInstance.value.instanceCode} 已成功终止`;
+        const result = await jobInstanceService().stopJobInstance(instance.instanceCode);
+        if (result?.success === false) {
+          alertService.showWarning(result.message || '任务实例已结束，无需终止');
+          closeStopDialog();
+          return;
+        }
+        const message = result?.message || `任务实例 ${instance.instanceCode} 已成功终止`;
         alertService.showInfo(message, { variant: 'success' });
         retrieveJobInstances(); // 刷新列表
         loadPanel.value?.reload?.();

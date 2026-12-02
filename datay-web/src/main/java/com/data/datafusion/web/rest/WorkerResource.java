@@ -24,6 +24,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
@@ -76,36 +77,89 @@ public class WorkerResource {
     }
 
     /**
-     * {@code POST  /job-instances/{instanceCode}/stop} : Stop a running job instance.
+     * {@code POST  /worker/{instanceCode}/stop} : Stop a running job instance.
+     *
+     * <p>终止是幂等操作：实例不存在、已结束或未在本节点运行时返回 {@code 409 (Conflict)} 和明确的提示信息，
+     * 不再使用 {@code 404}，避免前端把「实例已结束」误显示为「页面不存在」。</p>
      *
      * @param instanceCode the instance code of the job instance to stop.
-     * @return the {@link ResponseEntity} with status {@code 200 (OK)} if the job was stopped successfully,
-     * or with status {@code 404 (Not Found)} if the job instance is not running.
+     * @param headers request headers, used to forward the request to the execution node in cluster mode.
+     * @return {@code 200 (OK)} with a result body if the job was stopped, otherwise a conflict/error result.
      */
     @PostMapping("/{instanceCode}/stop")
-    public ResponseEntity<Void> stopJobInstance(@PathVariable String instanceCode) {
+    public ResponseEntity<Map<String, Object>> stopJobInstance(
+        @PathVariable String instanceCode,
+        @RequestHeader HttpHeaders headers
+    ) {
         LOG.debug("REST request to stop JobInstance : {}", instanceCode);
 
+        if (!StringUtils.hasText(instanceCode)) {
+            return ResponseEntity.badRequest().body(stopResult(false, "任务实例编码不能为空"));
+        }
+
         try {
+            boolean forwardedRequest = isForwardedRequest(headers);
+            JobInstance instance = forwardedRequest ? null : jobInstanceService.findOneJobInstanceByInstanceCode(instanceCode);
+
+            if (!forwardedRequest && instance == null) {
+                LOG.warn("Job instance not found: {}", instanceCode);
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(stopResult(false, "任务实例不存在或已被删除"));
+            }
+
+            // Master/worker 分离部署时，真正运行任务的是 worker 节点，必须把停止请求转发到执行节点。
+            if (!forwardedRequest && workerLogForwardService.shouldForward(instance, false)) {
+                WorkerLogForwardService.ForwardResult forwarded = workerLogForwardService.forwardPost(
+                    instance.getExecNode(),
+                    "/api/worker/" + instanceCode + "/stop",
+                    getAuthorization(headers)
+                );
+                if (forwarded.body().isEmpty()) {
+                    boolean success = forwarded.statusCode() >= 200 && forwarded.statusCode() < 300;
+                    return ResponseEntity.status(forwarded.statusCode())
+                        .body(stopResult(success, success ? "任务已终止" : "执行节点未返回终止结果"));
+                }
+                return ResponseEntity.status(forwarded.statusCode()).body(forwarded.body());
+            }
+
+            if (instance != null && !isStoppableStatus(instance.getStatus())) {
+                LOG.warn("Job instance is not running: instanceCode={}, status={}", instanceCode, instance.getStatus());
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(stopResult(false, "任务实例已结束，无需终止"));
+            }
+
             boolean stopped = taskManagementService.stopTask(instanceCode);
 
             if (stopped) {
                 LOG.info("Job instance stopped successfully: {}", instanceCode);
                 return ResponseEntity.ok()
-                    .headers(HeaderUtil.createAlert(applicationName, "Job instance stopped successfully", instanceCode))
-                    .build();
-            } else {
-                LOG.warn("Job instance not found or not running: {}", instanceCode);
-                return ResponseEntity.notFound()
-                    .headers(HeaderUtil.createAlert(applicationName, "Job instance not found or not running", instanceCode))
-                    .build();
+                    .headers(HeaderUtil.createAlert(applicationName, "任务已终止", instanceCode))
+                    .body(stopResult(true, "任务已终止"));
             }
+
+            LOG.warn("Job instance not stopped: {}", instanceCode);
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(stopResult(false, "任务已结束或无法终止"));
         } catch (Exception e) {
             LOG.error("Error stopping job instance: {}", instanceCode, e);
-            return ResponseEntity.internalServerError()
-                .headers(HeaderUtil.createAlert(applicationName, "Error stopping job instance: " + e.getMessage(), instanceCode))
-                .build();
+            return ResponseEntity.internalServerError().body(stopResult(false, "终止任务失败: " + e.getMessage()));
         }
+    }
+
+    private Map<String, Object> stopResult(boolean success, String message) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", success);
+        result.put("message", message);
+        return result;
+    }
+
+    /** 可终止的实例状态：运行中、启动中，以及尚未真正开始执行的排队/等待状态。 */
+    private boolean isStoppableStatus(String status) {
+        if (!StringUtils.hasText(status)) {
+            return false;
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "RUNNING", "STARTING", "APPENDING", "WAITING" -> true;
+            default -> false;
+        };
     }
 
     //根据任务实例信息，获取对应的任务执行日志，支持增量获取日志文件内容

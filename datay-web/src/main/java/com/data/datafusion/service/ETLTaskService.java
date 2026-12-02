@@ -562,11 +562,16 @@ public class ETLTaskService {
     @Transactional(readOnly = true)
     public Optional<ETLTaskDTO> findOne(String id) {
         LOG.debug("Request to get ETLTask : {}", id);
-        Optional<List<ETLNodeDTO>> etlNodeList = eTLNodeRepository.findAllByTaskId(String.valueOf(id)).map(eTLNodeMapper::toDto);
-        Optional<List<ETLEdgeDTO>> etlEdgeList = etlEdgeRepository.findAllByTaskId(String.valueOf(id)).map(etlEdgeMapper::toDto);
         Optional<ETLTaskDTO> etlTaskDto = eTLTaskRepository.findById(id).map(eTLTaskMapper::toDto);
-        etlTaskDto.get().setNodes(etlNodeList.get());
-        etlTaskDto.get().setEdges(etlEdgeList.get());
+        if (etlTaskDto.isEmpty()) {
+            return Optional.empty();
+        }
+        etlTaskDto
+            .get()
+            .setNodes(eTLNodeRepository.findAllByTaskId(String.valueOf(id)).map(eTLNodeMapper::toDto).orElse(Collections.emptyList()));
+        etlTaskDto
+            .get()
+            .setEdges(etlEdgeRepository.findAllByTaskId(String.valueOf(id)).map(etlEdgeMapper::toDto).orElse(Collections.emptyList()));
         return etlTaskDto;
     }
 

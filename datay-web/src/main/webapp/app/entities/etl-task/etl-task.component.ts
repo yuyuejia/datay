@@ -805,14 +805,22 @@ export default defineComponent({
         const results = await Promise.allSettled(
           runningInstances.map((instance: IJobInstance) => eTLTaskService().stopTaskInstance(instance.instanceCode)),
         );
-        const failedCount = results.filter(result => result.status === 'rejected').length;
+        const failedResults = results.filter(
+          result => result.status === 'rejected' || (result.status === 'fulfilled' && result.value?.success === false),
+        );
+        const failedCount = failedResults.length;
         const stoppedCount = runningInstances.length - failedCount;
+        const failureMessage = failedResults
+          .map(result =>
+            result.status === 'rejected' ? result.reason?.response?.data?.message || result.reason?.message : result.value?.message,
+          )
+          .find((message: string) => !!message);
         if (failedCount === 0) {
           alertService.showSuccess(`已终止 ${stoppedCount} 个运行中的实例`);
         } else if (stoppedCount > 0) {
           alertService.showWarning(`已终止 ${stoppedCount} 个实例，${failedCount} 个实例终止失败`);
         } else {
-          alertService.showError('终止失败，请稍后重试');
+          alertService.showError(failureMessage || '终止失败，请稍后重试');
         }
         await retrieveETLTasks();
       } catch (error) {

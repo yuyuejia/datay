@@ -177,8 +177,12 @@ export default class JobInstanceService {
   // 新增：终止任务实例
   stopJobInstance(instanceCode: string): Promise<any> {
     return new Promise<any>((resolve, reject) => {
+      if (!instanceCode) {
+        reject(new Error('任务实例编码为空，无法终止'));
+        return;
+      }
       axios
-        .post(`api/worker/${instanceCode}/stop`)
+        .post(`api/worker/${encodeURIComponent(instanceCode)}/stop`)
         .then(res => {
           resolve(res.data);
         })

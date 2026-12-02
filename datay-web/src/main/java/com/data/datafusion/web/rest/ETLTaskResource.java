@@ -414,7 +414,7 @@ public class ETLTaskResource {
         LOG.debug("REST request to get instances for ETLTask : {}", id);
         Optional<ETLTaskDTO> eTLTaskDTO = eTLTaskService.findOne(id);
         if (eTLTaskDTO.isEmpty()) {
-            throw new BadRequestAlertException("Entity not found", ENTITY_NAME, "idnotfound");
+            throw new BadRequestAlertException("任务不存在或已被删除", ENTITY_NAME, "idnotfound");
         }
         String jobId = eTLTaskDTO.get().getJobId();
         if (jobId == null) {

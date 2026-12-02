@@ -204,8 +204,12 @@ export default class ETLTaskService {
   /** 终止运行中的任务实例。 */
   stopTaskInstance(instanceCode: string): Promise<any> {
     return new Promise<any>((resolve, reject) => {
+      if (!instanceCode) {
+        reject(new Error('任务实例编码为空，无法终止'));
+        return;
+      }
       axios
-        .post(`api/worker/${instanceCode}/stop`)
+        .post(`api/worker/${encodeURIComponent(instanceCode)}/stop`)
         .then(res => {
           resolve(res.data);
         })

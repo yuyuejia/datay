@@ -134,7 +134,19 @@ describe('Alert Service test suite', () => {
     expect(ElMessage).toHaveBeenCalledTimes(1);
     expect(ElMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: '该页面不存在.',
+        message: '请求的资源不存在.',
+        type: 'error',
+      }),
+    );
+  });
+
+  it('should prefer the server message when http status = 404', () => {
+    alertService.showHttpError({ status: 404, data: { message: '任务实例不存在或已被删除' } });
+
+    expect(ElMessage).toHaveBeenCalledTimes(1);
+    expect(ElMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: '任务实例不存在或已被删除',
         type: 'error',
       }),
     );

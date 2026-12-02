@@ -252,6 +252,54 @@ public class WorkerResourceTest {
             );
     }
 
+    @Test
+    public void testStopMissingInstanceReturnsConflict() {
+        Mockito.when(jobInstanceService.findOneJobInstanceByInstanceCode("missing")).thenReturn(null);
+
+        ResponseEntity<Map<String, Object>> response = workerResource.stopJobInstance("missing", new HttpHeaders());
+
+        assertEquals(409, response.getStatusCode().value());
+        assertEquals(Boolean.FALSE, response.getBody().get("success"));
+        assertEquals("任务实例不存在或已被删除", response.getBody().get("message"));
+    }
+
+    @Test
+    public void testStopFinishedInstanceReturnsConflict() {
+        JobInstance finished = new JobInstance();
+        finished.setInstanceCode("finished-1");
+        finished.setStatus("SUCCESSFUL");
+        Mockito.when(jobInstanceService.findOneJobInstanceByInstanceCode("finished-1")).thenReturn(finished);
+
+        ResponseEntity<Map<String, Object>> response = workerResource.stopJobInstance("finished-1", new HttpHeaders());
+
+        assertEquals(409, response.getStatusCode().value());
+        assertEquals(Boolean.FALSE, response.getBody().get("success"));
+        assertEquals("任务实例已结束，无需终止", response.getBody().get("message"));
+    }
+
+    @Test
+    public void testStopForwardsToExecNode() throws Exception {
+        JobInstance running = new JobInstance();
+        running.setInstanceCode("running-1");
+        running.setStatus("RUNNING");
+        running.setExecNode("10.0.0.9:18081");
+        Mockito.when(jobInstanceService.findOneJobInstanceByInstanceCode("running-1")).thenReturn(running);
+        Mockito.when(workerLogForwardService.shouldForward(running, false)).thenReturn(true);
+        Map<String, Object> workerResult = Map.of("success", true, "message", "任务已终止");
+        Mockito.when(
+            workerLogForwardService.forwardPost("10.0.0.9:18081", "/api/worker/running-1/stop", "Bearer jwt")
+        ).thenReturn(new WorkerLogForwardService.ForwardResult(200, workerResult));
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, "Bearer jwt");
+
+        ResponseEntity<Map<String, Object>> response = workerResource.stopJobInstance("running-1", headers);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals(workerResult, response.getBody());
+        Mockito.verify(workerLogForwardService).forwardPost("10.0.0.9:18081", "/api/worker/running-1/stop", "Bearer jwt");
+    }
+
     private void withUserDir(ThrowingRunnable runnable) throws Exception {
         String originalUserDir = System.getProperty("user.dir");
         try {

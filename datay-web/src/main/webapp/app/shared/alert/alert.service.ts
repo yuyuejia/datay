@@ -82,9 +82,22 @@ export default class AlertService {
         break;
       }
 
-      case 404:
-        errorMessage = '该页面不存在.';
+      case 404: {
+        // 优先展示后端返回的具体原因（例如任务实例不存在），避免把接口 404 误报为「页面不存在」。
+        const arr = Object.keys(httpErrorResponse.headers ?? {});
+        for (const entry of arr) {
+          if (entry.toLowerCase().endsWith('app-error')) {
+            errorMessage = httpErrorResponse.headers[entry];
+          }
+        }
+        if (!errorMessage) {
+          errorMessage = httpErrorResponse.data?.detail || httpErrorResponse.data?.message;
+        }
+        if (!errorMessage) {
+          errorMessage = '请求的资源不存在.';
+        }
         break;
+      }
 
       default:
         errorMessage = httpErrorResponse.data?.message;

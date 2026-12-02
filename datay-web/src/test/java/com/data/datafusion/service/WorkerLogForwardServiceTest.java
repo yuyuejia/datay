@@ -94,6 +94,44 @@ class WorkerLogForwardServiceTest {
         }
     }
 
+    @Test
+    void forwardPostCallsWorkerStopEndpoint() throws Exception {
+        AtomicReference<String> method = new AtomicReference<>();
+        AtomicReference<String> forwarded = new AtomicReference<>();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/worker/instance-1/stop", exchange -> {
+            method.set(exchange.getRequestMethod());
+            forwarded.set(exchange.getRequestHeaders().getFirst(WorkerLogForwardService.FORWARDED_HEADER));
+            byte[] body = "{\"success\":true,\"message\":\"任务已终止\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json;charset=UTF-8");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+        });
+        server.start();
+
+        try {
+            WorkerLogForwardService service = service("master", "10.0.0.1:8080");
+            String workerNode = "127.0.0.1:" + server.getAddress().getPort();
+
+            WorkerLogForwardService.ForwardResult result = service.forwardPost(
+                workerNode,
+                "/api/worker/instance-1/stop",
+                "Bearer test-token"
+            );
+
+            assertThat(result.statusCode()).isEqualTo(200);
+            assertThat(result.body().get("success")).isEqualTo(true);
+            assertThat(result.body().get("message")).isEqualTo("任务已终止");
+            assertThat(method.get()).isEqualTo("POST");
+            assertThat(forwarded.get()).isEqualTo("1");
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private WorkerLogForwardService service(String mode, String currentNode) {
         DeploymentProperties deploymentProperties = new DeploymentProperties();
         deploymentProperties.setMode(mode);

@@ -13,11 +13,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -90,9 +92,38 @@ public class WorkerLogForwardService {
     }
 
     /**
+     * 跨节点转发后的响应，保留执行节点返回的状态码与 JSON 内容。
+     */
+    public record ForwardResult(int statusCode, Map<String, Object> body) {}
+
+    /**
      * 以 GET 方式请求执行节点的日志接口，并解析返回的 JSON。
      */
     public Map<String, Object> forwardGet(
+        String execNode,
+        String path,
+        Map<String, String> queryParams,
+        String authorization
+    ) throws IOException {
+        ForwardResult result = forward(HttpMethod.GET, execNode, path, queryParams, authorization);
+        if (result.statusCode() < 200 || result.statusCode() >= 300) {
+            throw new IOException("执行节点返回 HTTP " + result.statusCode());
+        }
+        if (result.body().isEmpty()) {
+            throw new IOException("执行节点返回了空日志数据");
+        }
+        return result.body();
+    }
+
+    /**
+     * 以 POST 方式把停止任务请求转发到实际执行任务的节点。
+     */
+    public ForwardResult forwardPost(String execNode, String path, String authorization) throws IOException {
+        return forward(HttpMethod.POST, execNode, path, null, authorization);
+    }
+
+    private ForwardResult forward(
+        HttpMethod method,
         String execNode,
         String path,
         Map<String, String> queryParams,
@@ -106,40 +137,34 @@ public class WorkerLogForwardService {
             .timeout(REQUEST_TIMEOUT)
             .header(HttpHeaders.ACCEPT, "application/json")
             .header(HttpHeaders.ACCEPT_ENCODING, "identity")
-            .header(FORWARDED_HEADER, "1")
-            .GET();
+            .header(FORWARDED_HEADER, "1");
         if (StringUtils.hasText(authorization)) {
             builder.header(HttpHeaders.AUTHORIZATION, authorization);
         }
+        builder.method(method.name(), HttpRequest.BodyPublishers.noBody());
 
-        LOG.debug("转发任务日志请求: {} -> {}", path, uri);
+        LOG.debug("转发请求到执行节点: {} {} -> {}", method, path, uri);
         HttpResponse<String> response;
         try {
             response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("转发任务日志请求被中断", e);
+            throw new IOException("转发请求被中断", e);
         }
 
-        int statusCode = response.statusCode();
-        if (statusCode < 200 || statusCode >= 300) {
-            throw new IOException("执行节点返回 HTTP " + statusCode + ": " + abbreviate(response.body()));
-        }
         String body = response.body();
-        if (!StringUtils.hasText(body)) {
-            throw new IOException("执行节点返回了空响应");
-        }
-        try {
-            Map<String, Object> result = objectMapper.readValue(body, new TypeReference<Map<String, Object>>() {});
-            if (result == null) {
-                throw new IOException("执行节点返回了空日志数据");
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (StringUtils.hasText(body)) {
+            try {
+                Map<String, Object> parsed = objectMapper.readValue(body, new TypeReference<Map<String, Object>>() {});
+                if (parsed != null) {
+                    result = parsed;
+                }
+            } catch (Exception e) {
+                result.put("message", abbreviate(body));
             }
-            return result;
-        } catch (IOException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IOException("执行节点返回的日志数据格式错误", e);
         }
+        return new ForwardResult(response.statusCode(), result);
     }
 
     private URI buildUri(String execNode, String path, Map<String, String> queryParams) {
