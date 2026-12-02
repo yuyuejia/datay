@@ -12,6 +12,15 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
+vi.mock('@/entities/etl-task/etl-task-directory.service', () => ({
+  default: vi.fn().mockImplementation(() => ({
+    retrieve: vi.fn().mockResolvedValue({ data: [] }),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+  })),
+}));
+
 vi.mock('@/shared/dataset/dataset.service', () => {
   const DatasetServiceMock = vi.fn().mockImplementation(() => ({
     list: listMock,
@@ -53,6 +62,7 @@ const mountList = () =>
       },
       stubs: {
         'font-awesome-icon': true,
+        'router-link': true,
         'el-table': true,
         'el-table-column': true,
         'el-dialog': true,
@@ -63,6 +73,8 @@ const mountList = () =>
         'el-tag': true,
         'el-empty': true,
         'el-switch': true,
+        'el-tree': true,
+        'el-tree-select': true,
         'el-form': true,
         'el-form-item': true,
         'el-radio-group': true,

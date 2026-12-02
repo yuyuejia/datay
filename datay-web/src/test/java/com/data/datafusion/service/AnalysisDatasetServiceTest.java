@@ -14,9 +14,12 @@ import static org.mockito.Mockito.when;
 import com.data.datafusion.domain.AnalysisDashboard;
 import com.data.datafusion.domain.AnalysisDataset;
 import com.data.datafusion.domain.DataApi;
+import com.data.datafusion.domain.ETLTaskDirectory;
+import com.data.datafusion.job.TaskConstants;
 import com.data.datafusion.repository.AnalysisDashboardRepository;
 import com.data.datafusion.repository.AnalysisDatasetRepository;
 import com.data.datafusion.repository.DataApiRepository;
+import com.data.datafusion.repository.ETLTaskDirectoryRepository;
 import com.data.datafusion.service.dashboard.AnalysisDatasetResolver;
 import com.data.datafusion.service.dashboard.DatasetQueryService;
 import com.data.datafusion.service.dto.AnalysisDatasetDTO;
@@ -42,6 +45,7 @@ class AnalysisDatasetServiceTest {
     private DatasetQueryService queryService;
     private RoleDatasetScopeService roleDatasetScopeService;
     private DatasetPersistenceService datasetPersistenceService;
+    private ETLTaskDirectoryRepository etlTaskDirectoryRepository;
     private AnalysisDatasetService service;
 
     @BeforeEach
@@ -53,6 +57,7 @@ class AnalysisDatasetServiceTest {
         queryService = mock(DatasetQueryService.class);
         roleDatasetScopeService = mock(RoleDatasetScopeService.class);
         datasetPersistenceService = mock(DatasetPersistenceService.class);
+        etlTaskDirectoryRepository = mock(ETLTaskDirectoryRepository.class);
         service = new AnalysisDatasetService(
             repository,
             dashboardRepository,
@@ -62,7 +67,8 @@ class AnalysisDatasetServiceTest {
             queryService,
             roleDatasetScopeService,
             new ObjectMapper(),
-            datasetPersistenceService
+            datasetPersistenceService,
+            etlTaskDirectoryRepository
         );
     }
 
@@ -148,6 +154,34 @@ class AnalysisDatasetServiceTest {
         assertThat(dimensions.get(0).path("dimensionModelCode").asText()).isEqualTo("dim_region");
         assertThat(dimensions.get(0).path("dimensionFieldNames")).hasSize(2);
         assertThat(dimensions.get(1).path("dimensionRole").asText()).isEqualTo("sales_region");
+    }
+
+    @Test
+    void shouldMoveDatasetIntoAnalysisDatasetDirectory() {
+        AnalysisDataset dataset = new AnalysisDataset();
+        dataset.setId("ds-1");
+        dataset.setName("订单明细");
+        ETLTaskDirectory directory = new ETLTaskDirectory().id("dir-1").taskType(TaskConstants.TASK_TYPE_ANALYSIS_DATASET);
+        when(repository.findById("ds-1")).thenReturn(Optional.of(dataset));
+        when(etlTaskDirectoryRepository.findById("dir-1")).thenReturn(Optional.of(directory));
+        when(repository.save(any(AnalysisDataset.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.moveToDirectory("ds-1", "dir-1");
+
+        assertThat(dataset.getDirectoryId()).isEqualTo("dir-1");
+    }
+
+    @Test
+    void shouldRejectDirectoryOfAnotherTaskTypeWhenMovingDataset() {
+        AnalysisDataset dataset = new AnalysisDataset();
+        dataset.setId("ds-1");
+        ETLTaskDirectory directory = new ETLTaskDirectory().id("dir-1").taskType(TaskConstants.TASK_TYPE_DATA_API);
+        when(repository.findById("ds-1")).thenReturn(Optional.of(dataset));
+        when(etlTaskDirectoryRepository.findById("dir-1")).thenReturn(Optional.of(directory));
+
+        assertThatThrownBy(() -> service.moveToDirectory("ds-1", "dir-1"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("目录与数据集类型不匹配");
     }
 
     @Test

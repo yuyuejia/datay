@@ -16,6 +16,8 @@ export interface AnalysisDataset {
   description?: string;
   type: AnalysisDatasetType;
   dataSourceId?: string;
+  /** 所属目录 id，对应 dp_etl_task_directory（task_type=ANALYSIS_DATASET）。 */
+  directoryId?: string;
   /** 与类型相关的定义 JSON 字符串，由后端规范化。 */
   definition?: string;
   /** 最近一次预览的列信息 JSON 字符串。 */

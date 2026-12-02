@@ -525,6 +525,12 @@ export default defineComponent({
         return;
       }
 
+      // 从目录树「在该目录下新建」进入时，默认归属到所选目录。
+      const queryDirectoryId = route.query.directoryId ? String(route.query.directoryId) : '';
+      if (queryDirectoryId) {
+        form.value.directoryId = queryDirectoryId;
+      }
+
       // 从数据源查询页携带 SQL 快速创建数据集。
       const prefillSql = route.query.sql ? String(route.query.sql) : '';
       const prefillDataSourceId = route.query.dataSourceId ? String(route.query.dataSourceId) : '';

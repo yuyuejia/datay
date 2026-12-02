@@ -17,6 +17,8 @@ public class AnalysisDashboardDTO implements Serializable {
     private String code;
     private String description;
     private String dataSourceId;
+    /** 所属目录 id，对应 dp_etl_task_directory（task_type=ANALYSIS_DASHBOARD）。 */
+    private String directoryId;
     private String spec;
     private String status;
     private String tenantId;
@@ -61,6 +63,14 @@ public class AnalysisDashboardDTO implements Serializable {
 
     public void setDataSourceId(String dataSourceId) {
         this.dataSourceId = dataSourceId;
+    }
+
+    public String getDirectoryId() {
+        return directoryId;
+    }
+
+    public void setDirectoryId(String directoryId) {
+        this.directoryId = directoryId;
     }
 
     public String getSpec() {
@@ -133,6 +143,10 @@ public class AnalysisDashboardDTO implements Serializable {
             "'" +
             ", status='" +
             getStatus() +
+            "'" +
+            ", directoryId='" +
+            getDirectoryId() +
+            "'" +
             "}"
         );
     }

@@ -3,9 +3,12 @@ package com.data.datafusion.service;
 import com.data.datafusion.domain.AnalysisDashboard;
 import com.data.datafusion.domain.AnalysisDataset;
 import com.data.datafusion.domain.DataApi;
+import com.data.datafusion.domain.ETLTaskDirectory;
+import com.data.datafusion.job.TaskConstants;
 import com.data.datafusion.repository.AnalysisDashboardRepository;
 import com.data.datafusion.repository.AnalysisDatasetRepository;
 import com.data.datafusion.repository.DataApiRepository;
+import com.data.datafusion.repository.ETLTaskDirectoryRepository;
 import com.data.datafusion.service.dashboard.AnalysisDatasetResolver;
 import com.data.datafusion.service.dashboard.DashboardSqlGuard;
 import com.data.datafusion.service.dashboard.DatasetQueryOptions;
@@ -17,12 +20,16 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.SQLException;
 import java.time.ZonedDateTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -32,6 +39,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * 分析数据集管理：指标数据集与 SQL 数据集的增删改查、定义校验和预览。
@@ -51,6 +59,7 @@ public class AnalysisDatasetService {
     private final RoleDatasetScopeService roleDatasetScopeService;
     private final ObjectMapper objectMapper;
     private final DatasetPersistenceService datasetPersistenceService;
+    private final ETLTaskDirectoryRepository etlTaskDirectoryRepository;
 
     public AnalysisDatasetService(
         AnalysisDatasetRepository repository,
@@ -61,7 +70,8 @@ public class AnalysisDatasetService {
         DatasetQueryService datasetQueryService,
         RoleDatasetScopeService roleDatasetScopeService,
         ObjectMapper objectMapper,
-        DatasetPersistenceService datasetPersistenceService
+        DatasetPersistenceService datasetPersistenceService,
+        ETLTaskDirectoryRepository etlTaskDirectoryRepository
     ) {
         this.repository = repository;
         this.dashboardRepository = dashboardRepository;
@@ -72,6 +82,7 @@ public class AnalysisDatasetService {
         this.roleDatasetScopeService = roleDatasetScopeService;
         this.objectMapper = objectMapper;
         this.datasetPersistenceService = datasetPersistenceService;
+        this.etlTaskDirectoryRepository = etlTaskDirectoryRepository;
     }
 
     public AnalysisDatasetDTO save(AnalysisDatasetDTO dto) {
@@ -100,6 +111,7 @@ public class AnalysisDatasetService {
         dto.setPersistEtlTaskId(null);
         dto.setPersistJobId(null);
         dto.setPersistRowCount(null);
+        normalizeDirectory(dto);
         datasetPersistenceService.validateConfig(dto);
         AnalysisDataset entity = repository.save(mapper.toEntity(dto));
         entity = datasetPersistenceService.sync(entity);
@@ -132,6 +144,11 @@ public class AnalysisDatasetService {
                     // 状态、摘要、时间与任务绑定只由服务端维护，不能信任客户端提交值。
                     copyPersistenceRuntimeState(existing, dto);
                 }
+                // directoryId 为 null 表示保持原目录不变；空字符串表示移动到未分类。
+                if (dto.getDirectoryId() == null) {
+                    dto.setDirectoryId(existing.getDirectoryId());
+                }
+                normalizeDirectory(dto);
                 datasetPersistenceService.validateConfig(dto);
                 AnalysisDataset entity = repository.save(mapper.toEntity(dto));
                 entity = datasetPersistenceService.sync(entity);
@@ -141,9 +158,43 @@ public class AnalysisDatasetService {
 
     @Transactional(readOnly = true)
     public Page<AnalysisDatasetDTO> findAll(Pageable pageable, String search) {
-        Page<AnalysisDatasetDTO> page = repository.findAll(buildSearchSpecification(search), pageable).map(mapper::toDto);
+        return findAll(pageable, search, null);
+    }
+
+    /**
+     * 分页查询数据集，可按名称/编码/描述搜索，并按目录（包含所有子孙目录）筛选。
+     */
+    @Transactional(readOnly = true)
+    public Page<AnalysisDatasetDTO> findAll(Pageable pageable, String search, String directoryId) {
+        Specification<AnalysisDataset> specification = buildSearchSpecification(search);
+        if (StringUtils.hasText(directoryId)) {
+            Set<String> directoryIds = collectDirectorySubtreeIds(directoryId);
+            specification = specification.and((root, query, criteriaBuilder) ->
+                directoryIds.isEmpty()
+                    ? criteriaBuilder.disjunction()
+                    : root.get("directoryId").in(directoryIds)
+            );
+        }
+        Page<AnalysisDatasetDTO> page = repository.findAll(specification, pageable).map(mapper::toDto);
         fillPublishedInfo(page.getContent());
         return page;
+    }
+
+    /**
+     * 收集目录及其所有子孙目录 ID。
+     */
+    private Set<String> collectDirectorySubtreeIds(String directoryId) {
+        Set<String> ids = new LinkedHashSet<>();
+        Deque<String> queue = new ArrayDeque<>();
+        queue.add(directoryId);
+        while (!queue.isEmpty()) {
+            String current = queue.poll();
+            if (!ids.add(current)) {
+                continue;
+            }
+            etlTaskDirectoryRepository.findByParentIdOrderBySortOrderAsc(current).forEach(child -> queue.add(child.getId()));
+        }
+        return ids;
     }
 
     @Transactional(readOnly = true)
@@ -183,6 +234,38 @@ public class AnalysisDatasetService {
         roleDatasetScopeService.deleteByDatasetId(id);
         repository.findById(id).ifPresent(datasetPersistenceService::cleanup);
         repository.deleteById(id);
+    }
+
+    /**
+     * 移动数据集到指定目录；{@code directoryId} 为空表示移动到未分类。
+     */
+    public AnalysisDatasetDTO moveToDirectory(String id, String directoryId) {
+        AnalysisDataset dataset = repository.findById(id).orElseThrow(() -> new IllegalArgumentException("数据集不存在: " + id));
+        String normalizedDirectoryId = StringUtils.hasText(directoryId) ? directoryId.trim() : null;
+        validateDirectory(normalizedDirectoryId);
+        dataset.setDirectoryId(normalizedDirectoryId);
+        dataset.setUpdateTime(ZonedDateTime.now());
+        return mapper.toDto(repository.save(dataset));
+    }
+
+    private void normalizeDirectory(AnalysisDatasetDTO dto) {
+        dto.setDirectoryId(StringUtils.hasText(dto.getDirectoryId()) ? dto.getDirectoryId().trim() : null);
+        validateDirectory(dto.getDirectoryId());
+    }
+
+    /**
+     * 校验数据集要归属的目录存在且属于分析数据集目录树。
+     */
+    private void validateDirectory(String directoryId) {
+        if (!StringUtils.hasText(directoryId)) {
+            return;
+        }
+        ETLTaskDirectory directory = etlTaskDirectoryRepository
+            .findById(directoryId)
+            .orElseThrow(() -> new IllegalArgumentException("目录不存在: " + directoryId));
+        if (!TaskConstants.TASK_TYPE_ANALYSIS_DATASET.equals(directory.getTaskType())) {
+            throw new IllegalArgumentException("目录与数据集类型不匹配: " + directoryId);
+        }
     }
 
     /**

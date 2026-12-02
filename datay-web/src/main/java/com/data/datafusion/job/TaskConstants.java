@@ -39,6 +39,12 @@ public final class TaskConstants {
     /** 数据服务目录类型（复用 ETL 任务目录表，通过 task_type 区分）。 */
     public static final String TASK_TYPE_DATA_API = "DATA_API";
 
+    /** 分析数据集目录类型（复用 ETL 任务目录表，通过 task_type 区分）。 */
+    public static final String TASK_TYPE_ANALYSIS_DATASET = "ANALYSIS_DATASET";
+
+    /** 分析看板目录类型（复用 ETL 任务目录表，通过 task_type 区分）。 */
+    public static final String TASK_TYPE_ANALYSIS_DASHBOARD = "ANALYSIS_DASHBOARD";
+
     public static final String TASK_STATUS_APPENDING = "APPENDING";
     public static final String TASK_STATUS_RUNNING = "RUNNING";
     public static final String TASK_STATUS_WAITING = "WAITING";

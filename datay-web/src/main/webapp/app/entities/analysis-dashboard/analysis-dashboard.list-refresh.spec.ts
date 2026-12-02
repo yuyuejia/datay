@@ -15,6 +15,15 @@ vi.mock('@/shared/dashboard/dashboard.service', () => ({
   },
 }));
 
+vi.mock('@/entities/etl-task/etl-task-directory.service', () => ({
+  default: vi.fn().mockImplementation(() => ({
+    retrieve: vi.fn().mockResolvedValue({ data: [] }),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+  })),
+}));
+
 const Designer = defineComponent({
   name: 'AnalysisDashboardDesigner',
   template: '<div class="designer-stub">designer</div>',
@@ -77,6 +86,9 @@ describe('AnalysisDashboard tab refresh', () => {
         stubs: {
           'font-awesome-icon': true,
           'app-modal': true,
+          'router-link': true,
+          'el-tree': true,
+          'el-tree-select': true,
         },
       },
     });

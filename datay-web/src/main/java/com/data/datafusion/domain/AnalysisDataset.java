@@ -89,6 +89,10 @@ public class AnalysisDataset implements Serializable, TenantAware {
     @Column(name = "data_source_id", length = 36)
     private String dataSourceId;
 
+    /** 所属目录 id，对应 dp_etl_task_directory（task_type=ANALYSIS_DATASET）。 */
+    @Column(name = "directory_id", length = 36)
+    private String directoryId;
+
     @Column(name = "definition")
     private String definition;
 
@@ -214,6 +218,14 @@ public class AnalysisDataset implements Serializable, TenantAware {
 
     public void setDataSourceId(String dataSourceId) {
         this.dataSourceId = dataSourceId;
+    }
+
+    public String getDirectoryId() {
+        return directoryId;
+    }
+
+    public void setDirectoryId(String directoryId) {
+        this.directoryId = directoryId;
     }
 
     public String getDefinition() {
@@ -399,6 +411,8 @@ public class AnalysisDataset implements Serializable, TenantAware {
             getType() +
             "', status='" +
             getStatus() +
+            "', directoryId='" +
+            getDirectoryId() +
             "', tenantId='" +
             getTenantId() +
             "'}"

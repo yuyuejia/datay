@@ -1,17 +1,24 @@
 package com.data.datafusion.service;
 
 import com.data.datafusion.domain.AnalysisDashboard;
+import com.data.datafusion.domain.ETLTaskDirectory;
+import com.data.datafusion.job.TaskConstants;
 import com.data.datafusion.repository.AnalysisDashboardRepository;
+import com.data.datafusion.repository.ETLTaskDirectoryRepository;
 import com.data.datafusion.service.dashboard.DashboardDataService;
 import com.data.datafusion.service.dashboard.DashboardDimensionValidator;
 import com.data.datafusion.service.dashboard.DashboardSpecValidator;
 import com.data.datafusion.service.dto.AnalysisDashboardDTO;
 import com.data.datafusion.service.mapper.AnalysisDashboardMapper;
 import java.time.ZonedDateTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -21,6 +28,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * Service Implementation for managing {@link AnalysisDashboard}.
@@ -36,24 +44,28 @@ public class AnalysisDashboardService {
     private final DashboardSpecValidator specValidator;
     private final DashboardDimensionValidator dimensionValidator;
     private final DashboardDataService dashboardDataService;
+    private final ETLTaskDirectoryRepository etlTaskDirectoryRepository;
 
     public AnalysisDashboardService(
         AnalysisDashboardRepository repository,
         AnalysisDashboardMapper mapper,
         DashboardSpecValidator specValidator,
         DashboardDimensionValidator dimensionValidator,
-        DashboardDataService dashboardDataService
+        DashboardDataService dashboardDataService,
+        ETLTaskDirectoryRepository etlTaskDirectoryRepository
     ) {
         this.repository = repository;
         this.mapper = mapper;
         this.specValidator = specValidator;
         this.dimensionValidator = dimensionValidator;
         this.dashboardDataService = dashboardDataService;
+        this.etlTaskDirectoryRepository = etlTaskDirectoryRepository;
     }
 
     public AnalysisDashboardDTO save(AnalysisDashboardDTO dto) {
         LOG.debug("Request to save AnalysisDashboard : {}", dto);
         validate(dto);
+        normalizeDirectory(dto);
         dto.setCode(resolveCode(dto.getCode(), null));
 
         ZonedDateTime now = ZonedDateTime.now();
@@ -79,6 +91,11 @@ public class AnalysisDashboardService {
                 dto.setTenantId(existing.getTenantId());
                 dto.setCreateTime(existing.getCreateTime());
                 dto.setUpdateTime(ZonedDateTime.now());
+                // directoryId 为 null 表示保持原目录不变；空字符串表示移动到未分类。
+                if (dto.getDirectoryId() == null) {
+                    dto.setDirectoryId(existing.getDirectoryId());
+                }
+                normalizeDirectory(dto);
                 dto.setCode(resolveCode(dto.getCode() == null || dto.getCode().isBlank() ? existing.getCode() : dto.getCode(), id));
                 if (dto.getStatus() == null || dto.getStatus().isBlank()) {
                     dto.setStatus(existing.getStatus() == null ? AnalysisDashboard.STATUS_ENABLED : existing.getStatus());
@@ -92,9 +109,43 @@ public class AnalysisDashboardService {
 
     @Transactional(readOnly = true)
     public Page<AnalysisDashboardDTO> findAll(Pageable pageable, String search) {
-        LOG.debug("Request to get all AnalysisDashboards with search: {}", search);
-        Page<AnalysisDashboard> page = repository.findAll(buildSearchSpecification(search), pageable);
+        return findAll(pageable, search, null);
+    }
+
+    /**
+     * 分页查询看板，可按名称/编码/描述搜索，并按目录（包含所有子孙目录）筛选。
+     */
+    @Transactional(readOnly = true)
+    public Page<AnalysisDashboardDTO> findAll(Pageable pageable, String search, String directoryId) {
+        LOG.debug("Request to get all AnalysisDashboards with search: {}, directoryId: {}", search, directoryId);
+        Specification<AnalysisDashboard> specification = buildSearchSpecification(search);
+        if (StringUtils.hasText(directoryId)) {
+            Set<String> directoryIds = collectDirectorySubtreeIds(directoryId);
+            specification = specification.and((root, query, criteriaBuilder) ->
+                directoryIds.isEmpty()
+                    ? criteriaBuilder.disjunction()
+                    : root.get("directoryId").in(directoryIds)
+            );
+        }
+        Page<AnalysisDashboard> page = repository.findAll(specification, pageable);
         return page.map(mapper::toDto).map(this::stripSpec);
+    }
+
+    /**
+     * 收集目录及其所有子孙目录 ID。
+     */
+    private Set<String> collectDirectorySubtreeIds(String directoryId) {
+        Set<String> ids = new LinkedHashSet<>();
+        Deque<String> queue = new ArrayDeque<>();
+        queue.add(directoryId);
+        while (!queue.isEmpty()) {
+            String current = queue.poll();
+            if (!ids.add(current)) {
+                continue;
+            }
+            etlTaskDirectoryRepository.findByParentIdOrderBySortOrderAsc(current).forEach(child -> queue.add(child.getId()));
+        }
+        return ids;
     }
 
     @Transactional(readOnly = true)
@@ -113,6 +164,18 @@ public class AnalysisDashboardService {
         LOG.debug("Request to delete AnalysisDashboard : {}", id);
         dashboardDataService.evictDashboardCache(id);
         repository.deleteById(id);
+    }
+
+    /**
+     * 移动看板到指定目录；{@code directoryId} 为空表示移动到未分类。
+     */
+    public AnalysisDashboardDTO moveToDirectory(String id, String directoryId) {
+        AnalysisDashboard dashboard = repository.findById(id).orElseThrow(() -> new IllegalArgumentException("看板不存在: " + id));
+        String normalizedDirectoryId = StringUtils.hasText(directoryId) ? directoryId.trim() : null;
+        validateDirectory(normalizedDirectoryId);
+        dashboard.setDirectoryId(normalizedDirectoryId);
+        dashboard.setUpdateTime(ZonedDateTime.now());
+        return mapper.toDto(repository.save(dashboard));
     }
 
     /**
@@ -224,6 +287,26 @@ public class AnalysisDashboardService {
         }
         if (dto.getSpec() == null || dto.getSpec().isBlank()) {
             throw new IllegalArgumentException("看板定义不能为空");
+        }
+    }
+
+    private void normalizeDirectory(AnalysisDashboardDTO dto) {
+        dto.setDirectoryId(StringUtils.hasText(dto.getDirectoryId()) ? dto.getDirectoryId().trim() : null);
+        validateDirectory(dto.getDirectoryId());
+    }
+
+    /**
+     * 校验看板要归属的目录存在且属于分析看板目录树。
+     */
+    private void validateDirectory(String directoryId) {
+        if (!StringUtils.hasText(directoryId)) {
+            return;
+        }
+        ETLTaskDirectory directory = etlTaskDirectoryRepository
+            .findById(directoryId)
+            .orElseThrow(() -> new IllegalArgumentException("目录不存在: " + directoryId));
+        if (!TaskConstants.TASK_TYPE_ANALYSIS_DASHBOARD.equals(directory.getTaskType())) {
+            throw new IllegalArgumentException("目录与看板类型不匹配: " + directoryId);
         }
     }
 

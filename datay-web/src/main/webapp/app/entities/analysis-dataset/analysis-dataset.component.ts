@@ -1,6 +1,6 @@
-import { type Ref, computed, defineComponent, inject, onActivated, onMounted, onUnmounted, ref, watch } from 'vue';
+import { type Ref, computed, defineComponent, inject, nextTick, onActivated, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 
 import { useAlertService } from '@/shared/alert/alert.service';
 import { useDateFormat } from '@/shared/composables';
@@ -8,7 +8,20 @@ import CronExpressionSelector from '@/components/CronExpressionSelector.vue';
 import DataSourceSelector from '@/components/DataSourceSelector.vue';
 import DatasetService from '@/shared/dataset/dataset.service';
 import DataApiService from '@/entities/data-api/data-api.service';
+import ETLTaskDirectoryService from '@/entities/etl-task/etl-task-directory.service';
+import { ETLTaskDirectory, type IETLTaskDirectory } from '@/shared/model/etl-task-directory.model';
 import type { AnalysisDataset, DatasetPersistWriteMode } from '@/shared/dataset/types';
+
+/** 分析数据集目录复用 ETL 任务目录表，通过 task_type 区分。 */
+const DIRECTORY_TASK_TYPE = 'ANALYSIS_DATASET';
+
+interface IDirectoryTreeNode {
+  id: string;
+  label: string;
+  type: 'directory';
+  data: IETLTaskDirectory;
+  children?: IDirectoryTreeNode[];
+}
 
 interface DataSourceSelection {
   dataSourceId?: string;
@@ -36,6 +49,7 @@ export default defineComponent({
     const service = new DatasetService();
     const dataApiService = new DataApiService();
     const dateFormat = useDateFormat();
+    const etlTaskDirectoryService = inject('etlTaskDirectoryService', () => new ETLTaskDirectoryService());
 
     const datasets: Ref<AnalysisDataset[]> = ref([]);
     const isFetching = ref(false);
@@ -61,10 +75,253 @@ export default defineComponent({
       persistCron: '',
     });
 
+    // ---------------- 数据集目录 ----------------
+
+    const directories: Ref<IETLTaskDirectory[]> = ref([]);
+    const directoryLoading = ref(false);
+    const selectedDirectoryId: Ref<string | null> = ref(null);
+    const treeProps = { children: 'children', label: 'label' };
+    const directoryTreeRef = ref<any>(null);
+
+    const compareDirectories = (a: IETLTaskDirectory, b: IETLTaskDirectory): number =>
+      (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || String(a.name || '').localeCompare(String(b.name || ''));
+
+    const directoryTree = computed<IDirectoryTreeNode[]>(() => {
+      const byParent = new Map<string, IETLTaskDirectory[]>();
+      directories.value.forEach(directory => {
+        const parentId = directory.parentId || '';
+        if (!byParent.has(parentId)) {
+          byParent.set(parentId, []);
+        }
+        byParent.get(parentId)!.push(directory);
+      });
+      const build = (parentId: string): IDirectoryTreeNode[] =>
+        (byParent.get(parentId) || [])
+          .slice()
+          .sort(compareDirectories)
+          .map(directory => {
+            const children = build(directory.id!);
+            const node: IDirectoryTreeNode = {
+              id: directory.id!,
+              label: directory.name || '',
+              type: 'directory',
+              data: directory,
+            };
+            if (children.length > 0) {
+              node.children = children;
+            }
+            return node;
+          });
+      return build('');
+    });
+
+    const siblingDirectories = (directory: IETLTaskDirectory): IETLTaskDirectory[] =>
+      directories.value
+        .filter(item => (item.parentId || '') === (directory.parentId || ''))
+        .slice()
+        .sort(compareDirectories);
+
+    const canMoveDirectory = (directory: IETLTaskDirectory, offset: number): boolean => {
+      const siblings = siblingDirectories(directory);
+      const index = siblings.findIndex(item => item.id === directory.id);
+      const targetIndex = index + offset;
+      return index >= 0 && targetIndex >= 0 && targetIndex < siblings.length;
+    };
+
+    /** 在同一父目录下上移 / 下移，通过重排 sortOrder 持久化顺序。 */
+    const moveDirectory = async (directory: IETLTaskDirectory, offset: number) => {
+      const siblings = siblingDirectories(directory);
+      const index = siblings.findIndex(item => item.id === directory.id);
+      const targetIndex = index + offset;
+      if (index < 0 || targetIndex < 0 || targetIndex >= siblings.length) {
+        return;
+      }
+      const reordered = siblings.slice();
+      [reordered[index], reordered[targetIndex]] = [reordered[targetIndex], reordered[index]];
+      try {
+        await Promise.all(
+          reordered
+            .map((item, order) => ({ item, order }))
+            .filter(({ item, order }) => (item.sortOrder ?? -1) !== order)
+            .map(({ item, order }) => etlTaskDirectoryService().update({ ...item, sortOrder: order })),
+        );
+        await loadDirectories();
+      } catch (error: any) {
+        alertService.showHttpError(error.response);
+      }
+    };
+
+    /** 目录 ID -> 完整路径，用于表格「所属目录」列。 */
+    const directoryPathMap = computed(() => {
+      const byId = new Map(directories.value.filter(item => item.id).map(item => [item.id!, item]));
+      const paths = new Map<string, string>();
+      const resolve = (id: string, guard = new Set<string>()): string => {
+        if (paths.has(id)) {
+          return paths.get(id)!;
+        }
+        const directory = byId.get(id);
+        if (!directory || guard.has(id)) {
+          return '';
+        }
+        guard.add(id);
+        const name = directory.name || '';
+        const parentPath = directory.parentId ? resolve(directory.parentId, guard) : '';
+        const path = parentPath ? `${parentPath} / ${name}` : name;
+        paths.set(id, path);
+        return path;
+      };
+      directories.value.forEach(directory => {
+        if (directory.id) {
+          resolve(directory.id);
+        }
+      });
+      return paths;
+    });
+
+    const directoryPath = (dataset: AnalysisDataset): string =>
+      dataset.directoryId ? directoryPathMap.value.get(dataset.directoryId) || '-' : '未分类';
+
+    const loadDirectories = async () => {
+      directoryLoading.value = true;
+      try {
+        const res = await etlTaskDirectoryService().retrieve(DIRECTORY_TASK_TYPE);
+        directories.value = res.data || [];
+        if (selectedDirectoryId.value && !directories.value.some(item => item.id === selectedDirectoryId.value)) {
+          selectedDirectoryId.value = null;
+        }
+      } catch (error: any) {
+        alertService.showHttpError(error.response);
+      } finally {
+        directoryLoading.value = false;
+      }
+    };
+
+    const clearTreeSelection = () => {
+      nextTick(() => {
+        if (typeof directoryTreeRef.value?.setCurrentKey === 'function') {
+          directoryTreeRef.value.setCurrentKey(undefined);
+        }
+      });
+    };
+
+    const selectAllDatasets = () => {
+      selectedDirectoryId.value = null;
+      clearTreeSelection();
+    };
+
+    const handleDirectoryClick = (data: IDirectoryTreeNode) => {
+      selectedDirectoryId.value = data.id;
+    };
+
+    const directoryDialogVisible = ref(false);
+    const directoryDialogTitle = ref('新增目录');
+    const directoryForm: Ref<IETLTaskDirectory> = ref(new ETLTaskDirectory());
+    const editingDirectoryId: Ref<string | null> = ref(null);
+
+    const showAddDirectoryDialog = (parentId: string | null) => {
+      editingDirectoryId.value = null;
+      directoryDialogTitle.value = '新增目录';
+      directoryForm.value = new ETLTaskDirectory();
+      directoryForm.value.parentId = parentId;
+      directoryForm.value.taskType = DIRECTORY_TASK_TYPE;
+      directoryForm.value.sortOrder = 0;
+      directoryDialogVisible.value = true;
+    };
+
+    const showEditDirectoryDialog = (directory: IETLTaskDirectory) => {
+      editingDirectoryId.value = directory.id || null;
+      directoryDialogTitle.value = '重命名目录';
+      directoryForm.value = { ...directory };
+      directoryDialogVisible.value = true;
+    };
+
+    const saveDirectory = async () => {
+      if (!directoryForm.value.name || !directoryForm.value.name.trim()) {
+        alertService.showError('请输入目录名称');
+        return;
+      }
+      directoryForm.value.taskType = DIRECTORY_TASK_TYPE;
+      try {
+        if (editingDirectoryId.value) {
+          directoryForm.value.id = editingDirectoryId.value;
+          await etlTaskDirectoryService().update(directoryForm.value);
+        } else {
+          await etlTaskDirectoryService().create(directoryForm.value);
+        }
+        directoryDialogVisible.value = false;
+        alertService.showSuccess('目录保存成功');
+        await loadDirectories();
+      } catch (error: any) {
+        alertService.showHttpError(error.response);
+      }
+    };
+
+    const deleteDirectory = async (directory: IETLTaskDirectory) => {
+      try {
+        await ElMessageBox.confirm(
+          `确定要删除目录「${directory.name || ''}」吗？删除后该目录下的子目录与数据集将移动到未分类。`,
+          '删除目录',
+          {
+            confirmButtonText: '删除',
+            cancelButtonText: '取消',
+            type: 'warning',
+          },
+        );
+      } catch {
+        return;
+      }
+      try {
+        await etlTaskDirectoryService().delete(directory.id!);
+        if (selectedDirectoryId.value === directory.id) {
+          selectAllDatasets();
+        }
+        alertService.showSuccess('目录删除成功');
+        await loadDirectories();
+        await retrieve();
+      } catch (error: any) {
+        alertService.showHttpError(error.response);
+      }
+    };
+
+    const moveDialogVisible = ref(false);
+    const moveDataset: Ref<AnalysisDataset | null> = ref(null);
+    const moveTargetDirectoryId: Ref<string | null> = ref(null);
+
+    const openMoveDialog = (dataset: AnalysisDataset) => {
+      moveDataset.value = dataset;
+      moveTargetDirectoryId.value = dataset.directoryId || null;
+      moveDialogVisible.value = true;
+    };
+
+    const closeMoveDialog = () => {
+      moveDialogVisible.value = false;
+      moveDataset.value = null;
+      moveTargetDirectoryId.value = null;
+    };
+
+    const confirmMove = async () => {
+      if (!moveDataset.value?.id) {
+        return;
+      }
+      try {
+        await service.moveToDirectory(moveDataset.value.id, moveTargetDirectoryId.value || null);
+        alertService.showSuccess('数据集已移动');
+        closeMoveDialog();
+        await retrieve();
+      } catch (error: any) {
+        alertService.showHttpError(error.response);
+      }
+    };
+
     const retrieve = async () => {
       isFetching.value = true;
       try {
-        datasets.value = await service.list({ page: 0, size: 200, search: search.value });
+        datasets.value = await service.list({
+          page: 0,
+          size: 200,
+          search: search.value,
+          directoryId: selectedDirectoryId.value || undefined,
+        });
       } catch (err: any) {
         alertService.showHttpError(err.response);
       } finally {
@@ -80,8 +337,15 @@ export default defineComponent({
       searchTimer = setTimeout(retrieve, 300);
     });
 
+    watch(selectedDirectoryId, () => {
+      retrieve();
+    });
+
     let skipFirstActivation = true;
-    onMounted(retrieve);
+    onMounted(async () => {
+      await loadDirectories();
+      await retrieve();
+    });
     onActivated(() => {
       // 首次挂载由 onMounted 负责取数；之后从编辑页返回时刷新，避免 keep-alive 列表停留在旧数据。
       if (skipFirstActivation) {
@@ -99,7 +363,7 @@ export default defineComponent({
     const create = () =>
       router.push({
         name: 'AnalysisDatasetEdit',
-        query: {},
+        query: selectedDirectoryId.value ? { directoryId: selectedDirectoryId.value } : {},
       });
 
     const edit = (row: AnalysisDataset) =>
@@ -408,6 +672,9 @@ export default defineComponent({
         case 'persist':
           void openPersist(row);
           break;
+        case 'move':
+          openMoveDialog(row);
+          break;
         case 'delete':
           prepareRemove(row);
           break;
@@ -478,6 +745,33 @@ export default defineComponent({
       syncPersist,
       runPersist,
       handleRowCommand,
+      // 目录管理
+      directories,
+      directoryLoading,
+      directoryTree,
+      directoryTreeRef,
+      treeProps,
+      selectedDirectoryId,
+      directoryPath,
+      loadDirectories,
+      selectAllDatasets,
+      handleDirectoryClick,
+      directoryDialogVisible,
+      directoryDialogTitle,
+      directoryForm,
+      editingDirectoryId,
+      showAddDirectoryDialog,
+      showEditDirectoryDialog,
+      saveDirectory,
+      deleteDirectory,
+      canMoveDirectory,
+      moveDirectory,
+      moveDialogVisible,
+      moveDataset,
+      moveTargetDirectoryId,
+      openMoveDialog,
+      closeMoveDialog,
+      confirmMove,
       ...dateFormat,
     };
   },

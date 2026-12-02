@@ -7,10 +7,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.data.datafusion.domain.AnalysisDashboard;
+import com.data.datafusion.domain.AnalysisDataset;
 import com.data.datafusion.domain.DataApi;
 import com.data.datafusion.domain.ETLTask;
 import com.data.datafusion.domain.ETLTaskDirectory;
 import com.data.datafusion.job.TaskConstants;
+import com.data.datafusion.repository.AnalysisDashboardRepository;
+import com.data.datafusion.repository.AnalysisDatasetRepository;
 import com.data.datafusion.repository.DataApiRepository;
 import com.data.datafusion.repository.ETLTaskDirectoryRepository;
 import com.data.datafusion.repository.ETLTaskRepository;
@@ -29,6 +33,8 @@ class ETLTaskDirectoryServiceTest {
     private ETLTaskRepository etlTaskRepository;
     private JobRepository jobRepository;
     private DataApiRepository dataApiRepository;
+    private AnalysisDatasetRepository analysisDatasetRepository;
+    private AnalysisDashboardRepository analysisDashboardRepository;
     private ETLTaskDirectoryMapper mapper;
     private ETLTaskDirectoryService service;
 
@@ -38,8 +44,18 @@ class ETLTaskDirectoryServiceTest {
         etlTaskRepository = mock(ETLTaskRepository.class);
         jobRepository = mock(JobRepository.class);
         dataApiRepository = mock(DataApiRepository.class);
+        analysisDatasetRepository = mock(AnalysisDatasetRepository.class);
+        analysisDashboardRepository = mock(AnalysisDashboardRepository.class);
         mapper = new ETLTaskDirectoryMapperImpl();
-        service = new ETLTaskDirectoryService(directoryRepository, etlTaskRepository, jobRepository, dataApiRepository, mapper);
+        service = new ETLTaskDirectoryService(
+            directoryRepository,
+            etlTaskRepository,
+            jobRepository,
+            dataApiRepository,
+            analysisDatasetRepository,
+            analysisDashboardRepository,
+            mapper
+        );
     }
 
     @Test
@@ -62,15 +78,25 @@ class ETLTaskDirectoryServiceTest {
         ETLTaskDirectory child = new ETLTaskDirectory().id("child");
         ETLTask task = new ETLTask().id("task-1").directoryId("dir-1");
         DataApi dataApi = new DataApi().id("api-1").directoryId("dir-1");
+        AnalysisDataset dataset = new AnalysisDataset();
+        dataset.setId("dataset-1");
+        dataset.setDirectoryId("dir-1");
+        AnalysisDashboard dashboard = new AnalysisDashboard();
+        dashboard.setId("dashboard-1");
+        dashboard.setDirectoryId("dir-1");
         when(directoryRepository.findByParentIdOrderBySortOrderAsc("dir-1")).thenReturn(List.of(child));
         when(etlTaskRepository.findByDirectoryId("dir-1")).thenReturn(List.of(task));
         when(dataApiRepository.findByDirectoryId("dir-1")).thenReturn(List.of(dataApi));
+        when(analysisDatasetRepository.findByDirectoryId("dir-1")).thenReturn(List.of(dataset));
+        when(analysisDashboardRepository.findByDirectoryId("dir-1")).thenReturn(List.of(dashboard));
 
         service.delete("dir-1");
 
         assertThat(child.getParentId()).isNull();
         assertThat(task.getDirectoryId()).isNull();
         assertThat(dataApi.getDirectoryId()).isNull();
+        assertThat(dataset.getDirectoryId()).isNull();
+        assertThat(dashboard.getDirectoryId()).isNull();
         verify(directoryRepository).deleteById("dir-1");
     }
 
@@ -111,6 +137,32 @@ class ETLTaskDirectoryServiceTest {
         ETLTaskDirectoryDTO saved = service.save(dto);
 
         assertThat(saved.getTaskType()).isEqualTo(TaskConstants.TASK_TYPE_SHELL);
+    }
+
+    @Test
+    void shouldAcceptAnalysisDatasetDirectoryType() {
+        when(directoryRepository.save(any(ETLTaskDirectory.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ETLTaskDirectoryDTO dto = new ETLTaskDirectoryDTO();
+        dto.setName("分析数据集目录");
+        dto.setTaskType(TaskConstants.TASK_TYPE_ANALYSIS_DATASET);
+
+        ETLTaskDirectoryDTO saved = service.save(dto);
+
+        assertThat(saved.getTaskType()).isEqualTo(TaskConstants.TASK_TYPE_ANALYSIS_DATASET);
+    }
+
+    @Test
+    void shouldAcceptAnalysisDashboardDirectoryType() {
+        when(directoryRepository.save(any(ETLTaskDirectory.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ETLTaskDirectoryDTO dto = new ETLTaskDirectoryDTO();
+        dto.setName("分析看板目录");
+        dto.setTaskType(TaskConstants.TASK_TYPE_ANALYSIS_DASHBOARD);
+
+        ETLTaskDirectoryDTO saved = service.save(dto);
+
+        assertThat(saved.getTaskType()).isEqualTo(TaskConstants.TASK_TYPE_ANALYSIS_DASHBOARD);
     }
 
     @Test

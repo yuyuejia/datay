@@ -97,10 +97,11 @@ public class AnalysisDashboardResource {
     @GetMapping("")
     public ResponseEntity<List<AnalysisDashboardDTO>> getAllDashboards(
         @org.springdoc.core.annotations.ParameterObject Pageable pageable,
-        @RequestParam(value = "search", required = false) String search
+        @RequestParam(value = "search", required = false) String search,
+        @RequestParam(value = "directoryId", required = false) String directoryId
     ) {
-        LOG.debug("REST request to get a page of AnalysisDashboards with search: {}", search);
-        Page<AnalysisDashboardDTO> page = dashboardService.findAll(pageable, search);
+        LOG.debug("REST request to get a page of AnalysisDashboards with search: {}, directoryId: {}", search, directoryId);
+        Page<AnalysisDashboardDTO> page = dashboardService.findAll(pageable, search, directoryId);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
         return ResponseEntity.ok().headers(headers).body(page.getContent());
     }
@@ -121,6 +122,21 @@ public class AnalysisDashboardResource {
     public ResponseEntity<AnalysisDashboardDTO> getDashboard(@PathVariable("id") String id) {
         LOG.debug("REST request to get AnalysisDashboard : {}", id);
         return ResponseUtil.wrapOrNotFound(dashboardService.findOne(id));
+    }
+
+    /**
+     * {@code PATCH /api/analysis-dashboards/{id}/directory} : 把看板移动到指定目录。
+     * 请求体中的 {@code directoryId} 为 null 表示移动到未分类。
+     */
+    @PatchMapping("/{id}/directory")
+    public ResponseEntity<AnalysisDashboardDTO> moveDashboardToDirectory(@PathVariable("id") String id, @RequestBody Map<String, String> body) {
+        LOG.debug("REST request to move AnalysisDashboard to directory : {}, {}", id, body);
+        String directoryId = body == null ? null : body.get("directoryId");
+        try {
+            return ResponseEntity.ok().body(dashboardService.moveToDirectory(id, directoryId));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestAlertException(e.getMessage(), ENTITY_NAME, "invalidDirectory");
+        }
     }
 
     @DeleteMapping("/{id}")

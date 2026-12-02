@@ -8,6 +8,7 @@ export interface DatasetPageParams {
   page?: number;
   size?: number;
   search?: string;
+  directoryId?: string;
 }
 
 export interface DatasetPreviewPayload {
@@ -37,6 +38,7 @@ export default class DatasetService {
           page: params.page ?? 0,
           size: params.size ?? 200,
           search: params.search || undefined,
+          directoryId: params.directoryId || undefined,
         },
       })
       .then(res => res.data);
@@ -64,6 +66,11 @@ export default class DatasetService {
 
   remove(id: string): Promise<void> {
     return axios.delete(`${baseApiUrl}/${id}`).then(() => undefined);
+  }
+
+  /** 移动数据集到指定目录；directoryId 为 null 表示移动到未分类。 */
+  moveToDirectory(id: string, directoryId: string | null): Promise<AnalysisDataset> {
+    return axios.patch(`${baseApiUrl}/${id}/directory`, { directoryId }).then(res => res.data);
   }
 
   validate(dto: AnalysisDataset): Promise<AnalysisDataset> {

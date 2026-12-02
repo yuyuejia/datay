@@ -49,6 +49,10 @@ public class AnalysisDashboard implements Serializable, TenantAware {
     @Column(name = "data_source_id", length = 36)
     private String dataSourceId;
 
+    /** 所属目录 id，对应 dp_etl_task_directory（task_type=ANALYSIS_DASHBOARD）。 */
+    @Column(name = "directory_id", length = 36)
+    private String directoryId;
+
     @Column(name = "spec")
     private String spec;
 
@@ -139,6 +143,19 @@ public class AnalysisDashboard implements Serializable, TenantAware {
         this.dataSourceId = dataSourceId;
     }
 
+    public String getDirectoryId() {
+        return this.directoryId;
+    }
+
+    public AnalysisDashboard directoryId(String directoryId) {
+        this.setDirectoryId(directoryId);
+        return this;
+    }
+
+    public void setDirectoryId(String directoryId) {
+        this.directoryId = directoryId;
+    }
+
     public String getSpec() {
         return this.spec;
     }
@@ -221,6 +238,9 @@ public class AnalysisDashboard implements Serializable, TenantAware {
             "'" +
             ", status='" +
             getStatus() +
+            "'" +
+            ", directoryId='" +
+            getDirectoryId() +
             "'" +
             ", tenantId='" +
             getTenantId() +

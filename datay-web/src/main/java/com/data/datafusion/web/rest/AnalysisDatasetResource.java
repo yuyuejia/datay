@@ -21,6 +21,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -59,10 +60,11 @@ public class AnalysisDatasetResource {
     @GetMapping("")
     public ResponseEntity<List<AnalysisDatasetDTO>> getAllDatasets(
         @org.springdoc.core.annotations.ParameterObject Pageable pageable,
-        @RequestParam(value = "search", required = false) String search
+        @RequestParam(value = "search", required = false) String search,
+        @RequestParam(value = "directoryId", required = false) String directoryId
     ) {
-        LOG.debug("REST request to get a page of AnalysisDatasets with search: {}", search);
-        Page<AnalysisDatasetDTO> page = datasetService.findAll(pageable, search);
+        LOG.debug("REST request to get a page of AnalysisDatasets with search: {}, directoryId: {}", search, directoryId);
+        Page<AnalysisDatasetDTO> page = datasetService.findAll(pageable, search, directoryId);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
         return ResponseEntity.ok().headers(headers).body(page.getContent());
     }
@@ -113,6 +115,21 @@ public class AnalysisDatasetResource {
             );
         } catch (IllegalArgumentException e) {
             throw new BadRequestAlertException(e.getMessage(), ENTITY_NAME, "invalidDataset");
+        }
+    }
+
+    /**
+     * {@code PATCH /api/analysis-datasets/{id}/directory} : 把数据集移动到指定目录。
+     * 请求体中的 {@code directoryId} 为 null 表示移动到未分类。
+     */
+    @PatchMapping("/{id}/directory")
+    public ResponseEntity<AnalysisDatasetDTO> moveDatasetToDirectory(@PathVariable("id") String id, @RequestBody Map<String, String> body) {
+        LOG.debug("REST request to move AnalysisDataset to directory : {}, {}", id, body);
+        String directoryId = body == null ? null : body.get("directoryId");
+        try {
+            return ResponseEntity.ok().body(datasetService.moveToDirectory(id, directoryId));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestAlertException(e.getMessage(), ENTITY_NAME, "invalidDirectory");
         }
     }
 

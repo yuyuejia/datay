@@ -352,6 +352,7 @@ export default defineComponent({
     const name = ref('');
     const description = ref('');
     const status = ref('ENABLED');
+    const directoryId = ref('');
     const activePanel = ref<'datasets' | 'widgets' | 'filters'>('datasets');
     const propertyTab = ref<'basic' | 'custom' | 'interaction' | 'scene3d'>('basic');
     const dashboardSettingsVisible = ref(false);
@@ -2303,6 +2304,7 @@ export default defineComponent({
         name.value = dashboard.name || '';
         description.value = dashboard.description || '';
         status.value = dashboard.status || 'ENABLED';
+        directoryId.value = dashboard.directoryId || '';
         spec.value = ensureSpecShape(DashboardService.parseSpec(dashboard));
         spec.value.title = name.value;
         filterValues.value = initFilterValues(spec.value.filters);
@@ -2525,6 +2527,9 @@ export default defineComponent({
       const id = route.query.id ? String(route.query.id) : undefined;
       if (id) {
         await loadExisting(id);
+      } else if (route.query.directoryId) {
+        // 从看板目录树进入新建时，默认归属到所选目录。
+        directoryId.value = String(route.query.directoryId);
       }
       resetHistory();
     });
@@ -3649,6 +3654,7 @@ export default defineComponent({
           description: description.value,
           spec: JSON.stringify(spec.value),
           status: status.value,
+          directoryId: directoryId.value || undefined,
         };
         if (editingId.value) {
           await dashboardService.update(editingId.value, { ...payload, id: editingId.value });

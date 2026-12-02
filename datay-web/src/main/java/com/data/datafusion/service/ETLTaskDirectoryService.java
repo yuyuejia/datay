@@ -2,6 +2,8 @@ package com.data.datafusion.service;
 
 import com.data.datafusion.domain.ETLTaskDirectory;
 import com.data.datafusion.job.TaskConstants;
+import com.data.datafusion.repository.AnalysisDashboardRepository;
+import com.data.datafusion.repository.AnalysisDatasetRepository;
 import com.data.datafusion.repository.DataApiRepository;
 import com.data.datafusion.repository.ETLTaskDirectoryRepository;
 import com.data.datafusion.repository.ETLTaskRepository;
@@ -41,6 +43,10 @@ public class ETLTaskDirectoryService {
 
     private final DataApiRepository dataApiRepository;
 
+    private final AnalysisDatasetRepository analysisDatasetRepository;
+
+    private final AnalysisDashboardRepository analysisDashboardRepository;
+
     private final ETLTaskDirectoryMapper directoryMapper;
 
     public ETLTaskDirectoryService(
@@ -48,12 +54,16 @@ public class ETLTaskDirectoryService {
         ETLTaskRepository etlTaskRepository,
         JobRepository jobRepository,
         DataApiRepository dataApiRepository,
+        AnalysisDatasetRepository analysisDatasetRepository,
+        AnalysisDashboardRepository analysisDashboardRepository,
         ETLTaskDirectoryMapper directoryMapper
     ) {
         this.directoryRepository = directoryRepository;
         this.etlTaskRepository = etlTaskRepository;
         this.jobRepository = jobRepository;
         this.dataApiRepository = dataApiRepository;
+        this.analysisDatasetRepository = analysisDatasetRepository;
+        this.analysisDashboardRepository = analysisDashboardRepository;
         this.directoryMapper = directoryMapper;
     }
 
@@ -115,6 +125,8 @@ public class ETLTaskDirectoryService {
         etlTaskRepository.findByDirectoryId(id).forEach(task -> task.setDirectoryId(null));
         jobRepository.findByDirectoryId(id).forEach(job -> job.setDirectoryId(null));
         dataApiRepository.findByDirectoryId(id).forEach(dataApi -> dataApi.setDirectoryId(null));
+        analysisDatasetRepository.findByDirectoryId(id).forEach(dataset -> dataset.setDirectoryId(null));
+        analysisDashboardRepository.findByDirectoryId(id).forEach(dashboard -> dashboard.setDirectoryId(null));
         directoryRepository.deleteById(id);
     }
 
@@ -232,10 +244,14 @@ public class ETLTaskDirectoryService {
             !TaskConstants.ETL_TASK_KIND_STREAM.equals(normalized) &&
             !TaskConstants.TASK_TYPE_DAG.equals(normalized) &&
             !TaskConstants.TASK_TYPE_DATA_API.equals(normalized) &&
+            !TaskConstants.TASK_TYPE_ANALYSIS_DATASET.equals(normalized) &&
+            !TaskConstants.TASK_TYPE_ANALYSIS_DASHBOARD.equals(normalized) &&
             !TaskConstants.TASK_TYPE_SQL.equals(normalized) &&
             !TaskConstants.TASK_TYPE_SHELL.equals(normalized)
         ) {
-            throw new IllegalArgumentException("任务类型只能是 BATCH、STREAM、DAG、DATA_API、SQL 或 SHELL: " + taskType);
+            throw new IllegalArgumentException(
+                "任务类型只能是 BATCH、STREAM、DAG、DATA_API、ANALYSIS_DATASET、ANALYSIS_DASHBOARD、SQL 或 SHELL: " + taskType
+            );
         }
         return normalized;
     }

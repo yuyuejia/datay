@@ -19,6 +19,8 @@ public class AnalysisDatasetDTO implements Serializable {
     private String description;
     private String type;
     private String dataSourceId;
+    /** 所属目录 id，对应 dp_etl_task_directory（task_type=ANALYSIS_DATASET）。 */
+    private String directoryId;
     private String definition;
     private String fields;
     private String status;
@@ -113,6 +115,14 @@ public class AnalysisDatasetDTO implements Serializable {
 
     public void setDataSourceId(String dataSourceId) {
         this.dataSourceId = dataSourceId;
+    }
+
+    public String getDirectoryId() {
+        return directoryId;
+    }
+
+    public void setDirectoryId(String directoryId) {
+        this.directoryId = directoryId;
     }
 
     public String getDefinition() {
@@ -322,6 +332,8 @@ public class AnalysisDatasetDTO implements Serializable {
             getType() +
             "', status='" +
             getStatus() +
+            "', directoryId='" +
+            getDirectoryId() +
             "'}"
         );
     }

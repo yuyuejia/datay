@@ -10,6 +10,8 @@ export interface AnalysisDashboard {
   code?: string;
   description?: string;
   dataSourceId?: string;
+  /** 所属目录 id，对应 dp_etl_task_directory（task_type=ANALYSIS_DASHBOARD）。 */
+  directoryId?: string;
   spec?: string;
   status?: string;
   createTime?: string;
@@ -60,13 +62,16 @@ export interface DrillQuery {
  * 同时被主应用（设计 / 管理页）与独立看板页引用。
  */
 export default class DashboardService {
-  list(params: { page?: number; size?: number; search?: string } = {}): Promise<AnalysisDashboard[]> {
+  list(params: { page?: number; size?: number; search?: string; directoryId?: string } = {}): Promise<AnalysisDashboard[]> {
     const query: Record<string, any> = {
       page: params.page ?? 0,
       size: params.size ?? 20,
     };
     if (params.search) {
       query.search = params.search;
+    }
+    if (params.directoryId) {
+      query.directoryId = params.directoryId;
     }
     return axios.get(baseApiUrl, { params: query, headers: { 'Cache-Control': 'no-cache' } }).then(res => res.data);
   }
@@ -89,6 +94,11 @@ export default class DashboardService {
 
   remove(id: string): Promise<void> {
     return axios.delete(`${baseApiUrl}/${id}`).then(() => undefined);
+  }
+
+  /** 移动看板到指定目录；directoryId 为 null 表示移动到未分类。 */
+  moveToDirectory(id: string, directoryId: string | null): Promise<AnalysisDashboard> {
+    return axios.patch(`${baseApiUrl}/${id}/directory`, { directoryId }).then(res => res.data);
   }
 
   queryDataset(id: string, datasetId: string, filterValues?: FilterValues): Promise<DatasetResult> {

@@ -75,6 +75,8 @@
     <include file="config/liquibase/changelog/20261130000000_expand_data_sync_table_config.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261130010000_add_data_api_selected_columns.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261201000000_add_job_instance_load_index.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261202000000_add_analysis_dataset_directory.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261202010000_add_analysis_dashboard_directory.xml" relativeToChangelogFile="false"/>
     <!-- jhipster-needle-liquibase-add-changelog - JHipster will add liquibase changelogs here -->
     <!-- jhipster-needle-liquibase-add-constraints-changelog - JHipster will add liquibase constraints changelogs here -->
     <!-- jhipster-needle-liquibase-add-incremental-changelog - JHipster will add incremental liquibase changelogs here -->
