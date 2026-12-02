@@ -54,7 +54,17 @@
                   <el-option v-for="table in sourceTableOptions" :key="table" :value="table" :label="table" />
                 </el-select>
                 <span class="mapping-arrow">→</span>
-                <el-input v-model="mapping.target" clearable placeholder="目标表名" />
+                <el-select
+                  v-model="mapping.target"
+                  filterable
+                  allow-create
+                  default-first-option
+                  clearable
+                  :loading="loadingTargetTables"
+                  placeholder="目标表名"
+                >
+                  <el-option v-for="table in targetTableSelectOptions" :key="table" :value="table" :label="table" />
+                </el-select>
                 <el-button type="danger" link size="small" @click="removeTableMapping(index)">删除</el-button>
               </div>
               <el-button type="primary" size="small" @click="addTableMapping">添加映射</el-button>
@@ -217,6 +227,43 @@ const formData = reactive({
   maxRows: props.node?.data?.config?.maxRows || 20000,
   header_map: normalizeHeaderMap(props.node?.data?.config?.header_map),
   tableMapping: normalizeTableMapping(props.node?.data?.config?.tableMapping),
+});
+
+// 目标表清单：用于目标表名映射下拉选择
+const targetTableOptions = ref([]);
+const loadingTargetTables = ref(false);
+
+const loadTargetTables = async () => {
+  targetTableOptions.value = [];
+  if (!formData.sourceId || !formData.schema) {
+    return;
+  }
+  loadingTargetTables.value = true;
+  try {
+    const res = await dataSourceService.getTables(formData.sourceId, formData.schema);
+    const tables = Array.isArray(res?.data) ? res.data : [];
+    targetTableOptions.value = tables
+      .map(item => (typeof item === 'string' ? item : item?.table))
+      .map(name => String(name || '').trim())
+      .filter(Boolean);
+  } catch (error) {
+    console.error('获取目标表清单失败', error);
+  } finally {
+    loadingTargetTables.value = false;
+  }
+};
+
+watch([() => formData.sourceId, () => formData.schema], loadTargetTables, { immediate: true });
+
+const targetTableSelectOptions = computed(() => {
+  const tables = new Set(targetTableOptions.value);
+  formData.tableMapping.forEach(mapping => {
+    const name = (mapping.target || '').trim();
+    if (name) {
+      tables.add(name);
+    }
+  });
+  return Array.from(tables).sort((a, b) => a.localeCompare(b));
 });
 
 // 目标表字段：用于目标字段下拉选择
