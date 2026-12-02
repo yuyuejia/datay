@@ -26,6 +26,8 @@ public class DuckDBWrite extends FlowComponent {
     private String table;
     private String model;
     private String dbFile;
+    /** 把 DATE 列写成 TIMESTAMP，避免 Oracle DATE 的时分秒在写入 DuckDB 时丢失（数据比对场景）。 */
+    private boolean dateAsTimestamp;
 
     private final Map<String, TableMeta> tableMetaMap = new HashMap<>();
 
@@ -78,6 +80,7 @@ public class DuckDBWrite extends FlowComponent {
                         targetTable.setDbType("duckdb");
                         targetTable.setTable(table);
                         targetTable.setSchema("main");
+                        applyDateAsTimestamp(targetTable);
                     }else {
                         // 如果表元数据为空，根据JSONArray数据内容反推表元数据
                         targetTable = inferTableMetaFromJsonArray(flowFile, table);
@@ -204,6 +207,17 @@ public class DuckDBWrite extends FlowComponent {
         return false;
     }
 
+    private void applyDateAsTimestamp(TableMeta tableMeta) {
+        if (!dateAsTimestamp) {
+            return;
+        }
+        for (ColumnMeta column : tableMeta.columns()) {
+            if ("DATE".equalsIgnoreCase(column.getType())) {
+                column.setType("TIMESTAMP");
+            }
+        }
+    }
+
     // 自动注入方法
     public void setTable(String table) {
         this.table = table;
@@ -219,5 +233,13 @@ public class DuckDBWrite extends FlowComponent {
     
     public String getDbFile() {
         return dbFile;
+    }
+
+    public void setDateAsTimestamp(boolean dateAsTimestamp) {
+        this.dateAsTimestamp = dateAsTimestamp;
+    }
+
+    public boolean isDateAsTimestamp() {
+        return dateAsTimestamp;
     }
 }

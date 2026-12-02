@@ -233,8 +233,8 @@ public class DataCompareService {
 
         boolean compareDetail = isCompareDetail(task);
         List<TablePlan> plans = new ArrayList<>();
-        Map<String, List<String>> leftColumnCache = new HashMap<>();
-        Map<String, List<String>> rightColumnCache = new HashMap<>();
+        Map<String, TableMeta> leftTableCache = new HashMap<>();
+        Map<String, TableMeta> rightTableCache = new HashMap<>();
         for (int i = 0; i < tables.size(); i++) {
             DataCompareTableDTO table = tables.get(i);
             String leftTable = table.getLeftTable();
@@ -255,8 +255,10 @@ public class DataCompareService {
                 if (keyColumns.isEmpty()) {
                     throw new IllegalArgumentException("表 " + leftTable + " 的主键字段不能为空");
                 }
-                List<String> leftColumns = leftColumnCache.computeIfAbsent(leftTable, key -> readColumns(leftDataSource, leftSchema, key));
-                List<String> rightColumns = rightColumnCache.computeIfAbsent(rightTable, key -> readColumns(rightDataSource, rightSchema, key));
+                TableMeta leftMeta = leftTableCache.computeIfAbsent(leftTable, key -> readTableMeta(leftDataSource, leftSchema, key));
+                TableMeta rightMeta = rightTableCache.computeIfAbsent(rightTable, key -> readTableMeta(rightDataSource, rightSchema, key));
+                List<String> leftColumns = columnNames(leftMeta);
+                List<String> rightColumns = columnNames(rightMeta);
                 validateColumnsExist(keyColumns, leftColumns, rightColumns, "表 " + leftTable + " 的主键字段");
 
                 List<String> compareColumns = sqlBuilder.parseColumns(table.getCompareColumns());
@@ -273,7 +275,8 @@ public class DataCompareService {
                     keyColumns,
                     compareColumns,
                     Boolean.TRUE.equals(task.getIgnoreCase()),
-                    Boolean.TRUE.equals(task.getTrimWhitespace())
+                    Boolean.TRUE.equals(task.getTrimWhitespace()),
+                    temporalColumns(leftMeta, rightMeta)
                 );
                 exportSql = sqlBuilder.buildExportSql(
                     storage,
@@ -286,8 +289,8 @@ public class DataCompareService {
                 );
             } else {
                 // 仅记录数对比：不读取数据，但执行前校验两侧表存在，避免 ETL 启动后才失败。
-                leftColumnCache.computeIfAbsent(leftTable, key -> readColumns(leftDataSource, leftSchema, key));
-                rightColumnCache.computeIfAbsent(rightTable, key -> readColumns(rightDataSource, rightSchema, key));
+                leftTableCache.computeIfAbsent(leftTable, key -> readTableMeta(leftDataSource, leftSchema, key));
+                rightTableCache.computeIfAbsent(rightTable, key -> readTableMeta(rightDataSource, rightSchema, key));
                 compareSql = sqlBuilder.buildCountSummarySql(suffix);
                 exportSql = sqlBuilder.buildSummaryExportSql(
                     storage,
@@ -476,6 +479,8 @@ public class DataCompareService {
             leftWrite.put(".name", "DuckDBWrite");
             leftWrite.put("table", DataCompareSqlBuilder.tableName(DataCompareSqlBuilder.LOCAL_TABLE, suffix));
             leftWrite.put("model", "overwrite");
+            // 比对场景把 DATE 落成 TIMESTAMP，保留 Oracle DATE 的时分秒，避免与 MySQL DATETIME 比较时丢失时间
+            leftWrite.put("dateAsTimestamp", true);
             units.add(leftWrite);
 
             Map<String, Object> rightWrite = new LinkedHashMap<>();
@@ -483,6 +488,7 @@ public class DataCompareService {
             rightWrite.put(".name", "DuckDBWrite");
             rightWrite.put("table", DataCompareSqlBuilder.tableName(DataCompareSqlBuilder.RIGHT_TABLE, suffix));
             rightWrite.put("model", "overwrite");
+            rightWrite.put("dateAsTimestamp", true);
             units.add(rightWrite);
 
             Map<String, Object> compareSqlUnit = new LinkedHashMap<>();
@@ -588,20 +594,50 @@ public class DataCompareService {
         return schema.trim();
     }
 
-    private List<String> readColumns(DataSourceDTO dataSource, String schema, String table) {
+    private TableMeta readTableMeta(DataSourceDTO dataSource, String schema, String table) {
         validateIdentifier(table, "表名");
         DatasourceInfo info = DataSourceQueryService.toDatasourceInfo(dataSource);
         info.setDbschema(schema);
         try (Connection connection = DBUtils.getConnection(info)) {
-            TableMeta tableMeta = DBUtils.getTableMetaData(connection, schema, table);
-            List<String> columns = new ArrayList<>();
-            for (ColumnMeta column : tableMeta.columns()) {
-                columns.add(column.getName());
-            }
-            return columns;
+            return DBUtils.getTableMetaData(connection, schema, table);
         } catch (Exception e) {
             throw new IllegalArgumentException("读取表字段失败: " + schema + "." + table + " - " + e.getMessage(), e);
         }
+    }
+
+    private static List<String> columnNames(TableMeta tableMeta) {
+        List<String> columns = new ArrayList<>();
+        for (ColumnMeta column : tableMeta.columns()) {
+            columns.add(column.getName());
+        }
+        return columns;
+    }
+
+    /**
+     * 仅当两侧都是时间类型时才按 TIMESTAMP 归一化，避免把普通字符串误当作日期比较。
+     */
+    static Set<String> temporalColumns(TableMeta left, TableMeta right) {
+        Set<String> leftTemporal = temporalColumns(left);
+        leftTemporal.retainAll(temporalColumns(right));
+        return leftTemporal;
+    }
+
+    static Set<String> temporalColumns(TableMeta tableMeta) {
+        Set<String> result = new HashSet<>();
+        for (ColumnMeta column : tableMeta.columns()) {
+            if (isTemporalType(column.getType())) {
+                result.add(column.getName().toLowerCase(Locale.ROOT));
+            }
+        }
+        return result;
+    }
+
+    static boolean isTemporalType(String type) {
+        if (type == null || type.isBlank()) {
+            return false;
+        }
+        String normalized = type.trim().toUpperCase(Locale.ROOT);
+        return "DATE".equals(normalized) || normalized.startsWith("DATETIME") || normalized.startsWith("TIMESTAMP");
     }
 
     private List<String> deriveCompareColumns(List<String> leftColumns, List<String> rightColumns, List<String> keyColumns) {

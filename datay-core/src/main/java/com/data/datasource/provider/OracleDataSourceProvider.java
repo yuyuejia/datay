@@ -3,6 +3,7 @@ package com.data.datasource.provider;
 import com.data.datasource.DataSourceRegister;
 import com.data.datasource.DataSourceTypeDescriptor;
 import com.data.datasource.provider.jdbc.JdbcMetadata;
+import com.data.metadata.ColumnMeta;
 import com.data.metadata.DBType;
 import com.data.metadata.TableMeta;
 import java.sql.Connection;
@@ -67,6 +68,44 @@ public class OracleDataSourceProvider extends JdbcDataSourceProvider {
         return super.readQueryValue(rs, index, sqlType, typeName);
     }
 
+    /**
+     * Oracle JDBC 默认把 {@code CLOB} 读成 {@link java.sql.Clob}，直接参与 JSON 序列化或
+     * DuckDB 写入时会变成对象地址（如 {@code oracle.sql.CLOB@1a2b}），导致数据比对出现假差异。
+     * 这里统一转成字符串，BLOB 仍保留为 JDBC Blob，由下游按二进制读取。
+     */
+    @Override
+    public Object normalizeReadValue(ColumnMeta column, Object value) {
+        if (value instanceof java.sql.Clob) {
+            return clobToString((java.sql.Clob) value);
+        }
+        return value;
+    }
+
+    private static String clobToString(java.sql.Clob clob) {
+        try {
+            long length = clob.length();
+            if (length <= 0) {
+                return "";
+            }
+            if (length <= Integer.MAX_VALUE) {
+                return clob.getSubString(1, (int) length);
+            }
+        } catch (SQLException ignored) {
+            // 超长或驱动限制时退回流式读取
+        }
+        try (java.io.Reader reader = clob.getCharacterStream()) {
+            StringBuilder builder = new StringBuilder();
+            char[] buffer = new char[8192];
+            int read;
+            while ((read = reader.read(buffer)) != -1) {
+                builder.append(buffer, 0, read);
+            }
+            return builder.toString();
+        } catch (Exception e) {
+            return clob.toString();
+        }
+    }
+
     private static boolean isTimestampWithTimeZone(int sqlType, String typeName) {
         if (sqlType == Types.TIMESTAMP_WITH_TIMEZONE) {
             return true;
@@ -124,22 +163,66 @@ public class OracleDataSourceProvider extends JdbcDataSourceProvider {
 
     @Override
     public TableMeta getTableMeta(Connection conn, String schema, String table) throws SQLException {
-        TableMeta tableMeta = JdbcMetadata.readTableMeta(conn, null, schema, table);
+        TableMeta tableMeta = readTableMetaWithCaseFallback(conn, schema, table);
         tableMeta.setDbType(typeName());
         return tableMeta;
     }
 
     @Override
     public TableMeta getTableDetail(Connection conn, String schema, String table) throws SQLException {
-        TableMeta tableMeta = JdbcMetadata.readTableMeta(conn, null, schema, table);
+        TableMeta tableMeta = readTableMetaWithCaseFallback(conn, schema, table);
         tableMeta.setDbType(typeName());
-        tableMeta.setComment(JdbcMetadata.getTableComment(conn, null, schema, table));
-        tableMeta.setIndexes(JdbcMetadata.getTableIndexes(conn, null, schema, table));
+        tableMeta.setComment(JdbcMetadata.getTableComment(conn, null, tableMeta.getSchema(), tableMeta.getTable()));
+        tableMeta.setIndexes(JdbcMetadata.getTableIndexes(conn, null, tableMeta.getSchema(), tableMeta.getTable()));
         return tableMeta;
     }
 
     @Override
     public boolean tableExists(Connection conn, String schema, String table) throws SQLException {
-        return tableExists(conn, null, schema, table);
+        if (table == null || table.isBlank()) {
+            return false;
+        }
+        for (String schemaCandidate : identifierCandidates(schema)) {
+            for (String tableCandidate : identifierCandidates(table)) {
+                if (JdbcDataSourceProvider.tableExists(conn, null, schemaCandidate, tableCandidate)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Oracle 未加引号的标识符会折叠为大写，但 JDBC 元数据查询区分大小写。
+     * 因此对表结构读取也按「原值 -> 大写」依次尝试，兼容 MySQL 等源库传过来的小写表名。
+     */
+    private TableMeta readTableMetaWithCaseFallback(Connection conn, String schema, String table) throws SQLException {
+        SQLException lastError = null;
+        for (String schemaCandidate : identifierCandidates(schema)) {
+            for (String tableCandidate : identifierCandidates(table)) {
+                try {
+                    return JdbcMetadata.readTableMeta(conn, null, schemaCandidate, tableCandidate);
+                } catch (SQLException e) {
+                    // 当前大小写组合不存在时继续尝试，全部失败后抛出最后一次异常
+                    lastError = e;
+                }
+            }
+        }
+        if (lastError != null) {
+            throw lastError;
+        }
+        throw new SQLException("Table " + table + " not found.");
+    }
+
+    private static List<String> identifierCandidates(String identifier) {
+        List<String> candidates = new ArrayList<>(2);
+        candidates.add(identifier);
+        if (identifier != null && !identifier.isEmpty()) {
+            String upper = identifier.toUpperCase(Locale.ROOT);
+            if (!upper.equals(identifier)) {
+                candidates.add(upper);
+            }
+        }
+        return candidates;
     }
 }

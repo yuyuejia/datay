@@ -13,6 +13,12 @@ public class OracleConverter implements TypeConverter {
     private static final int ORACLE_VARCHAR2_MAX_BYTES = 4000;
     /** Oracle CHAR(n) 默认按字节计量，标准模式最大 2000 字节。 */
     private static final int ORACLE_CHAR_MAX_BYTES = 2000;
+    /** Oracle RAW(n) 最大 2000 字节。 */
+    private static final int ORACLE_RAW_MAX_BYTES = 2000;
+    /** Oracle NUMBER(p,s) 精度上限为 38。 */
+    private static final int ORACLE_NUMBER_MAX_PRECISION = 38;
+    /** MySQL utf8mb4 每个字符最多占 4 字节。 */
+    private static final int MYSQL_UTF8MB4_BYTES_PER_CHAR = 4;
 
     enum OracleType {
         VARCHAR2,
@@ -68,7 +74,9 @@ public class OracleConverter implements TypeConverter {
         commonDataType2ColumnType.put(AllDataType.VARCHAR.name(), OracleType.VARCHAR2.name());
         commonDataType2ColumnType.put(AllDataType.VARCHAR2.name(), OracleType.VARCHAR2.name());
         commonDataType2ColumnType.put(AllDataType.NVARCHAR.name(), OracleType.NVARCHAR2.name());
+        commonDataType2ColumnType.put(AllDataType.TINYTEXT.name(), OracleType.CLOB.name());
         commonDataType2ColumnType.put(AllDataType.TEXT.name(), OracleType.CLOB.name());
+        commonDataType2ColumnType.put(AllDataType.MEDIUMTEXT.name(), OracleType.CLOB.name());
         commonDataType2ColumnType.put(AllDataType.LONGTEXT.name(), OracleType.CLOB.name());
         commonDataType2ColumnType.put(AllDataType.CLOB.name(), OracleType.CLOB.name());
         commonDataType2ColumnType.put(AllDataType.NCLOB.name(), OracleType.NCLOB.name());
@@ -77,7 +85,9 @@ public class OracleConverter implements TypeConverter {
         commonDataType2ColumnType.put(AllDataType.BINARY.name(), OracleType.RAW.name());
         commonDataType2ColumnType.put(AllDataType.BYTEA.name(), OracleType.BLOB.name());
         commonDataType2ColumnType.put(AllDataType.VARBINARY.name(), OracleType.RAW.name());
+        commonDataType2ColumnType.put(AllDataType.TINYBLOB.name(), OracleType.BLOB.name());
         commonDataType2ColumnType.put(AllDataType.BLOB.name(), OracleType.BLOB.name());
+        commonDataType2ColumnType.put(AllDataType.MEDIUMBLOB.name(), OracleType.BLOB.name());
         commonDataType2ColumnType.put(AllDataType.LONGBLOB.name(), OracleType.BLOB.name());
 
         commonDataType2ColumnType.put(AllDataType.BIT.name(), OracleType.RAW.name());
@@ -112,44 +122,106 @@ public class OracleConverter implements TypeConverter {
         column.setDefaultValue(columnMeta.getDefaultValue());
         column.setComment(columnMeta.getComment());
         column.setPrimaryKey(columnMeta.isPrimaryKey());
-        // 无长度上限的 VARCHAR2/CHAR 不能生成 VARCHAR2(2147483647)：Oracle 标准模式上限为 4000 字节。
-        // 这里对所有源库兜底，避免源库类型上下文丢失（如经 DuckDB 中转）时生成非法 DDL。
-        if (
-            (OracleType.VARCHAR2.name().equals(type) || OracleType.CHAR.name().equals(type)) &&
-            column.getLength() == Integer.MAX_VALUE
-        ) {
-            fallbackToClobOrMaxVarchar2(column);
-        }
+        // 兜底修正目标类型自身在 Oracle 中的长度/精度上限，避免源库类型上下文丢失时生成非法 DDL。
+        applyOracleTypeBounds(column);
         return column;
+    }
+
+    /**
+     * 按 Oracle 的硬性上限修正列类型：
+     *
+     * <ul>
+     *   <li>{@code VARCHAR2/NVARCHAR2} 超过 4000 字节、{@code CHAR/NCHAR} 超过 2000 字节时降级；</li>
+     *   <li>{@code RAW} 超过 2000 字节时降级为 {@code BLOB}；</li>
+     *   <li>{@code NUMBER} 精度超过 38 时截断到 38，小数位不超过精度。</li>
+     * </ul>
+     */
+    private void applyOracleTypeBounds(ColumnMeta column) {
+        String type = column.getType();
+        if (type == null) {
+            return;
+        }
+        String typeUpper = type.toUpperCase();
+
+        if (typeUpper.startsWith(OracleType.NUMBER.name()) || typeUpper.startsWith("DECIMAL")) {
+            if (column.getPrecision() > ORACLE_NUMBER_MAX_PRECISION) {
+                column.setPrecision(ORACLE_NUMBER_MAX_PRECISION);
+            }
+            if (column.getScale() > 0) {
+                int precision = column.getPrecision();
+                if (precision > 0 && column.getScale() > precision) {
+                    column.setScale(precision);
+                } else if (column.getScale() > ORACLE_NUMBER_MAX_PRECISION) {
+                    column.setScale(ORACLE_NUMBER_MAX_PRECISION);
+                }
+            }
+            return;
+        }
+
+        if (OracleType.VARCHAR2.name().equals(typeUpper) || OracleType.NVARCHAR2.name().equals(typeUpper)) {
+            if (column.getLength() > ORACLE_VARCHAR2_MAX_BYTES) {
+                fallbackToClobOrMaxVarchar2(column);
+            }
+            return;
+        }
+
+        if (OracleType.CHAR.name().equals(typeUpper) || OracleType.NCHAR.name().equals(typeUpper)) {
+            int length = column.getLength();
+            if (length > ORACLE_CHAR_MAX_BYTES && length <= ORACLE_VARCHAR2_MAX_BYTES) {
+                column.setType(OracleType.VARCHAR2.name());
+            } else if (length > ORACLE_VARCHAR2_MAX_BYTES) {
+                fallbackToClobOrMaxVarchar2(column);
+            }
+            return;
+        }
+
+        if (OracleType.RAW.name().equals(typeUpper) && column.getLength() > ORACLE_RAW_MAX_BYTES) {
+            if (column.isPrimaryKey()) {
+                // BLOB 不能作为主键，主键列回退到 RAW 上限。
+                column.setLength(ORACLE_RAW_MAX_BYTES);
+            } else {
+                column.setType(OracleType.BLOB.name());
+                column.setLength(0);
+            }
+        }
     }
 
     @Override
     public ColumnMeta toTargetColumnType(ColumnMeta columnMeta, String sourceDbType) {
         ColumnMeta target = toTargetColumnType(columnMeta);
-        if (
-            PgCharacterLengthSupport.isCharacterLengthSource(sourceDbType) &&
-            PgCharacterLengthSupport.isCharacterSourceType(columnMeta.getType())
-        ) {
-            widenCharacterLengthToUtf8Bytes(target);
+        if (PgCharacterLengthSupport.isCharacterSourceType(columnMeta.getType())) {
+            if (PgCharacterLengthSupport.isCharacterLengthSource(sourceDbType)) {
+                widenCharacterLengthToUtf8Bytes(target, PgCharacterLengthSupport.UTF8_BYTES_PER_CHAR);
+            } else if (isMysql(sourceDbType)) {
+                // MySQL 的 VARCHAR(n)/CHAR(n) 中 n 是字符数，Oracle 默认按字节计量；
+                // utf8mb4 下每字符最多 4 字节，必须放大后再落 DDL，否则中文数据会触发 ORA-12899。
+                widenCharacterLengthToUtf8Bytes(target, MYSQL_UTF8MB4_BYTES_PER_CHAR);
+            }
         }
         return target;
     }
 
+    private static boolean isMysql(String sourceDbType) {
+        return sourceDbType != null && "mysql".equals(sourceDbType.trim().toLowerCase(java.util.Locale.ROOT));
+    }
+
     /**
-     * 把 PostgreSQL 系按字符数声明的长度扩大为 Oracle 默认的字节长度。
+     * 把按字符数声明的长度扩大为 Oracle 默认的字节长度。
      *
      * <ul>
-     *   <li>{@code VARCHAR(n)} -> {@code VARCHAR2(n*3)}，超过 4000 字节降级为 {@code CLOB}；</li>
-     *   <li>{@code CHAR(n)} -> {@code CHAR(n*3)}，超过 2000 字节降级为 {@code VARCHAR2}，
+     *   <li>{@code VARCHAR(n)} -> {@code VARCHAR2(n*bytesPerChar)}，超过 4000 字节降级为 {@code CLOB}；</li>
+     *   <li>{@code CHAR(n)} -> {@code CHAR(n*bytesPerChar)}，超过 2000 字节降级为 {@code VARCHAR2}，
      *       超过 4000 字节降级为 {@code CLOB}；</li>
      *   <li>无长度限制的 {@code varchar} 使用 {@code CLOB}，主键列回退为
      *       {@code VARCHAR2(4000)}（CLOB 不能作为主键）。</li>
      * </ul>
+     *
+     * @param bytesPerChar 源库单个字符在 UTF-8 下可能占用的最大字节数
      */
-    private void widenCharacterLengthToUtf8Bytes(ColumnMeta column) {
+    private void widenCharacterLengthToUtf8Bytes(ColumnMeta column, int bytesPerChar) {
         if (OracleType.CHAR.name().equals(column.getType())) {
             int charLength = column.getLength() > 0 ? column.getLength() : 1;
-            long bytes = PgCharacterLengthSupport.utf8Bytes(charLength);
+            long bytes = (long) charLength * bytesPerChar;
             if (bytes <= ORACLE_CHAR_MAX_BYTES) {
                 column.setLength((int) bytes);
             } else if (bytes <= ORACLE_VARCHAR2_MAX_BYTES) {
@@ -172,7 +244,7 @@ public class OracleConverter implements TypeConverter {
             return;
         }
 
-        long bytes = PgCharacterLengthSupport.utf8Bytes(length);
+        long bytes = (long) length * bytesPerChar;
         if (bytes <= ORACLE_VARCHAR2_MAX_BYTES) {
             column.setLength((int) bytes);
         } else {
@@ -353,23 +425,11 @@ public class OracleConverter implements TypeConverter {
 
         // 处理带有括号的类型（如NUMBER(10,2)）
         if (typeUpper.startsWith("NUMBER") || typeUpper.startsWith("DECIMAL")) {
-            // 处理精度和小数位
-            if (column.getPrecision() <= 0) {
-                sb.append(column.getType());
-            } else {
-                sb.append(column.getType()).append("(").append(column.getPrecision());
-                if (column.getScale() <= 0) {
-                    sb.append(")");
-                } else {
-                    sb.append(",").append(column.getScale()).append(")");
-                }
-            }
+            appendNumberType(sb, column, typeUpper);
         } else if (typeUpper.matches("CHAR|NCHAR|VARCHAR2|NVARCHAR2")) {
-            int length = column.getLength() > 0 ? column.getLength() : getDefaultLength(typeUpper);
-            sb.append(typeUpper).append("(").append(length).append(")");
+            appendCharacterType(sb, column, typeUpper);
         } else if ("RAW".equals(typeUpper)) {
-            int length = column.getLength() > 0 ? column.getLength() : getDefaultLength(typeUpper);
-            sb.append("RAW(").append(length).append(")");
+            appendRawType(sb, column);
         } else {
             sb.append(toSqlTypeName(typeUpper));
         }
@@ -384,6 +444,66 @@ public class OracleConverter implements TypeConverter {
 //        }
 
         return String.format("\"%s\" %s", column.getName().toUpperCase(), sb.toString());
+    }
+
+    /**
+     * 生成 NUMBER 类型定义，并保证精度不超过 Oracle 的 38 位。
+     */
+    private void appendNumberType(StringBuilder sb, ColumnMeta column, String typeUpper) {
+        int paren = typeUpper.indexOf('(');
+        String baseType = paren >= 0 ? typeUpper.substring(0, paren) : typeUpper;
+        int precision = column.getPrecision();
+        if (precision <= 0) {
+            // 类型本身已带参数（如 NUMBER(1)）时直接沿用，否则生成裸类型。
+            sb.append(paren >= 0 ? column.getType() : toSqlTypeName(baseType));
+            return;
+        }
+
+        precision = Math.min(precision, ORACLE_NUMBER_MAX_PRECISION);
+        sb.append(toSqlTypeName(baseType)).append("(").append(precision);
+        if (column.getScale() <= 0) {
+            sb.append(")");
+        } else {
+            sb.append(",").append(Math.min(column.getScale(), precision)).append(")");
+        }
+    }
+
+    /**
+     * 生成字符类型定义，超过 Oracle 上限时降级为 VARCHAR2/CLOB。
+     */
+    private void appendCharacterType(StringBuilder sb, ColumnMeta column, String typeUpper) {
+        boolean charType = "CHAR".equals(typeUpper) || "NCHAR".equals(typeUpper);
+        int maxLength = charType ? ORACLE_CHAR_MAX_BYTES : ORACLE_VARCHAR2_MAX_BYTES;
+        int length = column.getLength() > 0 ? column.getLength() : getDefaultLength(typeUpper);
+
+        if (length <= maxLength) {
+            sb.append(typeUpper).append("(").append(length).append(")");
+            return;
+        }
+        if (charType && length <= ORACLE_VARCHAR2_MAX_BYTES) {
+            sb.append(OracleType.VARCHAR2.name()).append("(").append(length).append(")");
+            return;
+        }
+        // CLOB 不能作为主键，主键列回退到最大 VARCHAR2。
+        if (column.isPrimaryKey()) {
+            sb.append(OracleType.VARCHAR2.name()).append("(").append(ORACLE_VARCHAR2_MAX_BYTES).append(")");
+        } else {
+            sb.append(OracleType.CLOB.name());
+        }
+    }
+
+    /**
+     * 生成 RAW 类型定义，超过 Oracle 2000 字节上限时降级为 BLOB。
+     */
+    private void appendRawType(StringBuilder sb, ColumnMeta column) {
+        int length = column.getLength() > 0 ? column.getLength() : getDefaultLength("RAW");
+        if (length <= ORACLE_RAW_MAX_BYTES) {
+            sb.append("RAW(").append(length).append(")");
+        } else if (column.isPrimaryKey()) {
+            sb.append("RAW(").append(ORACLE_RAW_MAX_BYTES).append(")");
+        } else {
+            sb.append(OracleType.BLOB.name());
+        }
     }
 
     private int getDefaultLength(String type) {

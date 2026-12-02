@@ -510,6 +510,10 @@ public class DBUtils {
         if (value instanceof java.sql.Timestamp) {
             return ((java.sql.Timestamp) value).toLocalDateTime();
         }
+        if (value instanceof java.sql.Date) {
+            // JDBC DATE 是本地墙上日期，写入 TIMESTAMP 时应取当天 00:00，而不是按 UTC 换算。
+            return ((java.sql.Date) value).toLocalDate().atStartOfDay();
+        }
         if (value instanceof java.util.Date) {
             return LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(((java.util.Date) value).getTime()), ZoneOffset.UTC);
         }

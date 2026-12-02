@@ -6,10 +6,40 @@ import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.data.datafusion.domain.DataCompareTask;
 import com.data.datafusion.service.dto.DataSourceDTO;
+import com.data.metadata.ColumnMeta;
+import com.data.metadata.TableMeta;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class DataCompareServiceTest {
+
+    @Test
+    void shouldOnlyNormalizeColumnsTemporalOnBothSides() {
+        TableMeta left = new TableMeta(
+            "t",
+            List.of(
+                new ColumnMeta("id", "BIGINT"),
+                new ColumnMeta("updated_at", "DATETIME"),
+                new ColumnMeta("birth_date", "DATE"),
+                new ColumnMeta("created_at", "DATE"),
+                new ColumnMeta("name", "VARCHAR")
+            )
+        );
+        TableMeta right = new TableMeta(
+            "t",
+            List.of(
+                new ColumnMeta("id", "NUMBER"),
+                new ColumnMeta("updated_at", "DATE"),
+                new ColumnMeta("birth_date", "TIMESTAMP"),
+                new ColumnMeta("created_at", "VARCHAR2"),
+                new ColumnMeta("name", "VARCHAR2")
+            )
+        );
+
+        assertThat(DataCompareService.temporalColumns(left, right)).containsExactlyInAnyOrder("updated_at", "birth_date");
+        assertThat(DataCompareService.isTemporalType("TIMESTAMP WITH TIME ZONE")).isTrue();
+        assertThat(DataCompareService.isTemporalType("VARCHAR2")).isFalse();
+    }
 
     @Test
     void shouldBuildEtlJobJsonWithCompareAndExportNodes() {
@@ -41,6 +71,7 @@ class DataCompareServiceTest {
         assertThat(job.toString()).contains("left_input").contains("right_input").contains("compare_sql").contains("export_sql");
         assertThat(job.toString()).contains("COMPARE_SQL").contains("EXPORT_SQL");
         assertThat(job.toString()).contains("left_table").contains("right_table");
+        assertThat(job.toString()).contains("\"dateAsTimestamp\":true");
         assertThat(job.toString()).contains("jdbc:mysql://localhost:3306/db1");
         assertThat(job.toString()).contains("jdbc:postgresql://localhost:5432/db2");
     }

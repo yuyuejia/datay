@@ -48,6 +48,9 @@ public class StreamJdbcOutputCrossDatabaseCaseTest {
     private static final String MYSQL_TO_ORACLE_AUTO_TARGET = "SJDO_M2O_AUTO_TGT";
     private static final String MYSQL_TO_ORACLE_EXIST_TARGET = "SJDO_M2O_EXIST_TGT";
 
+    private static final String MYSQL_TO_ORACLE_LOWER_SOURCE = "sjdo_m2o_lower_src";
+    private static final String MYSQL_TO_ORACLE_LOWER_TARGET = "sjdo_m2o_lower_tgt";
+
     private static final String MYSQL_TO_PG_AUTO_SOURCE = "sjdo_m2p_auto_src";
     private static final String MYSQL_TO_PG_AUTO_TARGET = "SJDO_M2P_AUTO_TGT";
     private static final String MYSQL_TO_PG_EXIST_SOURCE = "sjdo_m2p_exist_src";
@@ -72,6 +75,7 @@ public class StreamJdbcOutputCrossDatabaseCaseTest {
     public void tearDown() {
         try {
             execute(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD, "DROP TABLE IF EXISTS test." + MYSQL_TO_ORACLE_SOURCE);
+            execute(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD, "DROP TABLE IF EXISTS test." + MYSQL_TO_ORACLE_LOWER_SOURCE);
             execute(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD, "DROP TABLE IF EXISTS test." + MYSQL_TO_PG_AUTO_SOURCE);
             execute(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD, "DROP TABLE IF EXISTS test." + MYSQL_TO_PG_EXIST_SOURCE);
             execute(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD, "DROP TABLE IF EXISTS test." + MYSQL_TO_PG_LOWER_SOURCE);
@@ -95,6 +99,11 @@ public class StreamJdbcOutputCrossDatabaseCaseTest {
         }
         try {
             execute(ORACLE_URL, ORACLE_USER, ORACLE_PASSWORD, "DROP TABLE " + ORACLE_SCHEMA + "." + MYSQL_TO_ORACLE_EXIST_TARGET);
+        } catch (Exception ignored) {
+            // 表可能不存在
+        }
+        try {
+            execute(ORACLE_URL, ORACLE_USER, ORACLE_PASSWORD, "DROP TABLE " + ORACLE_SCHEMA + "." + MYSQL_TO_ORACLE_LOWER_TARGET);
         } catch (Exception ignored) {
             // 表可能不存在
         }
@@ -135,6 +144,22 @@ public class StreamJdbcOutputCrossDatabaseCaseTest {
             ORACLE_SCHEMA, MYSQL_TO_ORACLE_EXIST_TARGET
         ));
         verifyOracle(MYSQL_TO_ORACLE_EXIST_TARGET);
+    }
+
+    @Test
+    @Timeout(180000)
+    public void mysqlLowerCaseToOracleUppercaseTableCanBeWrittenRepeatedly() throws Exception {
+        // MySQL 源表/字段为小写，目标表名也按小写配置；Oracle 未加引号建表后实际为大写。
+        // 第二次运行（对应数据迁移任务再次保存/执行）必须复用已有大写表，而不是重复建表。
+        prepareMysqlSource(MYSQL_TO_ORACLE_LOWER_SOURCE, false);
+        dropOracleTable(MYSQL_TO_ORACLE_LOWER_TARGET);
+
+        String job = job(MYSQL_SCHEMA, MYSQL_TO_ORACLE_LOWER_SOURCE, ORACLE_SCHEMA, MYSQL_TO_ORACLE_LOWER_TARGET);
+        runJob(job);
+        verifyOracle(MYSQL_TO_ORACLE_LOWER_TARGET);
+
+        runJob(job(MYSQL_SCHEMA, MYSQL_TO_ORACLE_LOWER_SOURCE, ORACLE_SCHEMA, MYSQL_TO_ORACLE_LOWER_TARGET));
+        verifyOracle(MYSQL_TO_ORACLE_LOWER_TARGET);
     }
 
     @Test

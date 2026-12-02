@@ -72,6 +72,27 @@ public class DataCompareSqlBuilder {
         boolean ignoreCase,
         boolean trimWhitespace
     ) {
+        return buildCompareSql(suffix, keyColumns, compareColumns, ignoreCase, trimWhitespace, Set.of());
+    }
+
+    /**
+     * 生成比对 SQL，并把两侧都是时间类型的字段统一转换为 TIMESTAMP 后再比较。
+     *
+     * <p>MySQL 的 {@code DATETIME}/{@code DATE} 与 Oracle 的 {@code DATE}/{@code TIMESTAMP}
+     * 在 DuckDB 中可能分别落成 DATE 和 TIMESTAMP，直接 CAST 为字符串会得到
+     * {@code 2025-01-02} 与 {@code 2025-01-02 00:00:00} 这类格式差异，产生假差异。
+     * 对两侧都是时间类型的字段先转 TIMESTAMP，可统一为 {@code yyyy-MM-dd HH:mm:ss}。</p>
+     *
+     * @param temporalColumns 需要按时间类型归一化的列名（小写）
+     */
+    public String buildCompareSql(
+        String suffix,
+        List<String> keyColumns,
+        List<String> compareColumns,
+        boolean ignoreCase,
+        boolean trimWhitespace,
+        Set<String> temporalColumns
+    ) {
         String localTable = tableName(LOCAL_TABLE, suffix);
         String rightTable = tableName(RIGHT_TABLE, suffix);
         String compareTable = tableName(COMPARE_TABLE, suffix);
@@ -89,8 +110,8 @@ public class DataCompareSqlBuilder {
         List<String> compares = compareColumns == null ? new ArrayList<>() : new ArrayList<>(compareColumns);
         compares.removeAll(keys);
 
-        String keyProjection = projection(keys, ignoreCase, trimWhitespace);
-        String compareProjection = projection(compares, ignoreCase, trimWhitespace);
+        String keyProjection = projection(keys, ignoreCase, trimWhitespace, temporalColumns);
+        String compareProjection = projection(compares, ignoreCase, trimWhitespace, temporalColumns);
 
         String leftColumns = keyProjection + (compareProjection.isEmpty() ? "" : ", " + compareProjection) + ", 1 AS " + q(PRESENT_COLUMN);
         String joinCondition = keys
@@ -295,10 +316,17 @@ public class DataCompareSqlBuilder {
         return sql.toString();
     }
 
-    private String projection(List<String> columns, boolean ignoreCase, boolean trimWhitespace) {
+    private String projection(
+        List<String> columns,
+        boolean ignoreCase,
+        boolean trimWhitespace,
+        Set<String> temporalColumns
+    ) {
         List<String> parts = new ArrayList<>();
         for (String column : columns) {
-            String expression = "CAST(" + q(column) + " AS VARCHAR)";
+            String expression = temporalColumns != null && temporalColumns.contains(column.toLowerCase(Locale.ROOT))
+                ? "CAST(CAST(" + q(column) + " AS TIMESTAMP) AS VARCHAR)"
+                : "CAST(" + q(column) + " AS VARCHAR)";
             if (trimWhitespace) {
                 expression = "TRIM(" + expression + ")";
             }

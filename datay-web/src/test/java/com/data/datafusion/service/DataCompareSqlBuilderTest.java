@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -84,6 +85,38 @@ class DataCompareSqlBuilderTest {
         assertThat(outputDir.resolve("diff_result_instance1.csv")).exists();
         assertThat(outputDir.resolve("summary_instance1.csv")).exists();
         assertThat(Files.readString(outputDir.resolve("summary_instance1.csv"))).contains("left_rows");
+    }
+
+    @Test
+    void shouldNormalizeTemporalColumnsBeforeComparing() throws Exception {
+        // 左侧 DATE、右侧 TIMESTAMP 表示同一时刻；不做归一化时 CAST 成字符串会得到
+        // "2025-01-02" 与 "2025-01-02 00:00:00"，产生假差异。
+        String sql = builder.buildCompareSql(
+            "0",
+            List.of("id"),
+            List.of("ts", "name"),
+            false,
+            false,
+            Set.of("ts")
+        );
+        assertThat(sql).contains("CAST(CAST(\"ts\" AS TIMESTAMP) AS VARCHAR)");
+
+        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:")) {
+            executeStatements(
+                connection,
+                "CREATE TABLE dc_left_0 (id BIGINT, ts DATE, name VARCHAR);" +
+                "INSERT INTO dc_left_0 VALUES (1, DATE '2025-01-02', 'Alice');" +
+                "CREATE TABLE dc_right_0 (id BIGINT, ts TIMESTAMP, name VARCHAR);" +
+                "INSERT INTO dc_right_0 VALUES (1, TIMESTAMP '2025-01-02 00:00:00', 'Alice');"
+            );
+            executeStatements(connection, sql);
+
+            try (Statement statement = connection.createStatement(); ResultSet rs = statement.executeQuery("SELECT * FROM dc_summary_0")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getLong("same_rows")).isEqualTo(1);
+                assertThat(rs.getLong("diff_rows")).isZero();
+            }
+        }
     }
 
     @Test
