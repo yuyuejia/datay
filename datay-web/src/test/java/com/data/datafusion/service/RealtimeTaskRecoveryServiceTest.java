@@ -2,6 +2,7 @@ package com.data.datafusion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -63,7 +64,7 @@ class RealtimeTaskRecoveryServiceTest {
     void recoversStaleStreamInstance() {
         JobInstance instance = runningInstance("instance-1", "job-1", "10.0.0.2:8080");
         ETLTask task = streamTask("task-1", "job-1");
-        when(jobInstanceRepository.findTopLevelInstancesByStatusAndJobType(TaskConstants.TASK_STATUS_RUNNING, TaskConstants.ETL_TASK_KIND_STREAM)).thenReturn(List.of(instance));
+        stubRecoveryQuery(instance);
         when(etlTaskRepository.findByJobId("job-1")).thenReturn(Optional.of(task));
         when(jobInstanceRepository.findFirstByJobCodeOrderByCreateTimeDesc("job-1")).thenReturn(Optional.of(instance));
         when(workerLogForwardService.isInstanceRunning(instance)).thenReturn(false);
@@ -81,7 +82,7 @@ class RealtimeTaskRecoveryServiceTest {
     void skipsStreamInstanceStillRunningOnWorker() {
         JobInstance instance = runningInstance("instance-1", "job-1", "10.0.0.2:8080");
         ETLTask task = streamTask("task-1", "job-1");
-        when(jobInstanceRepository.findTopLevelInstancesByStatusAndJobType(TaskConstants.TASK_STATUS_RUNNING, TaskConstants.ETL_TASK_KIND_STREAM)).thenReturn(List.of(instance));
+        stubRecoveryQuery(instance);
         when(etlTaskRepository.findByJobId("job-1")).thenReturn(Optional.of(task));
         when(jobInstanceRepository.findFirstByJobCodeOrderByCreateTimeDesc("job-1")).thenReturn(Optional.of(instance));
         when(workerLogForwardService.isInstanceRunning(instance)).thenReturn(true);
@@ -98,7 +99,7 @@ class RealtimeTaskRecoveryServiceTest {
         JobInstance instance = runningInstance("instance-1", "job-1", "10.0.0.2:8080");
         ETLTask task = streamTask("task-1", "job-1");
         task.setType(TaskConstants.ETL_TASK_KIND_BATCH);
-        when(jobInstanceRepository.findTopLevelInstancesByStatusAndJobType(TaskConstants.TASK_STATUS_RUNNING, TaskConstants.ETL_TASK_KIND_STREAM)).thenReturn(List.of(instance));
+        stubRecoveryQuery(instance);
         when(etlTaskRepository.findByJobId("job-1")).thenReturn(Optional.of(task));
 
         service().recover();
@@ -113,7 +114,8 @@ class RealtimeTaskRecoveryServiceTest {
 
         service().recover();
 
-        verify(jobInstanceRepository, never()).findTopLevelInstancesByStatusAndJobType(anyString(), anyString());
+        verify(etlTaskRepository, never()).findJobIdsByType(anyString());
+        verify(jobInstanceRepository, never()).findTopLevelInstancesByStatusAndJobCodes(anyString(), anyList());
     }
 
     @Test
@@ -126,14 +128,15 @@ class RealtimeTaskRecoveryServiceTest {
 
         service.recover();
 
-        verify(jobInstanceRepository, never()).findTopLevelInstancesByStatusAndJobType(anyString(), anyString());
+        verify(etlTaskRepository, never()).findJobIdsByType(anyString());
+        verify(jobInstanceRepository, never()).findTopLevelInstancesByStatusAndJobCodes(anyString(), anyList());
     }
 
     @Test
     void recoversOnlyOnce() {
         JobInstance instance = runningInstance("instance-1", "job-1", "10.0.0.2:8080");
         ETLTask task = streamTask("task-1", "job-1");
-        when(jobInstanceRepository.findTopLevelInstancesByStatusAndJobType(TaskConstants.TASK_STATUS_RUNNING, TaskConstants.ETL_TASK_KIND_STREAM)).thenReturn(List.of(instance));
+        stubRecoveryQuery(instance);
         when(etlTaskRepository.findByJobId("job-1")).thenReturn(Optional.of(task));
         when(jobInstanceRepository.findFirstByJobCodeOrderByCreateTimeDesc("job-1")).thenReturn(Optional.of(instance));
         when(workerLogForwardService.isInstanceRunning(instance)).thenReturn(false);
@@ -149,7 +152,7 @@ class RealtimeTaskRecoveryServiceTest {
     void recoversWhenRemoteStatusCannotBeConfirmed() {
         JobInstance instance = runningInstance("instance-1", "job-1", "10.0.0.2:8080");
         ETLTask task = streamTask("task-1", "job-1");
-        when(jobInstanceRepository.findTopLevelInstancesByStatusAndJobType(TaskConstants.TASK_STATUS_RUNNING, TaskConstants.ETL_TASK_KIND_STREAM)).thenReturn(List.of(instance));
+        stubRecoveryQuery(instance);
         when(etlTaskRepository.findByJobId("job-1")).thenReturn(Optional.of(task));
         when(jobInstanceRepository.findFirstByJobCodeOrderByCreateTimeDesc("job-1")).thenReturn(Optional.of(instance));
         when(workerLogForwardService.isInstanceRunning(instance)).thenReturn(null);
@@ -168,7 +171,7 @@ class RealtimeTaskRecoveryServiceTest {
         JobInstance pending = runningInstance("instance-2", "job-1", "10.0.0.2:8080");
         pending.setStatus(TaskConstants.TASK_STATUS_APPENDING);
         ETLTask task = streamTask("task-1", "job-1");
-        when(jobInstanceRepository.findTopLevelInstancesByStatusAndJobType(TaskConstants.TASK_STATUS_RUNNING, TaskConstants.ETL_TASK_KIND_STREAM)).thenReturn(List.of(instance));
+        stubRecoveryQuery(instance);
         when(etlTaskRepository.findByJobId("job-1")).thenReturn(Optional.of(task));
         when(jobInstanceRepository.findFirstByJobCodeOrderByCreateTimeDesc("job-1")).thenReturn(Optional.of(pending));
 
@@ -185,7 +188,7 @@ class RealtimeTaskRecoveryServiceTest {
         when(leaderElection.isMaster()).thenReturn(true);
         JobInstance instance = runningInstance("instance-1", "job-1", null);
         ETLTask task = streamTask("task-1", "job-1");
-        when(jobInstanceRepository.findTopLevelInstancesByStatusAndJobType(TaskConstants.TASK_STATUS_RUNNING, TaskConstants.ETL_TASK_KIND_STREAM)).thenReturn(List.of(instance));
+        stubRecoveryQuery(instance);
         when(etlTaskRepository.findByJobId("job-1")).thenReturn(Optional.of(task));
         RealtimeTaskRecoveryService service = service();
         ReflectionTestUtils.setField(service, "leaderElection", leaderElection);
@@ -307,13 +310,17 @@ class RealtimeTaskRecoveryServiceTest {
 
     private void stubStreamTask(JobInstance instance, String taskId) {
         ETLTask task = streamTask(taskId, instance.getJobCode());
-        when(jobInstanceRepository.findTopLevelInstancesByStatusAndJobType(
-            TaskConstants.TASK_STATUS_RUNNING,
-            TaskConstants.ETL_TASK_KIND_STREAM
-        )).thenReturn(List.of(instance));
+        stubRecoveryQuery(instance);
         when(etlTaskRepository.findByJobId(instance.getJobCode())).thenReturn(Optional.of(task));
         when(jobInstanceRepository.findFirstByJobCodeOrderByCreateTimeDesc(instance.getJobCode()))
             .thenReturn(Optional.of(instance));
+    }
+
+    private void stubRecoveryQuery(JobInstance... instances) {
+        List<String> jobCodes = List.of(instances).stream().map(JobInstance::getJobCode).distinct().toList();
+        when(etlTaskRepository.findJobIdsByType(TaskConstants.ETL_TASK_KIND_STREAM)).thenReturn(jobCodes);
+        when(jobInstanceRepository.findTopLevelInstancesByStatusAndJobCodes(anyString(), anyList()))
+            .thenReturn(List.of(instances));
     }
 
     private WorkerLogForwardService workerService(String currentNode) {

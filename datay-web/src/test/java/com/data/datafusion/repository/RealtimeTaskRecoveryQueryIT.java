@@ -40,9 +40,14 @@ class RealtimeTaskRecoveryQueryIT {
                 "parent-instance"
             );
 
-            List<JobInstance> result = jobInstanceRepository.findTopLevelInstancesByStatusAndJobType(
+            List<String> streamJobIds = etlTaskRepository.findJobIdsByType(TaskConstants.ETL_TASK_KIND_STREAM);
+            assertThat(streamJobIds)
+                .contains("job-stream-running", "job-stream-success", "job-stream-sub-running")
+                .doesNotContain("job-batch-running");
+
+            List<JobInstance> result = jobInstanceRepository.findTopLevelInstancesByStatusAndJobCodes(
                 TaskConstants.TASK_STATUS_RUNNING,
-                TaskConstants.ETL_TASK_KIND_STREAM
+                streamJobIds
             );
 
             assertThat(result)

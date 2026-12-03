@@ -3,6 +3,7 @@ package com.data.datafusion.repository;
 import com.data.datafusion.config.SkipTenantFilter;
 import com.data.datafusion.domain.JobInstance;
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -30,13 +31,15 @@ public interface JobInstanceRepository extends JpaRepository<JobInstance, String
     List<JobInstance> findByStatus(String status);
 
     /**
-     * 查询指定状态、且对应任务类型匹配的顶层任务实例。
+     * 查询指定状态、且 Job 编码属于给定集合的顶层任务实例。
      *
      * <p>用于 master 启动对账时只获取运行中的实时任务，避免把所有批量任务的
-     * RUNNING 实例也加载出来再过滤。</p>
+     * RUNNING 实例也加载出来再过滤。这里通过参数传入实时任务的 Job 编码，
+     * 避免与 {@code dp_etl_task} 做跨表字符串比较，进而规避历史库中两表排序规则
+     * 不一致导致的 “Illegal mix of collations” 错误。</p>
      *
      * @param status   任务状态
-     * @param taskType 任务类型（如 STREAM）
+     * @param jobCodes 任务类型匹配的 Job 编码集合
      * @return 任务实例列表
      */
     @SkipTenantFilter
@@ -45,13 +48,13 @@ public interface JobInstanceRepository extends JpaRepository<JobInstance, String
         select i from JobInstance i
         where i.status = :status
           and i.parentInstanceCode is null
-          and i.jobCode in (select t.jobId from ETLTask t where upper(t.type) = :taskType)
+          and i.jobCode in :jobCodes
         order by i.createTime asc
         """
     )
-    List<JobInstance> findTopLevelInstancesByStatusAndJobType(
+    List<JobInstance> findTopLevelInstancesByStatusAndJobCodes(
         @Param("status") String status,
-        @Param("taskType") String taskType
+        @Param("jobCodes") Collection<String> jobCodes
     );
 
     /**

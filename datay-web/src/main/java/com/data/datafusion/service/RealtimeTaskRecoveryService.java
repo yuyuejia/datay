@@ -120,9 +120,17 @@ public class RealtimeTaskRecoveryService {
             return;
         }
 
-        List<JobInstance> runningInstances = jobInstanceRepository.findTopLevelInstancesByStatusAndJobType(
+        // 先查出实时任务的 Job 编码，再按编码查实例，避免 dp_job_instance.job_code 与
+        // dp_etl_task.job_id 跨表比较时因排序规则不同触发 Illegal mix of collations。
+        List<String> streamJobCodes = etlTaskRepository.findJobIdsByType(TaskConstants.ETL_TASK_KIND_STREAM);
+        if (streamJobCodes == null || streamJobCodes.isEmpty()) {
+            LOG.info("实时任务启动对账完成，没有运行中的流式任务实例");
+            return;
+        }
+
+        List<JobInstance> runningInstances = jobInstanceRepository.findTopLevelInstancesByStatusAndJobCodes(
             TaskConstants.TASK_STATUS_RUNNING,
-            TaskConstants.ETL_TASK_KIND_STREAM
+            streamJobCodes
         );
         if (runningInstances == null || runningInstances.isEmpty()) {
             LOG.info("实时任务启动对账完成，没有运行中的流式任务实例");
