@@ -2,6 +2,7 @@ package com.data.datafusion.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -11,8 +12,11 @@ import com.data.datafusion.domain.ETLTask;
 import com.data.datafusion.repository.ETLNodeRepository;
 import com.data.datafusion.repository.ETLTaskRepository;
 import com.data.status.LocalFileStatusStorageStrategy;
+import com.data.status.StatusStorageException;
+import com.data.status.StatusStorageStrategy;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,5 +115,69 @@ class EtlTaskStateServiceTest {
         assertTrue(service.loadState("5").containsKey("a"));
         service.deleteState("5", null);
         assertTrue(service.loadState("5").isEmpty());
+    }
+
+    @Test
+    void patchFailsWhenSaveStatusReturnsFalse() {
+        when(statusStorageConfigService.getActiveStrategy()).thenReturn(new FailingStatusStorageStrategy());
+
+        StatusStorageException exception = assertThrows(
+            StatusStorageException.class,
+            () -> service.patchState("5", Map.of("a", "1"))
+        );
+
+        assertEquals(StatusStorageException.Reason.WRITE_FAILED, exception.getReason());
+    }
+
+    @Test
+    void deleteSingleKeyFailsWhenSaveStatusReturnsFalse() {
+        when(statusStorageConfigService.getActiveStrategy()).thenReturn(new FailingStatusStorageStrategy());
+
+        StatusStorageException exception = assertThrows(
+            StatusStorageException.class,
+            () -> service.deleteState("5", "a")
+        );
+
+        assertEquals(StatusStorageException.Reason.WRITE_FAILED, exception.getReason());
+    }
+
+    @Test
+    void deleteWholeStateFailsWhenDeleteStatusReturnsFalse() {
+        when(statusStorageConfigService.getActiveStrategy()).thenReturn(new FailingStatusStorageStrategy());
+
+        StatusStorageException exception = assertThrows(
+            StatusStorageException.class,
+            () -> service.deleteState("5", null)
+        );
+
+        assertEquals(StatusStorageException.Reason.DELETE_FAILED, exception.getReason());
+    }
+
+    private static class FailingStatusStorageStrategy implements StatusStorageStrategy {
+
+        @Override
+        public boolean saveStatus(Map<String, Object> status, String jobCode) {
+            return false;
+        }
+
+        @Override
+        public Map<String, Object> loadStatus(String jobCode) {
+            return new LinkedHashMap<>();
+        }
+
+        @Override
+        public boolean deleteStatus(String jobCode) {
+            return false;
+        }
+
+        @Override
+        public List<String> listJobCodes() {
+            return List.of();
+        }
+
+        @Override
+        public String getStrategyName() {
+            return "Failing";
+        }
     }
 }

@@ -6,6 +6,7 @@ import com.data.datafusion.domain.ETLTask;
 import com.data.datafusion.job.TaskConstants;
 import com.data.datafusion.repository.ETLNodeRepository;
 import com.data.datafusion.repository.ETLTaskRepository;
+import com.data.status.StatusStorageException;
 import com.data.status.StatusStorageStrategy;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -125,7 +126,7 @@ public class EtlTaskStateService {
                     }
                 });
             }
-            strategy.saveStatus(merged, jobCode);
+            saveStatusOrThrow(strategy, merged, jobCode, "修改检查点状态失败");
             return merged;
         }
     }
@@ -140,7 +141,11 @@ public class EtlTaskStateService {
         String jobCode = requireJobCode(task);
         StatusStorageStrategy strategy = statusStorageConfigService.getActiveStrategy();
         if (key == null || key.trim().isEmpty()) {
-            strategy.deleteStatus(jobCode);
+            if (!strategy.deleteStatus(jobCode)) {
+                String message = "清空任务全部状态失败，jobCode=" + jobCode;
+                LOG.error(message);
+                throw new StatusStorageException(StatusStorageException.Reason.DELETE_FAILED, message);
+            }
             return new LinkedHashMap<>();
         }
         synchronized (lockOf(jobCode)) {
@@ -150,8 +155,21 @@ public class EtlTaskStateService {
             }
             Map<String, Object> merged = new LinkedHashMap<>(state);
             merged.remove(key);
-            strategy.saveStatus(merged, jobCode);
+            saveStatusOrThrow(strategy, merged, jobCode, "删除检查点字段失败");
             return merged;
+        }
+    }
+
+    private void saveStatusOrThrow(
+        StatusStorageStrategy strategy,
+        Map<String, Object> status,
+        String jobCode,
+        String action
+    ) {
+        if (!strategy.saveStatus(status, jobCode)) {
+            String message = action + "，jobCode=" + jobCode;
+            LOG.error(message);
+            throw new StatusStorageException(StatusStorageException.Reason.WRITE_FAILED, message);
         }
     }
 

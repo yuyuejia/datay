@@ -4,6 +4,7 @@ import com.data.datafusion.config.StatusStorageConfig;
 import com.data.datafusion.domain.ETLTask;
 import com.data.datafusion.service.EtlTaskStateService;
 import com.data.datafusion.web.rest.errors.BadRequestAlertException;
+import com.data.status.StatusStorageException;
 import com.data.status.StatusStorageStrategy;
 import java.util.HashMap;
 import java.util.List;
@@ -115,8 +116,12 @@ public class EtlTaskStateResource {
     ) {
         ETLTask task = requireTask(taskId);
         guardRunning(task, false);
-        Map<String, Object> state = etlTaskStateService.patchState(taskId, patch);
-        return ResponseEntity.ok(buildStateResponse(task, state));
+        try {
+            Map<String, Object> state = etlTaskStateService.patchState(taskId, patch);
+            return ResponseEntity.ok(buildStateResponse(task, state));
+        } catch (StatusStorageException e) {
+            return stateStorageError("Failed to patch ETL task state", e);
+        }
     }
 
     /**
@@ -131,8 +136,22 @@ public class EtlTaskStateResource {
     ) {
         ETLTask task = requireTask(taskId);
         guardRunning(task, force);
-        Map<String, Object> state = etlTaskStateService.deleteState(taskId, key);
-        return ResponseEntity.ok(buildStateResponse(task, state));
+        try {
+            Map<String, Object> state = etlTaskStateService.deleteState(taskId, key);
+            return ResponseEntity.ok(buildStateResponse(task, state));
+        } catch (StatusStorageException e) {
+            return stateStorageError("Failed to delete ETL task state", e);
+        }
+    }
+
+    private ResponseEntity<Map<String, Object>> stateStorageError(String action, StatusStorageException e) {
+        Map<String, Object> error = new HashMap<>();
+        error.put("success", false);
+        error.put("message", e.getMessage());
+        error.put("error", e.getMessage());
+        error.put("reason", e.getReason() == null ? null : e.getReason().name());
+        LOG.error("{}: {}", action, e.getMessage(), e);
+        return ResponseEntity.internalServerError().body(error);
     }
 
     private Map<String, Object> buildStateResponse(ETLTask task, Map<String, Object> state) {

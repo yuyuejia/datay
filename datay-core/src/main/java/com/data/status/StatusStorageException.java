@@ -18,7 +18,9 @@ public class StatusStorageException extends RuntimeException {
         /** 状态存储服务不可用，例如认证失败、bucket 不存在等。 */
         STORAGE_UNAVAILABLE,
         /** 状态写入失败，例如目标文件无法替换、磁盘或对象存储写入异常等。 */
-        WRITE_FAILED
+        WRITE_FAILED,
+        /** 状态删除失败，例如文件无权限删除、对象存储删除异常等。 */
+        DELETE_FAILED
     }
 
     private final Reason reason;
