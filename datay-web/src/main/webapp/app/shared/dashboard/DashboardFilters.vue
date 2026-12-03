@@ -5,23 +5,25 @@
 
       <div v-if="filter.type === 'dateRange'" class="dashboard-filter-date-range">
         <el-date-picker
-          type="date"
+          :type="datePickerType(filter)"
           class="dashboard-filter-date"
-          style="width: 150px"
+          :style="{ width: isDateTimeFilter(filter) ? '190px' : '150px' }"
           :model-value="dateValue(filter, 'start')"
-          value-format="YYYY-MM-DD"
-          placeholder="开始日期"
+          :format="datePickerFormat(filter)"
+          :value-format="datePickerFormat(filter)"
+          :placeholder="datePlaceholder(filter, 'start')"
           clearable
           @update:model-value="value => onDateChange(filter, 'start', value)"
         />
         <span class="dashboard-filter-range-sep">~</span>
         <el-date-picker
-          type="date"
+          :type="datePickerType(filter)"
           class="dashboard-filter-date"
-          style="width: 150px"
+          :style="{ width: isDateTimeFilter(filter) ? '190px' : '150px' }"
           :model-value="dateValue(filter, 'end')"
-          value-format="YYYY-MM-DD"
-          placeholder="结束日期"
+          :format="datePickerFormat(filter)"
+          :value-format="datePickerFormat(filter)"
+          :placeholder="datePlaceholder(filter, 'end')"
           clearable
           @update:model-value="value => onDateChange(filter, 'end', value)"
         />
@@ -81,6 +83,7 @@
 import { onMounted, ref, watch } from 'vue';
 
 import DashboardService from './dashboard.service';
+import { initFilterValues } from './filter-utils';
 import type { DashboardFilter, DashboardSpec, FilterValues } from './types';
 
 const props = withDefaults(
@@ -106,23 +109,7 @@ const local = ref<FilterValues>({ ...(props.modelValue || {}) });
 const optionsMap = ref<Record<string, string[]>>({});
 const loadingOptions = ref<Record<string, boolean>>({});
 
-const defaults = (): FilterValues => {
-  const values: FilterValues = {};
-  for (const filter of props.filters) {
-    values[filter.id] = filter.defaultValue ?? defaultForType(filter);
-  }
-  return values;
-};
-
-const defaultForType = (filter: DashboardFilter) => {
-  if (filter.type === 'multiSelect') {
-    return [];
-  }
-  if (filter.type === 'dateRange' || filter.type === 'numberRange') {
-    return null;
-  }
-  return undefined;
-};
+const defaults = (): FilterValues => initFilterValues(props.filters);
 
 const emitChange = () => emit('update:modelValue', { ...local.value });
 
@@ -141,6 +128,19 @@ const onEnter = () => {
   if (props.manualQuery) {
     runSearch();
   }
+};
+
+const isDateTimeFilter = (filter: DashboardFilter): boolean => filter.type === 'dateRange' && filter.dateGranularity === 'datetime';
+
+const datePickerType = (filter: DashboardFilter): 'date' | 'datetime' => (isDateTimeFilter(filter) ? 'datetime' : 'date');
+
+const datePickerFormat = (filter: DashboardFilter): string => (isDateTimeFilter(filter) ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD');
+
+const datePlaceholder = (filter: DashboardFilter, key: 'start' | 'end'): string => {
+  if (isDateTimeFilter(filter)) {
+    return key === 'start' ? '开始时间' : '结束时间';
+  }
+  return key === 'start' ? '开始日期' : '结束日期';
 };
 
 const dateValue = (filter: DashboardFilter, key: 'start' | 'end'): string => {

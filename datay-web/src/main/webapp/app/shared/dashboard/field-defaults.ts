@@ -11,6 +11,7 @@ export interface DashboardField {
 
 const NUMERIC_TYPE_PATTERN =
   /^(number|numeric|decimal|double|float|real|int|integer|bigint|smallint|tinyint|long|short|byte|money|currency|percent)/i;
+const DATETIME_TYPE_PATTERN = /(datetime|timestamp)/i;
 
 const CATEGORY_NAME_PATTERN =
   /(date|time|month|year|quarter|week|day|category|type|status|region|province|city|country|channel|store|product|brand|department|dept|group|name)/i;
@@ -21,6 +22,11 @@ const VALUE_NAME_PATTERN =
 /** 判断字段类型是否属于数值类型。 */
 export function isNumericFieldType(type?: string): boolean {
   return NUMERIC_TYPE_PATTERN.test((type ?? '').trim());
+}
+
+/** 判断字段类型是否包含日期时间/时间戳精度。 */
+export function isDateTimeFieldType(type?: string): boolean {
+  return DATETIME_TYPE_PATTERN.test((type ?? '').trim());
 }
 
 function normalizeType(type?: string): string {

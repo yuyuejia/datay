@@ -450,6 +450,14 @@
         "label": {
           "type": "string"
         },
+        "dateGranularity": {
+          "enum": [
+            "date",
+            "datetime"
+          ],
+          "default": "date",
+          "description": "日期范围筛选器取值粒度；datetime 表示精确到时分秒，缺省按日期处理。"
+        },
         "defaultValue": {},
         "options": {
           "type": "object"
@@ -475,7 +483,12 @@
           "minLength": 1
         },
         "field": {
-          "type": "string"
+          "type": "string",
+          "description": "直接字段筛选字段；范围筛选器表示起始字段。"
+        },
+        "fieldEnd": {
+          "type": "string",
+          "description": "范围筛选器的结束字段；为空表示与 field 相同。仅 SQL 数据集直接字段支持。"
         },
         "mode": {
           "enum": [

@@ -18,6 +18,17 @@ vi.mock('vue-router', () => ({
 vi.mock('@/shared/dataset/dataset.service', () => ({
   default: class {
     all = vi.fn().mockResolvedValue([]);
+
+    static parseFields(dataset: any) {
+      if (!dataset?.fields) {
+        return {};
+      }
+      return typeof dataset.fields === 'string' ? JSON.parse(dataset.fields) : dataset.fields;
+    }
+
+    static columns(fields: any) {
+      return (fields?.columns ?? []).map((column: any) => (typeof column === 'string' ? { name: column } : column));
+    }
   },
 }));
 
@@ -107,8 +118,8 @@ type DesignerVm = {
       props?: any;
       layout: WidgetLayout;
     }>;
-    filters: Array<{ id: string; type?: string; defaultValue?: any; targets: any[] }>;
-    datasets: Array<{ id: string; type?: string }>;
+    filters: Array<{ id: string; type?: string; defaultValue?: any; dateGranularity?: string; targets: any[] }>;
+    datasets: Array<{ id: string; type?: string; refId?: string }>;
   };
   canUndo: boolean;
   canRedo: boolean;
@@ -934,6 +945,110 @@ describe('AnalysisDashboardDesigner history', () => {
     expect(vm.filterDefaultText).toBe('2026-01-01,2026-01-31');
   });
 
+  it('日期范围筛选器按字段类型自动预选日期时间粒度', async () => {
+    vm.spec.datasets = [{ id: 'ds1', type: 'SQL', refId: 'lib1' }];
+    (vm as any).availableDatasets = [
+      {
+        id: 'lib1',
+        name: '订单',
+        type: 'SQL',
+        fields: JSON.stringify({ columns: [{ name: 'created_at', type: 'timestamp' }] }),
+      },
+    ];
+    (vm as any).datasetData = {
+      ds1: { columns: ['created_at'], rows: [], columnLabels: {} },
+    };
+    await vm.$nextTick();
+
+    vm.addFilter();
+    await vm.$nextTick();
+    const filter = vm.spec.filters[0];
+    (filter as any).type = 'dateRange';
+    (vm as any).onFilterTypeChange();
+
+    expect(filter.dateGranularity).toBe('datetime');
+  });
+
+  it('手动选择日期粒度后不再被字段类型自动覆盖', async () => {
+    vm.spec.datasets = [{ id: 'ds1', type: 'SQL', refId: 'lib1' }];
+    (vm as any).availableDatasets = [
+      {
+        id: 'lib1',
+        name: '订单',
+        type: 'SQL',
+        fields: JSON.stringify({
+          columns: [
+            { name: 'created_at', type: 'timestamp' },
+            { name: 'updated_at', type: 'timestamp' },
+          ],
+        }),
+      },
+    ];
+    (vm as any).datasetData = {
+      ds1: { columns: ['created_at', 'updated_at'], rows: [], columnLabels: {} },
+    };
+    await vm.$nextTick();
+
+    vm.addFilter();
+    await vm.$nextTick();
+    const filter = vm.spec.filters[0];
+    (filter as any).type = 'dateRange';
+    (vm as any).onFilterTypeChange();
+    (vm as any).onFilterDateGranularityChange('date');
+
+    (vm as any).onFilterTargetFieldSelect(filter.targets[0], 'updated_at');
+
+    expect(filter.dateGranularity).toBe('date');
+  });
+
+  it('切换日期粒度时自动转换默认值', async () => {
+    vm.addFilter();
+    await vm.$nextTick();
+    const filter = vm.spec.filters[0];
+    filter.type = 'dateRange';
+    filter.defaultValue = { start: '2026-01-01', end: '2026-01-31' };
+    vm.filterValues.filter1 = { start: '2026-01-01', end: '2026-01-31' };
+
+    (vm as any).onFilterDateGranularityChange('datetime');
+
+    expect(filter.defaultValue).toEqual({ start: '2026-01-01 00:00:00', end: '2026-01-31 23:59:59' });
+    expect(vm.filterValues.filter1).toEqual({ start: '2026-01-01 00:00:00', end: '2026-01-31 23:59:59' });
+
+    (vm as any).onFilterDateGranularityChange('date');
+
+    expect(filter.defaultValue).toEqual({ start: '2026-01-01', end: '2026-01-31' });
+    expect(vm.filterValues.filter1).toEqual({ start: '2026-01-01', end: '2026-01-31' });
+  });
+
+  it('切换日期粒度时也转换当前预览值', async () => {
+    vm.addFilter();
+    await vm.$nextTick();
+    const filter = vm.spec.filters[0];
+    filter.type = 'dateRange';
+    vm.filterValues.filter1 = { start: '2026-02-01', end: '2026-02-02' };
+
+    (vm as any).onFilterDateGranularityChange('datetime');
+
+    expect(vm.filterValues.filter1).toEqual({ start: '2026-02-01 00:00:00', end: '2026-02-02 23:59:59' });
+  });
+
+  it('日期时间筛选器默认值补齐时分秒并回显', async () => {
+    vm.addFilter();
+    await vm.$nextTick();
+    const filter = vm.spec.filters[0];
+    filter.type = 'dateRange';
+    filter.dateGranularity = 'datetime';
+
+    vm.filterDefaultText = '2026-01-01,2026-01-31';
+
+    expect(filter.defaultValue).toEqual({ start: '2026-01-01 00:00:00', end: '2026-01-31 23:59:59' });
+    expect(vm.filterDefaultText).toBe('2026-01-01 00:00:00,2026-01-31 23:59:59');
+    expect((vm as any).filterDefaultHint).toEqual({
+      label: '默认值（开始时间,结束时间）',
+      placeholder: '2026-01-01 00:00:00,2026-12-31 23:59:59',
+    });
+  });
+
   it('数值范围筛选器默认值保存为 {min,max} 对象', async () => {
     vm.addFilter();
     await vm.$nextTick();
@@ -960,6 +1075,69 @@ describe('AnalysisDashboardDesigner history', () => {
     (vm as any).onFilterTargetFieldSelect(target, 'region');
     expect(target.field).toBe('region');
     expect(target.pushdown).toBeUndefined();
+  });
+
+  it('清空起始或结束字段时不会显示 undefined 字符串', async () => {
+    vm.spec.datasets = [{ id: 'ds1', type: 'SQL' }];
+    vm.addFilter();
+    await vm.$nextTick();
+    const filter = vm.spec.filters[0];
+    (filter as any).type = 'dateRange';
+    (vm as any).onFilterTypeChange();
+
+    const target = filter.targets[0];
+    (vm as any).onFilterTargetFieldSelect(target, 'start_date');
+    (vm as any).onFilterTargetEndFieldSelect(target, 'end_date');
+
+    (vm as any).onFilterTargetFieldSelect(target, undefined);
+    (vm as any).onFilterTargetEndFieldSelect(target, undefined);
+
+    expect(target.field).toBeUndefined();
+    expect(target.fieldEnd).toBeUndefined();
+    expect((vm as any).filterTargetFieldValue(target)).toBe('');
+    expect((vm as any).filterTargetEndFieldValue(target)).toBe('');
+  });
+
+  it('SQL 日期范围筛选支持分别绑定起始和结束字段', async () => {
+    vm.spec.datasets = [{ id: 'ds1', type: 'SQL' }];
+    vm.addFilter();
+    await vm.$nextTick();
+    const filter = vm.spec.filters[0];
+    (filter as any).type = 'dateRange';
+    (vm as any).onFilterTypeChange();
+
+    const target = filter.targets[0];
+    (vm as any).onFilterTargetFieldSelect(target, 'start_date');
+    (vm as any).onFilterTargetEndFieldSelect(target, 'end_date');
+
+    expect(target.field).toBe('start_date');
+    expect(target.fieldEnd).toBe('end_date');
+
+    (vm as any).onFilterTargetEndFieldSelect(target, 'start_date');
+    expect(target.fieldEnd).toBe('start_date');
+
+    (vm as any).onFilterTargetEndFieldSelect(target, '');
+    expect(target.fieldEnd).toBeUndefined();
+  });
+
+  it('SQL 参数范围筛选保留结束参数名', async () => {
+    vm.spec.datasets = [{ id: 'ds1', type: 'SQL' }];
+    vm.addFilter();
+    await vm.$nextTick();
+    const filter = vm.spec.filters[0];
+    (filter as any).type = 'dateRange';
+    (vm as any).onFilterTypeChange();
+
+    const target = filter.targets[0];
+    target.pushdown = { kind: 'sqlParam', param: 'start_date', paramEnd: 'end_date' };
+    (vm as any).onFilterTargetFieldSelect(target, (vm as any).SQL_PARAM_OPTION);
+
+    expect(target.pushdown).toMatchObject({
+      kind: 'sqlParam',
+      param: 'start_date',
+      paramEnd: 'end_date',
+    });
+    expect(target.field).toBeUndefined();
   });
 
   it('指标数据集日期范围支持选择结果字段或指标时间范围', async () => {

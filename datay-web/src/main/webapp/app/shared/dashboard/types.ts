@@ -60,6 +60,9 @@ export const WIDGET_PALETTE_MIME = 'application/x-datay-dashboard-widget';
 
 export type FilterType = 'dateRange' | 'select' | 'multiSelect' | 'input' | 'numberRange';
 
+/** 日期范围筛选器取值粒度；缺省按日期处理。 */
+export type DateGranularity = 'date' | 'datetime';
+
 export type BindingKind = 'metricTime' | 'metricDimension' | 'metricFactField' | 'sqlParam';
 
 /** 看板展示模式：standard 为自适应画布，screen 为固定分辨率大屏。 */
@@ -600,8 +603,10 @@ export type FilterTargetMode = 'server' | 'client';
 /** 筛选器目标：一个筛选器可同时作用于多个数据集。 */
 export interface FilterTarget {
   datasetId: string;
-  /** 直接字段筛选（当前只支持客户端过滤）。 */
+  /** 直接字段筛选：范围筛选器表示起始字段。 */
   field?: string;
+  /** 范围筛选器的结束字段；为空表示与 field 相同。 */
+  fieldEnd?: string;
   mode?: FilterTargetMode;
   /** 服务端下推配置；datasetId 由 target 提供。 */
   pushdown?: FilterPushdown;
@@ -613,6 +618,8 @@ export interface DashboardFilter {
   label?: string;
   defaultValue?: any;
   options?: FilterOptions;
+  /** 日期范围筛选器的时间粒度；缺省为 date，仅 dateRange 有效。 */
+  dateGranularity?: DateGranularity;
   /** 筛选目标，支持多数据集与 pushdown。 */
   targets: FilterTarget[];
 }

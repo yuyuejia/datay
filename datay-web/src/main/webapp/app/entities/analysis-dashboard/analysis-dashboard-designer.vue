@@ -1576,6 +1576,14 @@
               <el-option value="numberRange" label="数值范围" />
             </el-select>
 
+            <template v-if="selectedFilter.type === 'dateRange'">
+              <label>时间类型</label>
+              <el-select :model-value="selectedFilter.dateGranularity || 'date'" @change="onFilterDateGranularityChange">
+                <el-option value="date" label="日期" />
+                <el-option value="datetime" label="日期时间（时分秒）" />
+              </el-select>
+            </template>
+
             <label>目标数据集 / 字段</label>
             <div v-for="(target, index) in selectedFilter.targets" :key="index" class="designer-filter-target">
               <el-select v-model="target.datasetId" clearable placeholder="选择数据集" @change="onFilterTargetDatasetChange(target)">
@@ -1589,7 +1597,7 @@
                     filterable
                     allow-create
                     placeholder="选择字段或 SQL 参数"
-                    @update:model-value="value => onFilterTargetFieldSelect(target, String(value))"
+                    @update:model-value="value => onFilterTargetFieldSelect(target, value)"
                   >
                     <el-option :value="SQL_PARAM_OPTION" label="SQL 参数" />
                     <el-option
@@ -1599,13 +1607,37 @@
                       :value="field.name"
                     />
                   </el-select>
-                  <el-input
-                    v-if="target.pushdown?.kind === 'sqlParam'"
-                    v-model="target.pushdown.param"
-                    size="small"
-                    placeholder="SQL 参数名，如 store_name"
-                    @change="commitHistory"
-                  />
+                  <template v-if="target.pushdown?.kind === 'sqlParam'">
+                    <el-input
+                      v-model="target.pushdown.param"
+                      size="small"
+                      :placeholder="isRangeFilterType(selectedFilter.type) ? '起始参数名，如 start_date' : 'SQL 参数名，如 store_name'"
+                      @change="commitHistory"
+                    />
+                    <el-input
+                      v-if="isRangeFilterType(selectedFilter.type)"
+                      v-model="target.pushdown.paramEnd"
+                      size="small"
+                      placeholder="结束参数名（可选），如 end_date"
+                      @change="commitHistory"
+                    />
+                  </template>
+                  <el-select
+                    v-else-if="isRangeFilterType(selectedFilter.type)"
+                    :model-value="filterTargetEndFieldValue(target)"
+                    clearable
+                    filterable
+                    allow-create
+                    placeholder="结束字段（默认同起始）"
+                    @update:model-value="value => onFilterTargetEndFieldSelect(target, value)"
+                  >
+                    <el-option
+                      v-for="field in fieldCandidates(target.datasetId)"
+                      :key="field.name"
+                      :label="field.label || field.name"
+                      :value="field.name"
+                    />
+                  </el-select>
                 </div>
               </template>
               <template v-else-if="isMetricDateRangeTarget(target)">
@@ -1616,7 +1648,7 @@
                     filterable
                     allow-create
                     placeholder="选择指标时间范围或字段"
-                    @update:model-value="value => onFilterTargetFieldSelect(target, String(value))"
+                    @update:model-value="value => onFilterTargetFieldSelect(target, value)"
                   >
                     <el-option
                       v-for="field in fieldCandidates(target.datasetId)"
@@ -1652,8 +1684,9 @@
             </div>
             <el-button text type="primary" @click="addFilterTarget">添加目标</el-button>
             <div class="designer-hint">
-              SQL 参数目标表示数据集 SQL 中的
-              ${参数名}；普通字段目标可选择服务端或客户端过滤。指标数据集的日期范围可选择“指标时间范围”（事实表时间），或直接绑定已有结果字段。
+              SQL 参数目标表示数据集 SQL 中的 ${参数名}；范围筛选可分别填写起始/结束参数。SQL
+              直接字段范围筛选可分别选择起始/结束字段，结束字段留空时与起始字段相同。日期范围可切换“日期/日期时间”， 日期时间按 YYYY-MM-DD
+              HH:mm:ss 取值。指标数据集的日期范围可选择“指标时间范围”（事实表时间），或直接绑定已有结果字段。
             </div>
 
             <div v-if="selectedFilter.type === 'select' || selectedFilter.type === 'multiSelect'" class="designer-hint">

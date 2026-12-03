@@ -500,6 +500,212 @@ class DashboardSpecValidatorTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepFieldEndForSqlRangeTarget() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "SQL", "dataSourceId": 1, "sql": "SELECT 1 AS start_date, 2 AS end_date" } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                {
+                  "id": "f1",
+                  "type": "dateRange",
+                  "targets": [
+                    { "datasetId": "ds1", "field": "start_date", "fieldEnd": "end_date", "mode": "server" }
+                  ]
+                }
+              ]
+            }
+            """;
+        Map<String, Object> normalized = validator.validateAndNormalize(spec);
+        List<Map<String, Object>> filters = (List<Map<String, Object>>) normalized.get("filters");
+        Map<String, Object> target = ((List<Map<String, Object>>) filters.get(0).get("targets")).get(0);
+        assertThat(target).containsEntry("field", "start_date").containsEntry("fieldEnd", "end_date");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepSameFieldEndForSqlRangeTarget() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "SQL", "dataSourceId": 1, "sql": "SELECT 1 AS order_date" } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                {
+                  "id": "f1",
+                  "type": "dateRange",
+                  "targets": [
+                    { "datasetId": "ds1", "field": "order_date", "fieldEnd": "order_date", "mode": "server" }
+                  ]
+                }
+              ]
+            }
+            """;
+        Map<String, Object> normalized = validator.validateAndNormalize(spec);
+        List<Map<String, Object>> filters = (List<Map<String, Object>>) normalized.get("filters");
+        Map<String, Object> target = ((List<Map<String, Object>>) filters.get(0).get("targets")).get(0);
+        assertThat(target).containsEntry("field", "order_date").containsEntry("fieldEnd", "order_date");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepDateGranularityForDateRangeFilter() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "METRIC", "metricQuery": { "metricCodes": ["m1"] } } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                {
+                  "id": "f1",
+                  "type": "dateRange",
+                  "dateGranularity": "datetime",
+                  "targets": [ { "datasetId": "ds1", "mode": "server", "pushdown": { "kind": "metricTime" } } ]
+                }
+              ]
+            }
+            """;
+        Map<String, Object> normalized = validator.validateAndNormalize(spec);
+        List<Map<String, Object>> filters = (List<Map<String, Object>>) normalized.get("filters");
+        assertThat(filters.get(0)).containsEntry("dateGranularity", "datetime");
+    }
+
+    @Test
+    void shouldRejectInvalidDateGranularity() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "METRIC", "metricQuery": { "metricCodes": ["m1"] } } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                {
+                  "id": "f1",
+                  "type": "dateRange",
+                  "dateGranularity": "week",
+                  "targets": [ { "datasetId": "ds1", "mode": "server", "pushdown": { "kind": "metricTime" } } ]
+                }
+              ]
+            }
+            """;
+        assertThatThrownBy(() -> validator.validateAndNormalize(spec))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("date 或 datetime");
+    }
+
+    @Test
+    void shouldRejectDateGranularityForNonRangeFilter() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "METRIC", "metricQuery": { "metricCodes": ["m1"] } } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                {
+                  "id": "f1",
+                  "type": "select",
+                  "dateGranularity": "date",
+                  "targets": [ { "datasetId": "ds1", "field": "region" } ]
+                }
+              ]
+            }
+            """;
+        assertThatThrownBy(() -> validator.validateAndNormalize(spec))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("只有日期范围筛选器支持 dateGranularity");
+    }
+
+    @Test
+    void shouldRejectFieldEndForNonRangeFilter() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "SQL", "dataSourceId": 1, "sql": "SELECT 1 AS a, 2 AS b" } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                { "id": "f1", "type": "select", "targets": [ { "datasetId": "ds1", "field": "a", "fieldEnd": "b" } ] }
+              ]
+            }
+            """;
+        assertThatThrownBy(() -> validator.validateAndNormalize(spec))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("只有范围筛选器支持 fieldEnd");
+    }
+
+    @Test
+    void shouldRejectFieldEndForMetricDataset() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "METRIC", "metricQuery": { "metricCodes": ["m1"] } } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                { "id": "f1", "type": "dateRange", "targets": [ { "datasetId": "ds1", "field": "month", "fieldEnd": "month_end" } ] }
+              ]
+            }
+            """;
+        assertThatThrownBy(() -> validator.validateAndNormalize(spec))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("指标数据集暂不支持起止绑定不同字段");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepParamEndForSqlRangeFilter() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "SQL", "dataSourceId": 1, "sql": "SELECT 1 AS a" } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                {
+                  "id": "f1",
+                  "type": "dateRange",
+                  "targets": [
+                    { "datasetId": "ds1", "pushdown": { "kind": "sqlParam", "param": "start_date", "paramEnd": "end_date" } }
+                  ]
+                }
+              ]
+            }
+            """;
+        Map<String, Object> normalized = validator.validateAndNormalize(spec);
+        List<Map<String, Object>> filters = (List<Map<String, Object>>) normalized.get("filters");
+        Map<String, Object> pushdown = (Map<String, Object>) ((List<Map<String, Object>>) filters.get(0).get("targets")).get(0).get("pushdown");
+        assertThat(pushdown).containsEntry("param", "start_date").containsEntry("paramEnd", "end_date");
+    }
+
+    @Test
+    void shouldRejectParamEndForNonRangeFilter() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "SQL", "dataSourceId": 1, "sql": "SELECT 1 AS a" } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                {
+                  "id": "f1",
+                  "type": "input",
+                  "targets": [ { "datasetId": "ds1", "pushdown": { "kind": "sqlParam", "param": "kw", "paramEnd": "kw2" } } ]
+                }
+              ]
+            }
+            """;
+        assertThatThrownBy(() -> validator.validateAndNormalize(spec))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("只有范围筛选器支持 paramEnd");
+    }
+
+    @Test
     void shouldRejectDuplicateWidgetId() {
         String spec =
             """

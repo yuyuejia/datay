@@ -455,6 +455,241 @@ class DatasetQueryServiceTest {
 
 
     @Test
+    void shouldApplySplitRangeFieldsForSqlDataset() throws Exception {
+        Map<String, Object> dataset = sqlDataset();
+        dataset.put("sql", "SELECT start_date, end_date, amount FROM orders");
+        dataset.put("fields", "{\"columns\":[{\"name\":\"start_date\"},{\"name\":\"end_date\"},{\"name\":\"amount\"}]}");
+        when(roleDatasetScopeService.resolveConditions("lib-1")).thenReturn(List.of());
+        when(dataSourceService.findOne("source-1")).thenReturn(Optional.of(dataSource()));
+        when(dataSourceQueryService.executeQuery(any(), any())).thenReturn(rows());
+        Map<String, Object> target = new LinkedHashMap<>();
+        target.put("datasetId", "ds-1");
+        target.put("field", "start_date");
+        target.put("fieldEnd", "end_date");
+        target.put("mode", "server");
+        Map<String, Object> filter = Map.of(
+            "id",
+            "f1",
+            "type",
+            "dateRange",
+            "targets",
+            List.of(target)
+        );
+
+        datasetQueryService.query(
+            dataset,
+            null,
+            List.of(filter),
+            Map.of("f1", Map.of("start", "2025-01-01", "end", "2025-12-31")),
+            "lib-1"
+        );
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(dataSourceQueryService).executeQuery(any(), sqlCaptor.capture());
+        assertThat(sqlCaptor.getValue())
+            .contains("dp_filter WHERE ((start_date >= '2025-01-01') AND (end_date <= '2025-12-31'))");
+    }
+
+    @Test
+    void shouldApplyDateTimeRangeForSqlDataset() throws Exception {
+        Map<String, Object> dataset = sqlDataset();
+        dataset.put("sql", "SELECT created_at, amount FROM orders");
+        dataset.put("fields", "{\"columns\":[{\"name\":\"created_at\"},{\"name\":\"amount\"}]}");
+        when(roleDatasetScopeService.resolveConditions("lib-1")).thenReturn(List.of());
+        when(dataSourceService.findOne("source-1")).thenReturn(Optional.of(dataSource()));
+        when(dataSourceQueryService.executeQuery(any(), any())).thenReturn(rows());
+        Map<String, Object> filter = Map.of(
+            "id",
+            "f1",
+            "type",
+            "dateRange",
+            "targets",
+            List.of(Map.of("datasetId", "ds-1", "field", "created_at", "mode", "server"))
+        );
+
+        datasetQueryService.query(
+            dataset,
+            null,
+            List.of(filter),
+            Map.of("f1", Map.of("start", "2025-01-01 08:30:00", "end", "2025-12-31 18:45:59")),
+            "lib-1"
+        );
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(dataSourceQueryService).executeQuery(any(), sqlCaptor.capture());
+        assertThat(sqlCaptor.getValue())
+            .contains(
+                "dp_filter WHERE ((created_at BETWEEN '2025-01-01 08:30:00' AND '2025-12-31 18:45:59'))"
+            );
+    }
+
+    @Test
+    void shouldApplyDateTimeToSplitRangeFields() throws Exception {
+        Map<String, Object> dataset = sqlDataset();
+        dataset.put("sql", "SELECT start_time, end_time, amount FROM orders");
+        dataset.put("fields", "{\"columns\":[{\"name\":\"start_time\"},{\"name\":\"end_time\"},{\"name\":\"amount\"}]}");
+        when(roleDatasetScopeService.resolveConditions("lib-1")).thenReturn(List.of());
+        when(dataSourceService.findOne("source-1")).thenReturn(Optional.of(dataSource()));
+        when(dataSourceQueryService.executeQuery(any(), any())).thenReturn(rows());
+        Map<String, Object> target = new LinkedHashMap<>();
+        target.put("datasetId", "ds-1");
+        target.put("field", "start_time");
+        target.put("fieldEnd", "end_time");
+        target.put("mode", "server");
+        Map<String, Object> filter = Map.of(
+            "id",
+            "f1",
+            "type",
+            "dateRange",
+            "targets",
+            List.of(target)
+        );
+
+        datasetQueryService.query(
+            dataset,
+            null,
+            List.of(filter),
+            Map.of("f1", Map.of("start", "2025-01-01 08:30:00", "end", "2025-12-31 18:45:59")),
+            "lib-1"
+        );
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(dataSourceQueryService).executeQuery(any(), sqlCaptor.capture());
+        assertThat(sqlCaptor.getValue())
+            .contains(
+                "dp_filter WHERE ((start_time >= '2025-01-01 08:30:00') AND (end_time <= '2025-12-31 18:45:59'))"
+            );
+    }
+
+    @Test
+    void shouldUseSingleFieldBetweenWhenStartAndEndFieldsAreSame() throws Exception {
+        Map<String, Object> dataset = sqlDataset();
+        dataset.put("sql", "SELECT order_date, amount FROM orders");
+        dataset.put("fields", "{\"columns\":[{\"name\":\"order_date\"},{\"name\":\"amount\"}]}");
+        when(roleDatasetScopeService.resolveConditions("lib-1")).thenReturn(List.of());
+        when(dataSourceService.findOne("source-1")).thenReturn(Optional.of(dataSource()));
+        when(dataSourceQueryService.executeQuery(any(), any())).thenReturn(rows());
+        Map<String, Object> filter = Map.of(
+            "id",
+            "f1",
+            "type",
+            "dateRange",
+            "targets",
+            List.of(
+                Map.of(
+                    "datasetId",
+                    "ds-1",
+                    "field",
+                    "order_date",
+                    "fieldEnd",
+                    "order_date",
+                    "mode",
+                    "server"
+                )
+            )
+        );
+
+        datasetQueryService.query(
+            dataset,
+            null,
+            List.of(filter),
+            Map.of("f1", Map.of("start", "2025-01-01", "end", "2025-12-31")),
+            "lib-1"
+        );
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(dataSourceQueryService).executeQuery(any(), sqlCaptor.capture());
+        assertThat(sqlCaptor.getValue())
+            .contains("dp_filter WHERE ((order_date BETWEEN '2025-01-01' AND '2025-12-31'))");
+    }
+
+    @Test
+    void shouldBindSqlParamStartAndEndForRangeFilter() throws Exception {
+        Map<String, Object> dataset = sqlDataset();
+        dataset.put(
+            "sql",
+            "SELECT * FROM orders WHERE start_date >= '${start_date}' AND end_date <= '${end_date}'"
+        );
+        when(roleDatasetScopeService.resolveConditions("lib-1")).thenReturn(List.of());
+        when(dataSourceService.findOne("source-1")).thenReturn(Optional.of(dataSource()));
+        when(dataSourceQueryService.executeQuery(any(), any())).thenReturn(rows());
+        Map<String, Object> filter = Map.of(
+            "id",
+            "f1",
+            "type",
+            "dateRange",
+            "targets",
+            List.of(
+                Map.of(
+                    "datasetId",
+                    "ds-1",
+                    "mode",
+                    "server",
+                    "pushdown",
+                    Map.of("kind", "sqlParam", "param", "start_date", "paramEnd", "end_date")
+                )
+            )
+        );
+
+        datasetQueryService.query(
+            dataset,
+            null,
+            List.of(filter),
+            Map.of("f1", Map.of("start", "2025-01-01", "end", "2025-12-31")),
+            "lib-1"
+        );
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(dataSourceQueryService).executeQuery(any(), sqlCaptor.capture());
+        assertThat(sqlCaptor.getValue())
+            .contains("start_date >= '2025-01-01'")
+            .contains("end_date <= '2025-12-31'");
+    }
+
+    @Test
+    void shouldBindDateTimeSqlParamsForRangeFilter() throws Exception {
+        Map<String, Object> dataset = sqlDataset();
+        dataset.put(
+            "sql",
+            "SELECT * FROM orders WHERE created_at >= '${start_time}' AND created_at <= '${end_time}'"
+        );
+        when(roleDatasetScopeService.resolveConditions("lib-1")).thenReturn(List.of());
+        when(dataSourceService.findOne("source-1")).thenReturn(Optional.of(dataSource()));
+        when(dataSourceQueryService.executeQuery(any(), any())).thenReturn(rows());
+        Map<String, Object> filter = Map.of(
+            "id",
+            "f1",
+            "type",
+            "dateRange",
+            "targets",
+            List.of(
+                Map.of(
+                    "datasetId",
+                    "ds-1",
+                    "mode",
+                    "server",
+                    "pushdown",
+                    Map.of("kind", "sqlParam", "param", "start_time", "paramEnd", "end_time")
+                )
+            )
+        );
+
+        datasetQueryService.query(
+            dataset,
+            null,
+            List.of(filter),
+            Map.of("f1", Map.of("start", "2025-01-01 08:30:00", "end", "2025-12-31 18:45:59")),
+            "lib-1"
+        );
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(dataSourceQueryService).executeQuery(any(), sqlCaptor.capture());
+        assertThat(sqlCaptor.getValue())
+            .contains("created_at >= '2025-01-01 08:30:00'")
+            .contains("created_at <= '2025-12-31 18:45:59'");
+    }
+
+    @Test
     void shouldKeepMetricScopeWhenApplyingLimit() throws Exception {
         Map<String, Object> dataset = metricDataset();
         List<DatasetScopeCondition> conditions = List.of(condition("region", "EQ", "华东"));
@@ -622,7 +857,7 @@ class DatasetQueryServiceTest {
     }
 
     @Test
-    void shouldReadPersistedMetricDatasetWithDateRangeFieldFilter() throws Exception {
+    void shouldReadPersistedMetricDatasetWithDateTimeRangeFieldFilter() throws Exception {
         Map<String, Object> dataset = metricDataset();
         dataset.put("fields", "{\"columns\":[{\"name\":\"month_name\"},{\"name\":\"qs_sales_amount\"}]}");
         dataset.put("persistEnabled", true);
@@ -650,7 +885,7 @@ class DatasetQueryServiceTest {
             dataset,
             null,
             List.of(filter),
-            Map.of("f1", Map.of("start", "2025-01-01", "end", "2025-12-31")),
+            Map.of("f1", Map.of("start", "2025-01-01 08:30:00", "end", "2025-12-31 18:45:59")),
             "lib-1"
         );
 
@@ -704,6 +939,57 @@ class DatasetQueryServiceTest {
     }
 
     @Test
+    void shouldReadPersistedSqlDatasetWithSplitRangeFields() throws Exception {
+        Map<String, Object> dataset = sqlDataset();
+        dataset.put("fields", "{\"columns\":[{\"name\":\"start_date\"},{\"name\":\"end_date\"}]}");
+        dataset.put("persistEnabled", true);
+        dataset.put("persistTargetDataSourceId", "target-1");
+        dataset.put("persistTargetSchema", "main");
+        dataset.put("persistTargetTable", "result_table");
+        DataSourceDTO target = new DataSourceDTO();
+        target.setId("target-1");
+        target.setType("DUCKDB");
+        when(roleDatasetScopeService.resolveConditions("lib-1")).thenReturn(List.of());
+        when(roleDataScopeService.resolveEffectiveScopes()).thenReturn(List.of());
+        when(datasetPersistenceService.isPersistedUsable("ds-1")).thenReturn(true);
+        when(dataSourceService.findOne("target-1")).thenReturn(Optional.of(target));
+        when(dataSourceQueryService.executeQuery(any(), any())).thenReturn(rows());
+        Map<String, Object> filter = Map.of(
+            "id",
+            "f1",
+            "type",
+            "dateRange",
+            "targets",
+            List.of(
+                Map.of(
+                    "datasetId",
+                    "ds-1",
+                    "field",
+                    "start_date",
+                    "fieldEnd",
+                    "end_date",
+                    "mode",
+                    "server"
+                )
+            )
+        );
+
+        Map<String, Object> result = datasetQueryService.query(
+            dataset,
+            null,
+            List.of(filter),
+            Map.of("f1", Map.of("start", "2025-01-01", "end", "2025-12-31")),
+            "lib-1"
+        );
+
+        assertThat(result).containsEntry("persisted", true);
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(dataSourceQueryService).executeQuery(eq(target), sql.capture());
+        assertThat(sql.getValue())
+            .contains("dp_filter WHERE ((start_date >= '2025-01-01') AND (end_date <= '2025-12-31'))");
+    }
+
+    @Test
     void shouldFallbackLiveForMetricTimePushdown() throws Exception {
         Map<String, Object> dataset = metricDataset();
         dataset.put("fields", "{\"columns\":[{\"name\":\"level2_name\"}]}");
@@ -727,12 +1013,15 @@ class DatasetQueryServiceTest {
             dataset,
             null,
             List.of(filter),
-            Map.of("f1", Map.of("start", "2025-01-01", "end", "2025-12-31")),
+            Map.of("f1", Map.of("start", "2025-01-01 08:30:00", "end", "2025-12-31 18:45:59")),
             "lib-1"
         );
 
         verify(datasetPersistenceService, never()).isPersistedUsable("lib-1");
-        verify(metricQueryService).queryDataset(any(), anyList(), any());
+        ArgumentCaptor<MetricQueryDTO> dtoCaptor = ArgumentCaptor.forClass(MetricQueryDTO.class);
+        verify(metricQueryService).queryDataset(dtoCaptor.capture(), anyList(), any());
+        assertThat(dtoCaptor.getValue().getTimeRange().getStart()).isEqualTo("2025-01-01 08:30:00");
+        assertThat(dtoCaptor.getValue().getTimeRange().getEnd()).isEqualTo("2025-12-31 18:45:59");
     }
 
     @Test

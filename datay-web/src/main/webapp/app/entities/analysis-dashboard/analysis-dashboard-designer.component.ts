@@ -9,7 +9,7 @@ import DatasetService from '@/shared/dataset/dataset.service';
 import type { AnalysisDataset } from '@/shared/dataset/types';
 import DashboardService from '@/shared/dashboard/dashboard.service';
 import type { AnalysisDashboard } from '@/shared/dashboard/dashboard.service';
-import { initFilterValues } from '@/shared/dashboard/filter-utils';
+import { initFilterValues, normalizeDateRangeBound, normalizeDateRangeValue } from '@/shared/dashboard/filter-utils';
 import {
   DARK_SCREEN_BACKGROUND,
   DEFAULT_CANVAS_GAP,
@@ -35,6 +35,7 @@ import {
   createDefaultEncode,
   ensureDefaultFields,
   hasCompleteDefaultFields,
+  isDateTimeFieldType,
   resolveChartType,
 } from '@/shared/dashboard/field-defaults';
 import type { DashboardField } from '@/shared/dashboard/field-defaults';
@@ -53,6 +54,7 @@ import type {
   DashboardDataset,
   DashboardFilter,
   DashboardMode,
+  DateGranularity,
   DashboardScreen,
   DashboardSpec,
   DashboardTheme,
@@ -1541,6 +1543,7 @@ export default defineComponent({
       description.value = snapshot.description;
       status.value = snapshot.status;
       spec.value = JSON.parse(JSON.stringify(snapshot.spec)) as DashboardSpec;
+      rememberDateGranularityOverrides(spec.value.filters);
 
       const defaults = initFilterValues(spec.value.filters ?? []);
       const nextValues: FilterValues = {};
@@ -2307,6 +2310,7 @@ export default defineComponent({
         directoryId.value = dashboard.directoryId || '';
         spec.value = ensureSpecShape(DashboardService.parseSpec(dashboard));
         spec.value.title = name.value;
+        rememberDateGranularityOverrides(spec.value.filters);
         filterValues.value = initFilterValues(spec.value.filters);
         await refreshData();
       } catch (err: any) {
@@ -2408,6 +2412,7 @@ export default defineComponent({
         spec.value = ensureSpecShape(normalized);
         spec.value.title = name.value.trim() || spec.value.title || '';
         spec.value.description = description.value;
+        rememberDateGranularityOverrides(spec.value.filters);
         filterValues.value = initFilterValues(spec.value.filters ?? []);
         if (!spec.value.widgets.some(widget => widget.id === selectedWidgetId.value)) {
           selectedWidgetId.value = '';
@@ -3293,6 +3298,81 @@ export default defineComponent({
     const isSqlDataset = (datasetId: string | undefined): boolean =>
       spec.value.datasets.some(item => item.id === datasetId && item.type === 'SQL');
 
+    /** 已由用户手动选择过粒度的筛选器，不再被字段类型自动覆盖。 */
+    const dateGranularityOverrides = new Set<string>();
+
+    const rememberDateGranularityOverrides = (filters?: DashboardFilter[]) => {
+      dateGranularityOverrides.clear();
+      for (const filter of filters ?? []) {
+        if (filter.type === 'dateRange' && filter.dateGranularity) {
+          dateGranularityOverrides.add(filter.id);
+        }
+      }
+    };
+
+    /** 根据起止字段类型推断日期粒度；字段类型都未知时不推断，保留当前配置。 */
+    const inferDateGranularity = (filter: DashboardFilter): DateGranularity | undefined => {
+      let hasKnownField = false;
+      let hasDateTimeField = false;
+      for (const target of filter.targets ?? []) {
+        const fields = fieldCandidates(target.datasetId);
+        for (const name of [target.field, target.fieldEnd]) {
+          if (!name) {
+            continue;
+          }
+          const field = fields.find(item => item.name === name);
+          if (!field) {
+            continue;
+          }
+          hasKnownField = true;
+          if (isDateTimeFieldType(field.type)) {
+            hasDateTimeField = true;
+          }
+        }
+      }
+      if (!hasKnownField) {
+        return undefined;
+      }
+      return hasDateTimeField ? 'datetime' : 'date';
+    };
+
+    const applyDateGranularityConversion = (filter: DashboardFilter, granularity: DateGranularity) => {
+      if (filter.defaultValue !== undefined) {
+        filter.defaultValue = normalizeDateRangeValue(filter.defaultValue, granularity);
+      }
+      const current = filterValues.value[filter.id];
+      if (current !== undefined) {
+        filterValues.value[filter.id] = normalizeDateRangeValue(current, granularity);
+      }
+    };
+
+    /** 字段变化时自动预选粒度；用户已手动选择过的筛选器保持不变。 */
+    const autoDateGranularity = (filter: DashboardFilter) => {
+      if (filter.type !== 'dateRange' || dateGranularityOverrides.has(filter.id)) {
+        return;
+      }
+      const granularity = inferDateGranularity(filter);
+      if (!granularity || filter.dateGranularity === granularity) {
+        return;
+      }
+      filter.dateGranularity = granularity;
+      applyDateGranularityConversion(filter, granularity);
+    };
+
+    const onFilterDateGranularityChange = (value: string) => {
+      const filter = selectedFilter.value;
+      if (!filter || filter.type !== 'dateRange') {
+        return;
+      }
+      const granularity: DateGranularity = value === 'datetime' ? 'datetime' : 'date';
+      dateGranularityOverrides.add(filter.id);
+      filter.dateGranularity = granularity;
+      applyDateGranularityConversion(filter, granularity);
+      commitHistory();
+    };
+
+    const isRangeFilterType = (type: DashboardFilter['type'] | undefined): boolean => type === 'dateRange' || type === 'numberRange';
+
     const isMetricDateRangeTarget = (target: DashboardFilter['targets'][number]): boolean =>
       selectedFilter.value?.type === 'dateRange' &&
       spec.value.datasets.some(item => item.id === target.datasetId && item.type === 'METRIC') &&
@@ -3308,20 +3388,58 @@ export default defineComponent({
       return target.field ?? '';
     };
 
-    const onFilterTargetFieldSelect = (target: DashboardFilter['targets'][number], value: string) => {
-      if (value === METRIC_TIME_OPTION) {
+    const filterTargetEndFieldValue = (target: DashboardFilter['targets'][number]): string => target.fieldEnd ?? '';
+
+    /** Element Plus 清空可选项时可能传入 null/undefined，不能直接 String() 成 "undefined"。 */
+    const normalizeFilterFieldValue = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+    const onFilterTargetFieldSelect = (target: DashboardFilter['targets'][number], value: unknown) => {
+      const fieldValue = normalizeFilterFieldValue(value);
+      if (fieldValue === METRIC_TIME_OPTION) {
         target.mode = 'server';
         target.pushdown = { kind: 'metricTime' };
         delete target.field;
-      } else if (value === SQL_PARAM_OPTION) {
+        delete target.fieldEnd;
+      } else if (fieldValue === SQL_PARAM_OPTION) {
         const param = target.pushdown?.param || target.field || '';
+        const paramEnd = target.pushdown?.paramEnd || '';
         target.mode = 'server';
-        target.pushdown = { kind: 'sqlParam', ...(param ? { param } : {}) };
+        target.pushdown = {
+          kind: 'sqlParam',
+          ...(param ? { param } : {}),
+          ...(paramEnd ? { paramEnd } : {}),
+        };
         delete target.field;
+        delete target.fieldEnd;
       } else {
-        target.field = value;
+        if (fieldValue) {
+          target.field = fieldValue;
+        } else {
+          delete target.field;
+        }
         target.mode = filterTargetMode(target.datasetId);
         delete target.pushdown;
+      }
+      if (selectedFilter.value?.type === 'dateRange') {
+        autoDateGranularity(selectedFilter.value);
+      }
+      commitHistory();
+    };
+
+    const onFilterTargetEndFieldSelect = (target: DashboardFilter['targets'][number], value: unknown) => {
+      const filter = selectedFilter.value;
+      if (!filter || !isRangeFilterType(filter.type)) {
+        return;
+      }
+      const fieldEnd = normalizeFilterFieldValue(value);
+      if (fieldEnd) {
+        // 允许起止字段相同；查询层会回退为单字段 BETWEEN。
+        target.fieldEnd = fieldEnd;
+      } else {
+        delete target.fieldEnd;
+      }
+      if (filter.type === 'dateRange') {
+        autoDateGranularity(filter);
       }
       commitHistory();
     };
@@ -3350,11 +3468,17 @@ export default defineComponent({
         target.mode = 'server';
         target.pushdown = { kind: 'metricTime' };
         delete target.field;
+        delete target.fieldEnd;
         return;
       }
       target.mode = filterTargetMode(target.datasetId);
       target.field = defaultFilterField(target.datasetId, filter.type);
+      // 只有 SQL 范围筛选支持起止字段；切换数据集或类型时重置为“结束字段同起始”。
+      delete target.fieldEnd;
       delete target.pushdown;
+      if (filter.type === 'dateRange') {
+        autoDateGranularity(filter);
+      }
     };
 
     const addFilterTarget = () => {
@@ -3391,6 +3515,7 @@ export default defineComponent({
         return;
       }
       target.mode = filterTargetMode(target.datasetId);
+      delete target.fieldEnd;
       delete target.pushdown;
       commitHistory();
     };
@@ -3403,6 +3528,10 @@ export default defineComponent({
       // 类型切换后旧默认值（如文本/数组/区间对象）形态不再匹配，清空避免保存校验失败。
       delete filter.defaultValue;
       filterValues.value[filter.id] = undefined;
+      dateGranularityOverrides.delete(filter.id);
+      if (filter.type !== 'dateRange') {
+        delete filter.dateGranularity;
+      }
       for (const target of filter.targets ?? []) {
         configureFilterTarget(filter, target);
       }
@@ -3430,8 +3559,11 @@ export default defineComponent({
         return '未配置字段';
       }
       switch (pushdown.kind) {
-        case 'sqlParam':
-          return `${pushdownLabel(pushdown.kind)}：${pushdown.param || '未填写参数名'}`;
+        case 'sqlParam': {
+          const start = pushdown.param || '未填写参数名';
+          const end = pushdown.paramEnd ? `，结束：${pushdown.paramEnd}` : '';
+          return `${pushdownLabel(pushdown.kind)}：${start}${end}`;
+        }
         case 'metricTime':
           return pushdownLabel(pushdown.kind);
         case 'metricDimension':
@@ -3450,8 +3582,9 @@ export default defineComponent({
         return '未配置数据集/字段';
       }
       const field = target?.field || (target?.pushdown ? pushdownDetail(target) : '未选字段');
+      const endField = target?.fieldEnd && target.fieldEnd !== target.field ? ` ~ ${target.fieldEnd}` : '';
       const suffix = (filter.targets?.length ?? 0) > 1 ? ` 等 ${filter.targets.length} 个目标` : '';
-      return `${dataset.name || dataset.id}.${field}${suffix}`;
+      return `${dataset.name || dataset.id}.${field}${endField}${suffix}`;
     };
 
     const addFilter = () => {
@@ -3474,6 +3607,7 @@ export default defineComponent({
         ],
       };
       spec.value.filters = [...(spec.value.filters ?? []), filter];
+      dateGranularityOverrides.delete(filter.id);
       filterValues.value[filter.id] = undefined;
       dashboardSettingsVisible.value = false;
       selectedWidgetId.value = '';
@@ -3536,7 +3670,13 @@ export default defineComponent({
           return '';
         }
         if (filter?.type === 'dateRange') {
-          return [rangeBound(value, 'start'), rangeBound(value, 'end')].filter(Boolean).join(',');
+          const granularity = filter.dateGranularity ?? 'date';
+          return [
+            normalizeDateRangeBound(rangeBound(value, 'start'), granularity, 'start'),
+            normalizeDateRangeBound(rangeBound(value, 'end'), granularity, 'end'),
+          ]
+            .filter(Boolean)
+            .join(',');
         }
         if (filter?.type === 'numberRange') {
           return [rangeBound(value, 'min'), rangeBound(value, 'max')].filter(Boolean).join(',');
@@ -3560,10 +3700,11 @@ export default defineComponent({
         if (filter.type === 'multiSelect') {
           filter.defaultValue = parts;
         } else if (filter.type === 'dateRange') {
-          // 后端要求日期范围默认值必须是 {start,end} 对象。
-          filter.defaultValue = parts.length
-            ? { ...(parts[0] ? { start: parts[0] } : {}), ...(parts[1] ? { end: parts[1] } : {}) }
-            : undefined;
+          // 后端要求日期范围默认值必须是 {start,end} 对象；按粒度自动补齐时分秒或截断日期。
+          const granularity = filter.dateGranularity ?? 'date';
+          const start = parts[0] ? normalizeDateRangeBound(parts[0], granularity, 'start') : '';
+          const end = parts[1] ? normalizeDateRangeBound(parts[1], granularity, 'end') : '';
+          filter.defaultValue = start || end ? { ...(start ? { start } : {}), ...(end ? { end } : {}) } : undefined;
         } else if (filter.type === 'numberRange') {
           // 后端要求数值范围默认值必须是 {min,max} 对象。
           const min = parseNumberOrDefault(parts[0]);
@@ -3582,7 +3723,9 @@ export default defineComponent({
     const filterDefaultHint = computed(() => {
       switch (selectedFilter.value?.type) {
         case 'dateRange':
-          return { label: '默认值（开始日期,结束日期）', placeholder: '2026-01-01,2026-12-31' };
+          return selectedFilter.value?.dateGranularity === 'datetime'
+            ? { label: '默认值（开始时间,结束时间）', placeholder: '2026-01-01 00:00:00,2026-12-31 23:59:59' }
+            : { label: '默认值（开始日期,结束日期）', placeholder: '2026-01-01,2026-12-31' };
         case 'numberRange':
           return { label: '默认值（最小值,最大值）', placeholder: '0,100' };
         default:
@@ -4002,13 +4145,17 @@ export default defineComponent({
       isMetricDateRangeTarget,
       SQL_PARAM_OPTION,
       METRIC_TIME_OPTION,
+      isRangeFilterType,
       filterTargetFieldValue,
+      filterTargetEndFieldValue,
       onFilterTargetFieldSelect,
+      onFilterTargetEndFieldSelect,
       addFilterTarget,
       removeFilterTarget,
       onFilterTargetDatasetChange,
       onFilterTargetFieldChange,
       onFilterTypeChange,
+      onFilterDateGranularityChange,
       filterTargetLabel,
       pushdownLabel,
       pushdownDetail,

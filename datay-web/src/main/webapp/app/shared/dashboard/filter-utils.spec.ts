@@ -55,6 +55,38 @@ describe('filter-utils', () => {
     });
   });
 
+  it('keeps datetime precision and fills missing time from query string', () => {
+    const datetimeFilters: DashboardFilter[] = [{ id: 'created', type: 'dateRange', dateGranularity: 'datetime' }];
+
+    expect(filtersFromQuery(datetimeFilters, '?f_created=' + encodeURIComponent('2026-01-01 00:00:00,2026-01-31 23:59:59'))).toEqual({
+      created: { start: '2026-01-01 00:00:00', end: '2026-01-31 23:59:59' },
+    });
+    expect(filtersFromQuery(datetimeFilters, '?f_created=2026-10-01,2026-10-31')).toEqual({
+      created: { start: '2026-10-01 00:00:00', end: '2026-10-31 23:59:59' },
+    });
+  });
+
+  it('truncates datetime query values for date granularity', () => {
+    const dateFilters: DashboardFilter[] = [{ id: 'created', type: 'dateRange' }];
+    expect(filtersFromQuery(dateFilters, '?f_created=' + encodeURIComponent('2026-01-01 08:30:00,2026-01-31 18:45:59'))).toEqual({
+      created: { start: '2026-01-01', end: '2026-01-31' },
+    });
+  });
+
+  it('normalizes date range defaults by granularity', () => {
+    const datetimeFilters: DashboardFilter[] = [
+      {
+        id: 'created',
+        type: 'dateRange',
+        dateGranularity: 'datetime',
+        defaultValue: { start: '2026-01-01', end: '2026-01-31' },
+      },
+    ];
+    expect(initFilterValues(datetimeFilters)).toEqual({
+      created: { start: '2026-01-01 00:00:00', end: '2026-01-31 23:59:59' },
+    });
+  });
+
   it('restores JSON range and multi-select values from query string', () => {
     const jsonFilters: DashboardFilter[] = [
       { id: 'date', type: 'dateRange' },

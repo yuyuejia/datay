@@ -106,12 +106,20 @@ public class DashboardSpecValidator {
     public static final String FILTER_INPUT = "input";
     public static final String FILTER_NUMBER_RANGE = "numberRange";
 
+    public static final String DATE_GRANULARITY_DATE = "date";
+    public static final String DATE_GRANULARITY_DATETIME = "datetime";
+
     private static final Set<String> FILTER_TYPES = Set.of(
         FILTER_DATE_RANGE,
         FILTER_SELECT,
         FILTER_MULTI_SELECT,
         FILTER_INPUT,
         FILTER_NUMBER_RANGE
+    );
+
+    private static final Set<String> FILTER_DATE_GRANULARITIES = Set.of(
+        DATE_GRANULARITY_DATE,
+        DATE_GRANULARITY_DATETIME
     );
 
     private static final String BINDING_METRIC_TIME = "metricTime";
@@ -2150,6 +2158,31 @@ public class DashboardSpecValidator {
 
     // ----------------------------------------------------------------- filters
 
+    /**
+     * 校验并规范化日期范围筛选器的取值粒度。
+     *
+     * <p>缺省按日期处理；只有 dateRange 支持该属性，避免其它筛选器携带无意义配置。</p>
+     */
+    private void normalizeDateGranularity(String filterId, String type, Map<String, Object> filter) {
+        Object raw = filter.get("dateGranularity");
+        if (raw == null) {
+            filter.remove("dateGranularity");
+            return;
+        }
+        String granularity = trimToNull(asString(raw));
+        if (granularity == null) {
+            filter.remove("dateGranularity");
+            return;
+        }
+        if (!FILTER_DATE_RANGE.equals(type)) {
+            throw new IllegalArgumentException("筛选器 " + filterId + " 只有日期范围筛选器支持 dateGranularity");
+        }
+        if (!FILTER_DATE_GRANULARITIES.contains(granularity)) {
+            throw new IllegalArgumentException("筛选器 " + filterId + " 的 dateGranularity 只能是 date 或 datetime");
+        }
+        filter.put("dateGranularity", granularity);
+    }
+
     private List<Map<String, Object>> normalizeFilters(
         Object raw,
         Set<String> datasetIds,
@@ -2172,6 +2205,7 @@ public class DashboardSpecValidator {
             if (type == null || !FILTER_TYPES.contains(type)) {
                 throw new IllegalArgumentException("不支持的筛选器类型：" + type);
             }
+            normalizeDateGranularity(id, type, filter);
             if (filter.containsKey("datasetId") || filter.containsKey("field") || filter.containsKey("bindings")) {
                 throw new IllegalArgumentException("筛选器 " + id + " 使用了已废弃的 datasetId/field/bindings，请改用 targets");
             }
@@ -2235,6 +2269,38 @@ public class DashboardSpecValidator {
     }
 
     /**
+     * 校验范围筛选器的结束字段。
+     *
+     * <p>目前只支持 SQL 数据集直接字段分别绑定起止字段；指标数据集仍使用单字段区间或 metricTime。</p>
+     */
+    private String validateDirectFilterEndField(
+        String filterId,
+        String type,
+        String datasetId,
+        String fieldEnd,
+        Map<String, String> datasetTypes,
+        Map<String, Set<String>> datasetFields
+    ) {
+        if (fieldEnd == null || fieldEnd.isBlank()) {
+            return null;
+        }
+        if (!FILTER_DATE_RANGE.equals(type) && !FILTER_NUMBER_RANGE.equals(type)) {
+            throw new IllegalArgumentException("筛选器 " + filterId + " 只有范围筛选器支持 fieldEnd");
+        }
+        if (!DATASET_SQL.equals(datasetTypes.get(datasetId))) {
+            throw new IllegalArgumentException("筛选器 " + filterId + " 的指标数据集暂不支持起止绑定不同字段");
+        }
+        String trimmedFieldEnd = fieldEnd.trim();
+        Set<String> fields = datasetFields.get(datasetId);
+        if (fields != null && !fields.isEmpty() && !fields.contains(trimmedFieldEnd)) {
+            throw new IllegalArgumentException(
+                "筛选器 " + filterId + " 引用了数据集 " + datasetId + " 中不存在的字段：" + trimmedFieldEnd
+            );
+        }
+        return trimmedFieldEnd;
+    }
+
+    /**
      * 规范化 filters[].targets[]：直接字段与 pushdown 统一由服务端执行。
      */
     private List<Map<String, Object>> normalizeFilterTargets(
@@ -2255,9 +2321,13 @@ public class DashboardSpecValidator {
             target.put("datasetId", datasetId);
             Map<String, Object> pushdown = asMap(item.get("pushdown"));
             String field = asString(item.get("field"));
+            String fieldEnd = asString(item.get("fieldEnd"));
             if (!pushdown.isEmpty()) {
                 if (field != null && !field.isBlank()) {
                     throw new IllegalArgumentException("筛选器 " + filterId + " 的目标不能同时配置 field 与 pushdown");
+                }
+                if (fieldEnd != null && !fieldEnd.isBlank()) {
+                    throw new IllegalArgumentException("筛选器 " + filterId + " 的目标不能同时配置 fieldEnd 与 pushdown");
                 }
                 target.put("mode", "server");
                 target.put("pushdown", normalizePushdown(filterId, type, datasetId, pushdown, datasetTypes));
@@ -2274,6 +2344,18 @@ public class DashboardSpecValidator {
                 // 所有直接字段目标统一走服务端过滤；mode 仅保留为兼容字段。
                 target.put("mode", "server");
                 target.put("field", trimmedField);
+                String trimmedFieldEnd = validateDirectFilterEndField(
+                    filterId,
+                    type,
+                    datasetId,
+                    fieldEnd,
+                    datasetTypes,
+                    datasetFields
+                );
+                // 允许结束字段与起始字段相同；查询层会按单字段范围处理。
+                if (trimmedFieldEnd != null) {
+                    target.put("fieldEnd", trimmedFieldEnd);
+                }
             }
             result.add(target);
         }
@@ -2365,7 +2447,20 @@ public class DashboardSpecValidator {
             }
             case BINDING_METRIC_DIMENSION -> requireFields(pushdown, filterId, "dimensionModelCode", "dimensionFieldName");
             case BINDING_METRIC_FACT -> requireFields(pushdown, filterId, "factFieldName");
-            case BINDING_SQL_PARAM -> requireFields(pushdown, filterId, "param");
+            case BINDING_SQL_PARAM -> {
+                requireFields(pushdown, filterId, "param");
+                String paramEnd = asString(pushdown.get("paramEnd"));
+                if (paramEnd != null && !paramEnd.isBlank()) {
+                    if (!FILTER_DATE_RANGE.equals(filterType) && !FILTER_NUMBER_RANGE.equals(filterType)) {
+                        throw new IllegalArgumentException(
+                            "筛选器 " + filterId + " 只有范围筛选器支持 paramEnd"
+                        );
+                    }
+                    pushdown.put("paramEnd", paramEnd.trim());
+                } else {
+                    pushdown.remove("paramEnd");
+                }
+            }
             default -> throw new IllegalArgumentException("筛选器 " + filterId + " 的绑定类型不支持：" + kind);
         }
         return pushdown;

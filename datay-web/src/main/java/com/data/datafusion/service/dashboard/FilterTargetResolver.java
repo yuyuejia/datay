@@ -60,6 +60,14 @@ public final class FilterTargetResolver {
         return field == null || field.isBlank() ? null : field.trim();
     }
 
+    /**
+     * 范围筛选器的结束字段；为空表示与起始字段相同。
+     */
+    public static String fieldEnd(Map<String, Object> target) {
+        String field = asString(target.get("fieldEnd"));
+        return field == null || field.isBlank() ? null : field.trim();
+    }
+
     public static Map<String, Object> pushdown(Map<String, Object> target) {
         if (target.get("pushdown") instanceof Map<?, ?> map) {
             @SuppressWarnings("unchecked")

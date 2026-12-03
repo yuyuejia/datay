@@ -365,6 +365,7 @@ class DashboardDesignAssistantTest {
             .contains("一个看板默认只使用一个指标数据集")
             .contains("生成后请自检")
             .contains("透视表必须有 role=row")
+            .contains("dateGranularity")
             .contains("refId");
     }
 

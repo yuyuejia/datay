@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils';
+import { ElDatePicker } from 'element-plus';
 import { describe, expect, it } from 'vitest';
 
 import DashboardFilters from './DashboardFilters.vue';
@@ -74,6 +75,67 @@ describe('DashboardFilters manual query', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([[{ keyword: '华北' }]]);
     expect(wrapper.emitted('search')).toBeUndefined();
     expect(findButton(wrapper, '查询')).toBeUndefined();
+
+    wrapper.unmount();
+  });
+});
+
+describe('DashboardFilters date range', () => {
+  it('renders date pickers by default', () => {
+    const filter: DashboardFilter = { id: 'created', type: 'dateRange', targets: [] };
+    const wrapper = mountFilters({ filters: [filter], modelValue: { created: null } });
+    const pickers = wrapper.findAllComponents(ElDatePicker);
+
+    expect(pickers).toHaveLength(2);
+    expect(pickers[0].props('type')).toBe('date');
+    expect(pickers[0].props('format')).toBe('YYYY-MM-DD');
+    expect(pickers[0].props('valueFormat')).toBe('YYYY-MM-DD');
+    expect(pickers[0].props('placeholder')).toBe('开始日期');
+    expect(pickers[1].props('placeholder')).toBe('结束日期');
+
+    wrapper.unmount();
+  });
+
+  it('renders datetime pickers and emits second precision values', async () => {
+    const filter: DashboardFilter = { id: 'created', type: 'dateRange', dateGranularity: 'datetime', targets: [] };
+    const wrapper = mountFilters({ filters: [filter], modelValue: { created: null } });
+    const pickers = wrapper.findAllComponents(ElDatePicker);
+
+    expect(pickers).toHaveLength(2);
+    expect(pickers[0].props('type')).toBe('datetime');
+    expect(pickers[0].props('format')).toBe('YYYY-MM-DD HH:mm:ss');
+    expect(pickers[0].props('valueFormat')).toBe('YYYY-MM-DD HH:mm:ss');
+    expect(pickers[0].props('placeholder')).toBe('开始时间');
+    expect(pickers[1].props('placeholder')).toBe('结束时间');
+
+    const listenerProps = pickers[0].vm.$.vnode.props as Record<string, ((value: string) => void) | undefined>;
+    const updateStart = listenerProps['onUpdate:modelValue'] ?? listenerProps['onUpdate:model-value'];
+    expect(updateStart).toBeTypeOf('function');
+    updateStart!('2026-01-01 08:30:00');
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[{ created: { start: '2026-01-01 08:30:00', end: '' } }]]);
+
+    wrapper.unmount();
+  });
+
+  it('重置时按日期时间粒度归一化默认值', async () => {
+    const filter: DashboardFilter = {
+      id: 'created',
+      type: 'dateRange',
+      dateGranularity: 'datetime',
+      defaultValue: { start: '2026-01-01', end: '2026-01-31' },
+      targets: [],
+    };
+    const wrapper = mountFilters({
+      manualQuery: true,
+      filters: [filter],
+      modelValue: { created: { start: '2026-02-01 08:00:00', end: '2026-02-02 09:00:00' } },
+    });
+
+    await findButton(wrapper, '重置')!.trigger('click');
+
+    expect(wrapper.emitted('search')).toEqual([[{ created: { start: '2026-01-01 00:00:00', end: '2026-01-31 23:59:59' } }]]);
 
     wrapper.unmount();
   });

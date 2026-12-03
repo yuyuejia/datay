@@ -957,6 +957,17 @@ public class DatasetQueryService {
                     // 指标维度可能不在当前物化结果中，回退实时查询。
                     return null;
                 }
+                String fieldEnd = FilterTargetResolver.fieldEnd(target);
+                if (isRangeFilterType(filterType) && fieldEnd != null && !fieldEnd.equals(field)) {
+                    if (!datasetFields.isEmpty() && !datasetFields.contains(fieldEnd)) {
+                        if (sqlDataset) {
+                            throw new IllegalArgumentException("数据集筛选结束字段不存在：" + fieldEnd);
+                        }
+                        return null;
+                    }
+                    conditions.addAll(buildSplitRangeConditions(filterType, field, fieldEnd, value));
+                    continue;
+                }
                 DatasetScopeCondition condition = buildSqlColumnCondition(filterType, field, value);
                 if (condition != null) {
                     conditions.add(condition);
@@ -994,6 +1005,14 @@ public class DatasetQueryService {
                 if (!datasetFields.isEmpty() && !datasetFields.contains(field)) {
                     throw new IllegalArgumentException("数据集筛选字段不存在：" + field);
                 }
+                String fieldEnd = FilterTargetResolver.fieldEnd(target);
+                if (isRangeFilterType(filterType) && fieldEnd != null && !fieldEnd.equals(field)) {
+                    if (!datasetFields.isEmpty() && !datasetFields.contains(fieldEnd)) {
+                        throw new IllegalArgumentException("数据集筛选结束字段不存在：" + fieldEnd);
+                    }
+                    conditions.addAll(buildSplitRangeConditions(filterType, field, fieldEnd, value));
+                    continue;
+                }
                 DatasetScopeCondition condition = buildSqlColumnCondition(filterType, field, value);
                 if (condition != null) {
                     conditions.add(condition);
@@ -1001,6 +1020,40 @@ public class DatasetQueryService {
             }
         }
         return conditions;
+    }
+
+    private boolean isRangeFilterType(String filterType) {
+        return DashboardSpecValidator.FILTER_DATE_RANGE.equals(filterType) ||
+            DashboardSpecValidator.FILTER_NUMBER_RANGE.equals(filterType);
+    }
+
+    /**
+     * 起止字段不同时为范围筛选生成两个单边条件：起始字段 {@code >= start}，结束字段 {@code <= end}。
+     */
+    private List<DatasetScopeCondition> buildSplitRangeConditions(String filterType, String field, String fieldEnd, Object value) {
+        String[] range = readRange(value);
+        List<DatasetScopeCondition> conditions = new ArrayList<>();
+        if (range[0] != null) {
+            String start = normalizeRangeForField(field, filterType, new String[] { range[0], null })[0];
+            if (start != null) {
+                conditions.add(buildBoundCondition(field, "GE", start));
+            }
+        }
+        if (range[1] != null) {
+            String end = normalizeRangeForField(fieldEnd, filterType, new String[] { null, range[1] })[1];
+            if (end != null) {
+                conditions.add(buildBoundCondition(fieldEnd, "LE", end));
+            }
+        }
+        return conditions;
+    }
+
+    private DatasetScopeCondition buildBoundCondition(String field, String operator, String value) {
+        DatasetScopeCondition condition = new DatasetScopeCondition();
+        condition.setFieldName(field);
+        condition.setOperator(operator);
+        condition.setValue(value);
+        return condition;
     }
 
     private DatasetScopeCondition buildSqlColumnCondition(String filterType, String field, Object value) {
@@ -1070,8 +1123,10 @@ public class DatasetQueryService {
                 }
                 if (DashboardSpecValidator.FILTER_DATE_RANGE.equals(filterType) || DashboardSpecValidator.FILTER_NUMBER_RANGE.equals(filterType)) {
                     String[] range = readRange(value);
-                    named.put(param, range[0]);
-                    if (paramEnd != null && !paramEnd.isBlank()) {
+                    if (range[0] != null) {
+                        named.put(param, range[0]);
+                    }
+                    if (paramEnd != null && !paramEnd.isBlank() && range[1] != null) {
                         named.put(paramEnd, range[1]);
                     }
                 } else {

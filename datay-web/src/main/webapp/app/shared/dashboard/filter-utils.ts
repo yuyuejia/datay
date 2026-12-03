@@ -1,4 +1,50 @@
-import type { DashboardFilter, FilterValues } from './types';
+import type { DashboardFilter, DateGranularity, FilterValues } from './types';
+
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_PREFIX_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:[ T].*)?$/;
+
+/**
+ * 按筛选器粒度归一化日期区间边界。
+ *
+ * <p>日期时间筛选器遇到只有日期的值时按开始/结束补齐时分秒，避免旧默认值或深链
+ * 无法在日期时间控件中回显；日期筛选器遇到日期时间值时截断到日期。
+ */
+export function normalizeDateRangeBound(value: string, granularity: DateGranularity, bound: 'start' | 'end'): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return '';
+  }
+  if (granularity === 'datetime') {
+    if (DATE_ONLY_PATTERN.test(trimmed)) {
+      return `${trimmed} ${bound === 'start' ? '00:00:00' : '23:59:59'}`;
+    }
+    return trimmed;
+  }
+  const match = DATE_PREFIX_PATTERN.exec(trimmed);
+  return match ? match[1] : trimmed;
+}
+
+/** 按筛选器粒度归一化日期区间值；非日期区间值原样返回。 */
+export function normalizeDateRangeValue(value: unknown, granularity: DateGranularity = 'date'): unknown {
+  if (Array.isArray(value)) {
+    const start = typeof value[0] === 'string' ? normalizeDateRangeBound(value[0], granularity, 'start') : '';
+    const end = typeof value[1] === 'string' ? normalizeDateRangeBound(value[1], granularity, 'end') : '';
+    return { ...(start ? { start } : {}), ...(end ? { end } : {}) };
+  }
+  if (!value || typeof value !== 'object') {
+    return value;
+  }
+  const range = value as Record<string, unknown>;
+  if (!('start' in range) && !('end' in range)) {
+    return value;
+  }
+  const start = typeof range.start === 'string' ? normalizeDateRangeBound(range.start, granularity, 'start') : range.start;
+  const end = typeof range.end === 'string' ? normalizeDateRangeBound(range.end, granularity, 'end') : range.end;
+  return {
+    ...(range.start !== undefined ? { start } : {}),
+    ...(range.end !== undefined ? { end } : {}),
+  };
+}
 
 /**
  * 依筛选器定义生成初始值：优先 defaultValue，否则按类型给空值。
@@ -7,7 +53,8 @@ export function initFilterValues(filters?: DashboardFilter[]): FilterValues {
   const values: FilterValues = {};
   for (const filter of filters ?? []) {
     if (filter.defaultValue !== undefined) {
-      values[filter.id] = filter.defaultValue;
+      values[filter.id] =
+        filter.type === 'dateRange' ? normalizeDateRangeValue(filter.defaultValue, filter.dateGranularity ?? 'date') : filter.defaultValue;
     } else if (filter.type === 'multiSelect') {
       values[filter.id] = [];
     } else if (filter.type === 'dateRange' || filter.type === 'numberRange') {
@@ -39,7 +86,8 @@ export function filtersFromQuery(filters: DashboardFilter[] | undefined, search:
     if (filter.type === 'multiSelect') {
       values[filter.id] = parseMultiSelect(raw);
     } else if (filter.type === 'dateRange' || filter.type === 'numberRange') {
-      values[filter.id] = parseRangeValue(raw, filter.type);
+      const range = parseRangeValue(raw, filter.type);
+      values[filter.id] = filter.type === 'dateRange' ? normalizeDateRangeValue(range, filter.dateGranularity ?? 'date') : range;
     } else {
       values[filter.id] = raw;
     }
