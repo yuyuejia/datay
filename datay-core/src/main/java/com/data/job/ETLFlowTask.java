@@ -1,6 +1,7 @@
 package com.data.job;
 
 import com.data.metadata.util.TaskConnectionRegistry;
+import com.data.status.StatusStorageException;
 import com.data.status.StatusStorageStrategy;
 import com.data.status.StatusStorageStrategyFactory;
 
@@ -143,11 +144,12 @@ public class ETLFlowTask {
                             } catch (Exception e) {
                                 // 检查是否是中断异常
                                 String detail = ExceptionUtils.describe(e);
-                                failureDetail =
-                                    "组件[" + comp.getName() + "-" + comp.getId() + "]执行失败：" + detail;
+                                // 只保留首个失败原因：取消其它组件会触发中断异常，不能覆盖真正的根因。
+                                if (hasFailure.compareAndSet(false, true)) {
+                                    failureDetail =
+                                        "组件[" + comp.getName() + "-" + comp.getId() + "]执行失败：" + detail;
+                                }
                                 log("组件执行失败：" + comp.getName() + "-" + comp.getId() + "，异常信息：" + detail);
-                                // 设置失败标志并取消所有其他任务
-                                hasFailure.set(true);
                                 cancel();
                                 throw e; // 重新抛出异常
                             } finally {
@@ -208,7 +210,11 @@ public class ETLFlowTask {
             if (cancelled) {
                 throw new InterruptedException("任务已被取消");
             }
-            getContext().saveStatus();
+            if (!getContext().saveStatus()) {
+                String message = "任务结束时检查点状态保存失败，jobCode=" + getJobCode();
+                log(message);
+                throw new StatusStorageException(StatusStorageException.Reason.WRITE_FAILED, message);
+            }
         } finally {
             if (executor != null) {
                 executor.shutdownNow();

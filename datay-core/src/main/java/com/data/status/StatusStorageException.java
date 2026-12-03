@@ -16,7 +16,9 @@ public class StatusStorageException extends RuntimeException {
         /** 状态内容不是合法的 JSON，或解析结果不是有效的状态对象。 */
         INVALID_CONTENT,
         /** 状态存储服务不可用，例如认证失败、bucket 不存在等。 */
-        STORAGE_UNAVAILABLE
+        STORAGE_UNAVAILABLE,
+        /** 状态写入失败，例如目标文件无法替换、磁盘或对象存储写入异常等。 */
+        WRITE_FAILED
     }
 
     private final Reason reason;

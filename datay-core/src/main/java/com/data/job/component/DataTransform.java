@@ -217,6 +217,8 @@ public class DataTransform extends FlowComponent {
                 }
                 appender.endRow();
             }
+            // DuckDBAppender.close() 会吞掉 flush 异常，必须显式 flush 才能确认写入完成。
+            appender.flush();
             logInfo("已写入 " + records.size() + " 条记录到DuckDB临时表 " + targetTable.getTable());
         }
     }

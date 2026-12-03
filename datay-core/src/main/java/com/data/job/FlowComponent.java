@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.data.metadata.TableMeta;
 import com.data.metadata.util.DBUtils;
+import com.data.status.StatusStorageException;
 
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -75,7 +76,13 @@ public abstract class FlowComponent extends Component {
                         //检查当前FlowFile是否有状态，有状态,同时该组件为sink或者没有下游组件，进行状态保存
                         if (!flowFile.getStatusMap().isEmpty() && (isSink() || getOutput().isEmpty())) {
                             getContext().getStatusMap().putAll(flowFile.getStatusMap());
-                            getContext().saveStatus();
+                            if (!getContext().saveStatus()) {
+                                // 检查点没有持久化成功时，位点不能视为已提交：必须让任务失败，
+                                // 否则重启会按旧位点重复消费（或按新位点漏数据）。
+                                String message = "检查点状态保存失败，组件：" + getName() + "-" + getId();
+                                logError(message);
+                                throw new StatusStorageException(StatusStorageException.Reason.WRITE_FAILED, message);
+                            }
                         }
                     } catch (DebugLimitReachedException e) {
                         // 调试模式下源组件达到采样上限，属于正常结束
@@ -85,6 +92,11 @@ public abstract class FlowComponent extends Component {
                     } catch (Exception e) {
                         logError("组件执行失败：" + getName() + "，异常信息：" + ExceptionUtils.describe(e));
                         e.printStackTrace();
+                        // 检查点保存失败必须中止任务，不能被 FlowFile 的忽略错误标记吞掉。
+                        if (e instanceof StatusStorageException storageException
+                            && storageException.getReason() == StatusStorageException.Reason.WRITE_FAILED) {
+                            throw e;
+                        }
                         if (flowFile.getAttribute(FlowFile.ATTRIBUTE_ERROR_IGNORE) != null) {
                             continue;
                         }

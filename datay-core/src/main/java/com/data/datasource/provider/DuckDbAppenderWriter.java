@@ -26,6 +26,10 @@ import java.util.Map;
  * <p><b>回退语义：</b>{@link #append} 返回 {@code false} 表示 Appender 尚未写入任何一行
  * （连接不是 DuckDB，或 Appender 创建失败），调用方可以安全回退到 SQL 写入；
  * 若已开始写行后失败，则抛出 {@link SQLException}，调用方不得回退，避免重复数据。</p>
+ *
+ * <p><b>写入完成确认：</b>必须在关闭 Appender 前显式调用 {@link DuckDBAppender#flush()}。
+ * DuckDB JDBC 的 {@code close()} 虽然内部会尝试 flush，但会吞掉 flush 抛出的异常，
+ * 导致约束校验失败时既不报错也不落数据；显式 flush 才能把写入失败传播给调用方。</p>
  */
 public final class DuckDbAppenderWriter {
 
@@ -102,6 +106,8 @@ public final class DuckDbAppenderWriter {
                 }
                 target.endRow();
             }
+            // close() 会吞掉内部 flush 抛出的异常，必须显式 flush 才能在约束校验失败时中止任务。
+            target.flush();
         } catch (SQLException | RuntimeException e) {
             // 已经进入写行阶段，可能已部分落盘：必须向上抛出，禁止调用方回退后重复写入
             throw e instanceof SQLException sqlException

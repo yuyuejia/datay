@@ -148,6 +148,8 @@ public class StreamSqlUnit extends FlowComponent {
                 }
                 appender.endRow();
             }
+            // DuckDBAppender.close() 会吞掉 flush 异常，必须显式 flush 才能确认写入完成。
+            appender.flush();
             this.logInfo("已成功写入 " + records.size() + " 条记录到DuckDB表 " + targetTable.getTable());
         }
     }
