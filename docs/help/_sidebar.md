@@ -58,6 +58,7 @@
   - [StreamJdbcOutput 输出](components/StreamJdbcOutput.md)
   - [StreamSqlUnit 流式 SQL](components/StreamSqlUnit.md)
   - [DataTransform 转换](components/DataTransform.md)
+  - [DataFormatConvert 格式转换](components/DataFormatConvert.md)
   - [DataQualityCheck 数据质量检核](components/DataQualityCheck.md)
   - [JDBCLookup 跨库关联](components/JDBCLookup.md)
   - [Join 关联](components/Join.md)

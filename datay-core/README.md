@@ -144,6 +144,7 @@ public class Example {
 - [LlmComponent](docs/component/LlmComponent.md) : 按行调用 OpenAI 兼容大模型接口
 - [DecisionComponent](docs/component/DecisionComponent.md) : 按行调用 Ollama 决策模型接口（/v1/systemone）
 - [EvaluateJsonPath](docs/component/EvaluateJsonPath.md) : 按 JSONPath 提取 JSON 数据，数组逐行求值、对象直接求值
+- [DataFormatConvert](docs/component/DataFormatConvert.md) : 将 CSV / 文本数据转换为 JSON 数组，支持表头、分隔符与类型推断
 
 ### 输出组件
 - [SqlSink](docs/component/SqlSink.md) : 通用 SQL 写入,支持 SQL 模板、动态参数绑定与原子累加

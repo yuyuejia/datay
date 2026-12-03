@@ -29,6 +29,13 @@ class ETLComponentCatalogServiceTest {
 
         ETLComponentDTO generate = find(service.listCatalog(), "GenerateFlowFile");
         assertTrue(generate.getFields() == null || generate.getFields().isEmpty());
+
+        ETLComponentDTO formatConvert = find(service.listCatalog(), "DataFormatConvert");
+        assertNotNull(formatConvert.getFields());
+        assertTrue(formatConvert.getFields().stream().anyMatch(field -> "sourceFormat".equals(field.getKey())));
+        assertTrue(formatConvert.getFields().stream().anyMatch(field -> "sourceField".equals(field.getKey())));
+        assertTrue(formatConvert.getFields().stream().anyMatch(field -> "recordSeparator".equals(field.getKey())));
+        assertTrue(formatConvert.getFields().stream().anyMatch(field -> "hasHeader".equals(field.getKey())));
     }
 
     @Test
