@@ -21,6 +21,7 @@ import com.data.datafusion.repository.AnalysisDatasetRepository;
 import com.data.datafusion.repository.DataApiRepository;
 import com.data.datafusion.repository.ETLTaskDirectoryRepository;
 import com.data.datafusion.service.dashboard.AnalysisDatasetResolver;
+import com.data.datafusion.service.dashboard.DatasetQueryOptions;
 import com.data.datafusion.service.dashboard.DatasetQueryService;
 import com.data.datafusion.service.dto.AnalysisDatasetDTO;
 import com.data.datafusion.service.mapper.AnalysisDatasetMapper;
@@ -32,6 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /**
  * {@link AnalysisDatasetService} 数据集校验与删除保护的单元测试。
@@ -205,13 +207,15 @@ class AnalysisDatasetServiceTest {
         entity.setDefinition("{\"sql\":\"SELECT region FROM orders\"}");
         when(repository.findById("ds-1")).thenReturn(Optional.of(entity));
         when(resolver.parseDefinition(anyString())).thenReturn(Map.of("sql", "SELECT region FROM orders"));
-        when(queryService.query(any(), any(), any(), any(), eq("ds-1"))).thenReturn(
+        when(queryService.query(any(), any(), any(), any(), eq("ds-1"), any(DatasetQueryOptions.class))).thenReturn(
             Map.of("columns", List.of("region"), "rows", List.of())
         );
 
         service.preview("ds-1", Map.of());
 
-        verify(queryService).query(any(), eq("source-1"), eq(List.of()), eq(Map.of()), eq("ds-1"));
+        ArgumentCaptor<DatasetQueryOptions> options = ArgumentCaptor.forClass(DatasetQueryOptions.class);
+        verify(queryService).query(any(), eq("source-1"), eq(List.of()), eq(Map.of()), eq("ds-1"), options.capture());
+        assertThat(options.getValue().limit()).isEqualTo(100);
     }
 
     @Test
@@ -222,13 +226,13 @@ class AnalysisDatasetServiceTest {
         dto.setDataSourceId("source-1");
         dto.setDefinition("{\"sql\":\"SELECT region FROM orders\"}");
         when(resolver.parseDefinition(anyString())).thenReturn(Map.of("sql", "SELECT region FROM orders"));
-        when(queryService.query(any(), any(), any(), any(), isNull())).thenReturn(
+        when(queryService.query(any(), any(), any(), any(), isNull(), any(DatasetQueryOptions.class))).thenReturn(
             Map.of("columns", List.of("region"), "rows", List.of())
         );
 
         service.previewDefinition(dto, Map.of());
 
-        verify(queryService).query(any(), eq("source-1"), eq(List.of()), eq(Map.of()), isNull());
+        verify(queryService).query(any(), eq("source-1"), eq(List.of()), eq(Map.of()), isNull(), any(DatasetQueryOptions.class));
     }
 
     @Test
@@ -242,7 +246,7 @@ class AnalysisDatasetServiceTest {
         entity.setFields("{\"columns\":[{\"name\":\"amount\",\"description\":\"成交金额\",\"type\":\"number\",\"primaryKey\":true}]}");
         when(repository.findById("ds-1")).thenReturn(Optional.of(entity));
         when(resolver.parseDefinition(anyString())).thenReturn(Map.of("sql", "SELECT region, amount FROM orders"));
-        when(queryService.query(any(), any(), any(), any(), any())).thenReturn(
+        when(queryService.query(any(), any(), any(), any(), any(), any(DatasetQueryOptions.class))).thenReturn(
             Map.of(
                 "columns",
                 List.of("region", "amount", "quantity"),

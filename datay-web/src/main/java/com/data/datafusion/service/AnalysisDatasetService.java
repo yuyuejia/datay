@@ -50,6 +50,9 @@ public class AnalysisDatasetService {
 
     private static final Logger LOG = LoggerFactory.getLogger(AnalysisDatasetService.class);
 
+    /** 数据集预览固定返回行数，避免一次加载过多数据。 */
+    private static final int PREVIEW_ROWS = 100;
+
     private final AnalysisDatasetRepository repository;
     private final AnalysisDashboardRepository dashboardRepository;
     private final DataApiRepository dataApiRepository;
@@ -291,6 +294,10 @@ public class AnalysisDatasetService {
         return datasetQueryService.queryForApi(entity.getId(), params == null ? Map.of() : params, options);
     }
 
+    private DatasetQueryOptions previewQueryOptions() {
+        return new DatasetQueryOptions(null, null, PREVIEW_ROWS, 0);
+    }
+
     /**
      * 预览已保存数据集。结果列会缓存到 fields 字段，供设计器做字段选择。
      */
@@ -304,7 +311,8 @@ public class AnalysisDatasetService {
             entity.getDataSourceId(),
             List.of(),
             filterValues,
-            entity.getId()
+            entity.getId(),
+            previewQueryOptions()
         );
         cacheFields(entity, result);
         return result;
@@ -318,7 +326,7 @@ public class AnalysisDatasetService {
         String type = normalizeType(dto.getType());
         String definition = normalizeDefinition(type, dto.getDefinition(), dto.getDataSourceId());
         Map<String, Object> dataset = buildQueryDataset("__preview__", type, definition, dto.getDataSourceId());
-        return datasetQueryService.query(dataset, dto.getDataSourceId(), List.of(), filterValues, null);
+        return datasetQueryService.query(dataset, dto.getDataSourceId(), List.of(), filterValues, null, previewQueryOptions());
     }
 
     /**
