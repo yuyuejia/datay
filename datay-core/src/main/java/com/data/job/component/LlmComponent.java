@@ -122,8 +122,8 @@ public class LlmComponent extends FlowComponent {
         // 按行处理时，FLOW_FILE_DATA / ROW_DATA 指向当前行，避免每个请求都携带整个数据集
         variables.put("FLOW_FILE_DATA", record);
         variables.put("ROW_DATA", record);
-        String system = ParameterUtil.replaceParameters(systemPrompt, flowFile, variables);
-        String user = ParameterUtil.replaceParameters(userPrompt, flowFile, variables);
+        String system = ParameterUtil.replaceParameters(systemPrompt, flowFile, variables, getContext());
+        String user = ParameterUtil.replaceParameters(userPrompt, flowFile, variables, getContext());
         if (user == null || user.trim().isEmpty()) {
             user = record.toJSONString();
         }

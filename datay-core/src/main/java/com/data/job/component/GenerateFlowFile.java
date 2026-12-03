@@ -147,7 +147,7 @@ public class GenerateFlowFile extends FlowComponent {
             JSONObject jsonObject = JSONObject.parseObject(attribute);
             // 遍历jsonObject，设置属性
             for (String key : jsonObject.keySet()) {
-                flowFile.setAttribute(key, ParameterUtil.replaceParameters(jsonObject.get(key).toString()));
+                flowFile.setAttribute(key, ParameterUtil.replaceParameters(jsonObject.get(key).toString(), getContext()));
             }
         }
 
@@ -174,7 +174,7 @@ public class GenerateFlowFile extends FlowComponent {
      * 生成文本格式的FlowFile
      */
     private void generateTextFlowFile(FlowFile flowFile) {
-        flowFile.setTextData(ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap()));
+        flowFile.setTextData(ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap(), getContext()));
     }
 
     /**
@@ -182,7 +182,7 @@ public class GenerateFlowFile extends FlowComponent {
      */
     private void generateCsvFlowFile(FlowFile flowFile) {
         // 简单的CSV处理，将输入数据按行分割
-        String[] lines = ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap()).split("\\r?\\n");
+        String[] lines = ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap(), getContext()).split("\\r?\\n");
         StringBuilder csvBuilder = new StringBuilder();
 
         for (int i = 0; i < lines.length; i++) {
@@ -211,12 +211,12 @@ public class GenerateFlowFile extends FlowComponent {
     private void generateJsonArrayFlowFile(FlowFile flowFile) {
         try {
             // 尝试直接解析为JSON数组
-            JSONArray jsonArray = JSONArray.parseArray(ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap()));
+            JSONArray jsonArray = JSONArray.parseArray(ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap(), getContext()));
             flowFile.setJsonArray(jsonArray);
             logInfo("生成JSON数组数据，元素数量: " + jsonArray.size());
         } catch (Exception e) {
             // 如果解析失败，将每行作为一个字符串元素
-            String[] lines = ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap()).split("\\r?\\n");
+            String[] lines = ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap(), getContext()).split("\\r?\\n");
             JSONArray jsonArray = new JSONArray();
             for (String line : lines) {
                 if (!line.trim().isEmpty()) {
@@ -234,7 +234,7 @@ public class GenerateFlowFile extends FlowComponent {
     private void generateJsonObjectFlowFile(FlowFile flowFile) {
         try {
             // 尝试直接解析为JSON对象
-            JSONObject jsonObject = JSONObject.parseObject(ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap()));
+            JSONObject jsonObject = JSONObject.parseObject(ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap(), getContext()));
             flowFile.setJsonObject(jsonObject);
             logInfo("生成JSON对象数据");
         } catch (Exception e) {
@@ -244,7 +244,7 @@ public class GenerateFlowFile extends FlowComponent {
             if (fieldMapping != null && !fieldMapping.trim().isEmpty()) {
                 // 使用字段映射
                 String[] mappings = fieldMapping.split(",");
-                String[] lines = ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap()).split("\\r?\\n");
+                String[] lines = ParameterUtil.replaceParameters(inputData, flowFile.getAttributeMap(), getContext()).split("\\r?\\n");
 
                 if (lines.length > 0) {
                     String[] values = lines[0].split(delimiter);

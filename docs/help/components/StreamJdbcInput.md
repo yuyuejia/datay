@@ -91,7 +91,7 @@ StreamJdbcInput 是一个数据输入组件，该组件特别适合需要处理�
 | `${attr:属性名}` | 只取 FlowFile 属性，例如 `${attr:stat_date}` |
 | `${属性名}` | 取 FlowFile 属性，例如 `${stat_date}` |
 | `${FLOW_FILE_DATA}` | 当前 FlowFile 的完整数据内容 |
-| `#{...}` | 内置参数，例如 `#{UUID}`、`#{TIMESTAMP}`、`#{NOW - 1d, yyyy-MM-dd}` |
+| `#{...}` | 内置参数，例如 `#{UUID}`、`#{TIMESTAMP}`、`#{JOB_CODE}`、`#{JOB_INSTANCE_CODE}`、`#{NOW - 1d, yyyy-MM-dd}` |
 | `${ytenantid}` | 兼容旧配置，取组件配置的 `ytenantId` |
 
 示例：

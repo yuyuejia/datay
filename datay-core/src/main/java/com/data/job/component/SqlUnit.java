@@ -1,6 +1,7 @@
 package com.data.job.component;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.data.expression.ParameterUtil;
 import com.data.job.ComponentRegister;
 import com.data.job.DuckDBEngine;
 import com.data.job.FlowComponent;
@@ -46,7 +47,7 @@ public class SqlUnit extends FlowComponent {
             // 创建临时表存储输入数据
 //            TableMeta tempTable = getTableMeta(flowFile);
             // 处理SQL查询
-            processSqlQuery(targetConn);
+            processSqlQuery(targetConn, flowFile);
 
         } catch (SQLException e) {
             logError("SQL处理失败: " + e.getMessage());
@@ -62,7 +63,7 @@ public class SqlUnit extends FlowComponent {
     /**
      * 处理SQL查询，包括表名替换和CTAS执行
      */
-    private void processSqlQuery(Connection targetConn) throws SQLException {
+    private void processSqlQuery(Connection targetConn, FlowFile flowFile) throws SQLException {
         JSONObject sqlConfig = resolveSqlConfig();
         if (sqlConfig == null) {
             throw new IllegalArgumentException("sql参数不能为空");
@@ -75,6 +76,8 @@ public class SqlUnit extends FlowComponent {
         if (query == null || query.trim().isEmpty()) {
             throw new IllegalArgumentException("query参数不能为空");
         }
+        // SQL 语句支持 ${...} 与 #{...} 动态参数
+        query = ParameterUtil.replaceParameters(query, flowFile, null, getContext());
         // 移除注释
         String removeCommentQuery = SQLUtils.removeComments(query);
         // 替换表名

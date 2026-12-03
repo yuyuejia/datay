@@ -42,7 +42,7 @@ LlmComponent 是一个按行调用大模型的组件，兼容 OpenAI Chat Comple
 | `${字段名}` | 优先取当前行数据字段，取不到时回退到 FlowFile 属性 |
 | `${attr:属性名}` | 取上游 FlowFile 属性值 |
 | `${FLOW_FILE_DATA}` / `${ROW_DATA}` | 当前行的完整 JSON（按行处理时指向当前行，而非整个数据集） |
-| `#{...}` | 引用内置参数，如 `#{UUID}`、`#{TIMESTAMP}`、`#{NOW - 1d, yyyy-MM-dd}` |
+| `#{...}` | 引用内置参数，如 `#{UUID}`、`#{TIMESTAMP}`、`#{JOB_CODE}`、`#{JOB_INSTANCE_CODE}`、`#{NOW - 1d, yyyy-MM-dd}` |
 
 > 可引用的行字段取决于上游数据。可在节点配置弹窗的「调试」页查看上一次运行输出的采样字段。
 

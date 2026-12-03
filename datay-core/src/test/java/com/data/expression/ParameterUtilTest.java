@@ -1,6 +1,7 @@
 package com.data.expression;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.data.job.ExecutionContext;
 import com.data.job.FlowFile;
 import org.junit.jupiter.api.Test;
 
@@ -180,5 +181,39 @@ public class ParameterUtilTest {
         assertFalse(result.hasUnresolved());
         assertFalse(result.getText().contains("#{UUID}"));
         assertFalse(result.getText().contains("#{TIMESTAMP}"));
+    }
+
+    @Test
+    public void testJobBuiltInParametersResolveFromExecutionContext() {
+        ExecutionContext context = new ExecutionContext();
+        context.setJobCode("job-1001");
+        context.setJobInstanceCode("instance-2026");
+
+        ParameterUtil.ReplacementResult result = ParameterUtil.replaceParametersStrict(
+            "job=#{JOB_CODE}, instance=#{JOB_INSTANCE_CODE}, lower=#{job_code}",
+            new FlowFile(),
+            new HashMap<>(),
+            context
+        );
+
+        assertFalse(result.hasUnresolved());
+        assertEquals("job=job-1001, instance=instance-2026, lower=job-1001", result.getText());
+        assertEquals(
+            "job-1001/instance-2026",
+            ParameterUtil.replaceParameters("#{JOB_CODE}/#{JOB_INSTANCE_CODE}", context)
+        );
+    }
+
+    @Test
+    public void testJobBuiltInParametersAreUnresolvedWithoutContext() {
+        ParameterUtil.ReplacementResult result = ParameterUtil.replaceParametersStrict(
+            "job=#{JOB_CODE}, instance=#{JOB_INSTANCE_CODE}",
+            new FlowFile(),
+            new HashMap<>()
+        );
+
+        assertTrue(result.hasUnresolved());
+        assertTrue(result.getUnresolvedParameters().contains("#{JOB_CODE}"));
+        assertTrue(result.getUnresolvedParameters().contains("#{JOB_INSTANCE_CODE}"));
     }
 }

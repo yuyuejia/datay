@@ -8,6 +8,7 @@ import com.data.ai.llm.SystemOneClient;
 import com.data.ai.llm.SystemOneResponse;
 import com.data.expression.ParameterUtil;
 import com.data.job.ComponentRegister;
+import com.data.job.ExecutionContext;
 import com.data.job.FlowComponent;
 import com.data.job.FlowFile;
 import com.data.metadata.TableMeta;
@@ -130,7 +131,7 @@ public class DecisionComponent extends FlowComponent {
     }
 
     private JSONObject processRecord(JSONObject record, FlowFile flowFile, int rowIndex) {
-        JSONObject stateData = buildState(record, flowFile, state, stateFields);
+        JSONObject stateData = buildState(record, flowFile, state, stateFields, getContext());
         SystemOneResponse response = decide(stateData, rowIndex);
         mergeAnswers(record, response.getAnswers(), answerPrefix, includeConfidence, includeProbabilities, resultField);
         return record;
@@ -140,12 +141,22 @@ public class DecisionComponent extends FlowComponent {
      * 构造 state：优先按模板（支持动态参数），否则按字段子集，最后回退整行。
      */
     static JSONObject buildState(JSONObject record, FlowFile flowFile, String stateTemplate, String stateFields) {
+        return buildState(record, flowFile, stateTemplate, stateFields, null);
+    }
+
+    static JSONObject buildState(
+        JSONObject record,
+        FlowFile flowFile,
+        String stateTemplate,
+        String stateFields,
+        ExecutionContext context
+    ) {
         Map<String, Object> variables = new HashMap<>(record);
         variables.put("FLOW_FILE_DATA", record);
         variables.put("ROW_DATA", record);
 
         if (stateTemplate != null && !stateTemplate.trim().isEmpty()) {
-            String replaced = ParameterUtil.replaceParameters(stateTemplate, flowFile, variables);
+            String replaced = ParameterUtil.replaceParameters(stateTemplate, flowFile, variables, context);
             if (replaced != null) {
                 try {
                     JSONObject parsed = JSON.parseObject(replaced);

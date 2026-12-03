@@ -82,7 +82,7 @@ DecisionComponent 是一个按行调用**决策模型**的组件，对接 Ollama
 | `${字段名}` | 优先取当前行数据字段，取不到时回退到 FlowFile 属性 |
 | `${attr:属性名}` | 取上游 FlowFile 属性值 |
 | `${FLOW_FILE_DATA}` / `${ROW_DATA}` | 当前行的完整 JSON |
-| `#{...}` | 引用内置参数，如 `#{UUID}`、`#{TIMESTAMP}` |
+| `#{...}` | 引用内置参数，如 `#{UUID}`、`#{TIMESTAMP}`、`#{JOB_CODE}`、`#{JOB_INSTANCE_CODE}` |
 
 ## 答案合并规则
 

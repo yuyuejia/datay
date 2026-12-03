@@ -549,7 +549,12 @@ public class DorisArrowFlightInput extends FlowComponent {
             return where;
         }
         try {
-            ParameterUtil.ReplacementResult result = ParameterUtil.replaceParametersStrict(where, flowFile, null);
+            ParameterUtil.ReplacementResult result = ParameterUtil.replaceParametersStrict(
+                where,
+                flowFile,
+                null,
+                getContext()
+            );
             if (result.hasUnresolved()) {
                 logWarn("where 条件中存在未解析的动态参数，将按原样拼接: " + result.getUnresolvedParameters());
             }

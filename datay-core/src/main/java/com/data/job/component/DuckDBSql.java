@@ -2,6 +2,7 @@ package com.data.job.component;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.data.expression.ParameterUtil;
 import com.data.job.ComponentRegister;
 import com.data.job.DuckDBEngine;
 import com.data.job.FlowComponent;
@@ -51,8 +52,10 @@ public class DuckDBSql extends FlowComponent {
             return;
         }
         try (Connection duckdbConn = DuckDBEngine.getInstance().getConnection(getContext().getJobInstanceCode())) {
+            // SQL 语句支持 ${...} 与 #{...} 动态参数
+            String sqlToExecute = ParameterUtil.replaceParameters(sql, flowFile, null, getContext());
             // 分割SQL语句（支持多条语句）
-            List<String> sqlStatements = SQLUtils.splitSqlStatements(sql);
+            List<String> sqlStatements = SQLUtils.splitSqlStatements(sqlToExecute);
 
             if (sqlStatements.isEmpty()) {
                 this.logInfo("没有有效的SQL语句需要执行");

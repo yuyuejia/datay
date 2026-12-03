@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.HashMap;
 import java.util.Map;
@@ -77,6 +78,46 @@ public class DuckDBSqlTest {
             component.execute(new FlowFile());
             assertTrue(Files.exists(output));
             assertTrue(Files.readString(output).contains("VALUE_DIFF"));
+        } finally {
+            DuckDBEngine.deleteDBFile(instanceCode);
+        }
+    }
+
+    @Test
+    public void testSqlSupportsDynamicParameters() throws Exception {
+        String instanceCode = "duckdb-sql-param-" + System.currentTimeMillis();
+        DuckDBSql component = new DuckDBSql();
+        ExecutionContext context = new ExecutionContext();
+        context.setJobInstanceCode(instanceCode);
+        context.setJobCode("sql-job-code");
+        component.setContext(context);
+        component.setTaskLogger(new TaskLogger("sql-job-code", instanceCode));
+        component.setId("param_sql");
+        component.setName("DuckDBSql");
+        component.setActiveThreads(new AtomicInteger(1));
+        component.upstreamFinish = true;
+        component.setSql(
+            "CREATE TABLE param_result AS SELECT " +
+            "'#{JOB_CODE}' AS job_code, '#{JOB_INSTANCE_CODE}' AS instance_code, '${attr:tag}' AS tag"
+        );
+        FlowFile flowFile = new FlowFile();
+        flowFile.setAttribute("tag", "tag-value");
+
+        try {
+            component.execute(flowFile);
+
+            try (
+                Connection conn = DuckDBEngine.getInstance().getConnection(instanceCode);
+                Statement statement = conn.createStatement();
+                ResultSet rs = statement.executeQuery(
+                    "SELECT job_code, instance_code, tag FROM main.param_result"
+                )
+            ) {
+                assertTrue(rs.next());
+                assertEquals("sql-job-code", rs.getString("job_code"));
+                assertEquals(instanceCode, rs.getString("instance_code"));
+                assertEquals("tag-value", rs.getString("tag"));
+            }
         } finally {
             DuckDBEngine.deleteDBFile(instanceCode);
         }

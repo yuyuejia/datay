@@ -61,7 +61,7 @@ SQL 中可以使用以下动态参数，运行时从当前行或 FlowFile 中取
 | `${attr:属性名}` | 只取 FlowFile 属性，例如 `${attr:_eventType}` |
 | `${FLOW_FILE_DATA}` | 当前 FlowFile 的完整数据内容 |
 | `${ROW_DATA}` | 当前行的完整 JSON 数据 |
-| `#{...}` | 内置参数和时间表达式，如 `#{UUID}`、`#{TIMESTAMP}`、`#{NOW - 1d, yyyy-MM-dd}` |
+| `#{...}` | 内置参数和时间表达式，如 `#{UUID}`、`#{TIMESTAMP}`、`#{JOB_CODE}`、`#{JOB_INSTANCE_CODE}`、`#{NOW - 1d, yyyy-MM-dd}` |
 
 规则：
 

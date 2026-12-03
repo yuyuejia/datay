@@ -166,7 +166,7 @@ public class SqlInput extends FlowComponent {
         }
         try {
             // 先替换属性、FLOW_FILE_DATA 和内置参数，保证 ${attr:...} 只取属性
-            String replaced = ParameterUtil.replaceParameters(text, flowFile);
+            String replaced = ParameterUtil.replaceParameters(text, flowFile, null, getContext());
             Map<String, Object> variables = buildDynamicVariables(flowFile);
             if (variables == null || variables.isEmpty()) {
                 return replaced;

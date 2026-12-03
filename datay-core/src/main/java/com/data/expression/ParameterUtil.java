@@ -2,6 +2,7 @@ package com.data.expression;
 
 import com.data.expression.gen.ParameterLexer;
 import com.data.expression.gen.ParameterParser;
+import com.data.job.ExecutionContext;
 import com.data.job.FlowFile;
 import org.antlr.v4.runtime.*;
 import org.antlr.v4.runtime.tree.ParseTree;
@@ -55,10 +56,21 @@ public class ParameterUtil {
      * @return 替换参数后的文本
      */
     public static String replaceParameters(String text) {
-        return replaceParameters(text, (Map<String, Object>) null);
+        return replaceParameters(text, (Map<String, Object>) null, null);
+    }
+
+    /**
+     * 替换文本中的内置参数，使用执行上下文解析 {@code JOB_CODE} / {@code JOB_INSTANCE_CODE}。
+     */
+    public static String replaceParameters(String text, ExecutionContext context) {
+        return replaceParameters(text, (Map<String, Object>) null, context);
     }
 
     public static String replaceParameters(String text, Map<String, Object> attributes) {
+        return replaceParameters(text, attributes, null);
+    }
+
+    public static String replaceParameters(String text, Map<String, Object> attributes, ExecutionContext context) {
         if (text == null || text.trim().isEmpty()) {
             return text;
         }
@@ -71,7 +83,7 @@ public class ParameterUtil {
                     text = text.replace(param.getFullMatch(), replacement);
                 }
             }else if(param.getType() == ParameterType.HASH_CURLY) {
-                String replacement = getParameterValue(param.getName(), param.getType());
+                String replacement = getParameterValue(param.getName(), param.getType(), context);
                 text = text.replace(param.getFullMatch(), replacement);
             }
         }
@@ -79,7 +91,7 @@ public class ParameterUtil {
     }
 
     public static String replaceParameters(String text, FlowFile flowFile) {
-        return replaceParameters(text, flowFile, null);
+        return replaceParameters(text, flowFile, null, null);
     }
 
     /**
@@ -91,7 +103,19 @@ public class ParameterUtil {
      * @return 替换参数后的文本
      */
     public static String replaceParameters(String text, FlowFile flowFile, Map<String, Object> variables) {
-        return replaceParametersStrict(text, flowFile, variables).getText();
+        return replaceParameters(text, flowFile, variables, null);
+    }
+
+    /**
+     * 替换文本中的参数，并支持从 {@link ExecutionContext} 解析任务内置参数。
+     */
+    public static String replaceParameters(
+        String text,
+        FlowFile flowFile,
+        Map<String, Object> variables,
+        ExecutionContext context
+    ) {
+        return replaceParametersStrict(text, flowFile, variables, context).getText();
     }
 
     /**
@@ -111,6 +135,18 @@ public class ParameterUtil {
         FlowFile flowFile,
         Map<String, Object> variables
     ) {
+        return replaceParametersStrict(text, flowFile, variables, null);
+    }
+
+    /**
+     * 替换文本中的动态参数，并支持从 {@link ExecutionContext} 解析任务内置参数。
+     */
+    public static ReplacementResult replaceParametersStrict(
+        String text,
+        FlowFile flowFile,
+        Map<String, Object> variables,
+        ExecutionContext context
+    ) {
         if (text == null || text.trim().isEmpty()) {
             return new ReplacementResult(text, Collections.emptyList());
         }
@@ -120,7 +156,7 @@ public class ParameterUtil {
         Set<String> unresolved = new LinkedHashSet<>();
 
         for (ParameterInfo param : parameters) {
-            Object value = resolveParameterValue(param, flowFile, variables, attributes);
+            Object value = resolveParameterValue(param, flowFile, variables, attributes, context);
             if (value == MISSING_VALUE) {
                 unresolved.add(param.getFullMatch());
                 continue;
@@ -177,6 +213,18 @@ public class ParameterUtil {
         FlowFile flowFile,
         Map<String, Object> variables
     ) {
+        return resolveParameterValues(parameters, flowFile, variables, null);
+    }
+
+    /**
+     * 按参数定义解析当前行/FlowFile 的绑定值，并支持从 {@link ExecutionContext} 解析任务内置参数。
+     */
+    public static ParameterValues resolveParameterValues(
+        List<ParameterInfo> parameters,
+        FlowFile flowFile,
+        Map<String, Object> variables,
+        ExecutionContext context
+    ) {
         if (parameters == null || parameters.isEmpty()) {
             return new ParameterValues(Collections.emptyList(), Collections.emptyList());
         }
@@ -185,7 +233,7 @@ public class ParameterUtil {
         List<Object> values = new ArrayList<>(parameters.size());
         Set<String> unresolved = new LinkedHashSet<>();
         for (ParameterInfo param : parameters) {
-            Object value = resolveParameterValue(param, flowFile, variables, attributes);
+            Object value = resolveParameterValue(param, flowFile, variables, attributes, context);
             if (value == MISSING_VALUE) {
                 unresolved.add(param.getFullMatch());
                 values.add(null);
@@ -200,10 +248,11 @@ public class ParameterUtil {
         ParameterInfo param,
         FlowFile flowFile,
         Map<String, Object> variables,
-        Map<String, Object> attributes
+        Map<String, Object> attributes,
+        ExecutionContext context
     ) {
         if (param.getType() == ParameterType.HASH_CURLY) {
-            String replacement = getParameterValue(param.getName(), param.getType());
+            String replacement = getParameterValue(param.getName(), param.getType(), context);
             if (("#{" + param.getName() + "}").equals(replacement)) {
                 return MISSING_VALUE;
             }
@@ -353,7 +402,7 @@ public class ParameterUtil {
      * @param paramType 参数类型
      * @return 参数值
      */
-    private static String getParameterValue(String paramName, ParameterType paramType) {
+    private static String getParameterValue(String paramName, ParameterType paramType, ExecutionContext context) {
         if (paramName == null) {
             return "";
         }
@@ -374,6 +423,12 @@ public class ParameterUtil {
             case "RANDOM_DOUBLE" -> String.valueOf(random.nextDouble());
             case "TIMESTAMP" -> String.valueOf(System.currentTimeMillis());
             case "UUID" -> UUID.randomUUID().toString();
+            case "JOB_CODE" -> context == null || context.getJobCode() == null
+                ? "#{" + paramName + "}"
+                : context.getJobCode();
+            case "JOB_INSTANCE_CODE" -> context == null || context.getJobInstanceCode() == null
+                ? "#{" + paramName + "}"
+                : context.getJobInstanceCode();
             default ->
                 // 对于未知参数，返回参数名称本身（可以根据需要修改为返回空字符串或其他默认值）
                     "#{" + paramName + "}";

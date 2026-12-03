@@ -2,6 +2,7 @@ package com.data.job.component;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.data.expression.ParameterUtil;
 import com.data.job.ComponentRegister;
 import com.data.job.DuckDBEngine;
 import com.data.job.FlowComponent;
@@ -58,7 +59,9 @@ public class StreamSqlUnit extends FlowComponent {
             try (Statement srcStmt = targetConn.createStatement()) {
                 // 配置流式读取
                 srcStmt.setFetchSize(FETCH_SIZE);
-                try (ResultSet rs = srcStmt.executeQuery(sql)) {
+                // SQL 语句支持 ${...} 与 #{...} 动态参数
+                String sqlToExecute = ParameterUtil.replaceParameters(sql, flowFile, null, getContext());
+                try (ResultSet rs = srcStmt.executeQuery(sqlToExecute)) {
                     JSONArray batchRecords = new JSONArray();
                     //                    List<GenericRecord> records = new ArrayList<>();
                     TableMeta output = DBUtils.getTableMetaFromResultSet(rs.getMetaData(), tempTable);

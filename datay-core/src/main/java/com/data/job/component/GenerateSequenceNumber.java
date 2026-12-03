@@ -98,7 +98,7 @@ public class GenerateSequenceNumber extends FlowComponent {
             throw new IllegalArgumentException("数据库模式需要配置datasource参数");
         }
         
-        String querySql = buildQuerySql();
+        String querySql = ParameterUtil.replaceParameters(buildQuerySql(), flowFile, null, getContext());
         
         try (Connection conn = DBUtils.getConnection(datasource.getUrl(), datasource.getUsername(), datasource.getPassword());
              Statement stmt = conn.createStatement();
@@ -246,7 +246,7 @@ public class GenerateSequenceNumber extends FlowComponent {
     private int parseNumberValue(String value, FlowFile flowFile) {
         try {
             // 先进行参数替换，支持序列数相关参数
-            String replacedValue = ParameterUtil.replaceParameters(value, flowFile);
+            String replacedValue = ParameterUtil.replaceParameters(value, flowFile, null, getContext());
             return Integer.parseInt(replacedValue);
         } catch (NumberFormatException e) {
             logError("数值解析失败: " + value + "，错误: " + e.getMessage());

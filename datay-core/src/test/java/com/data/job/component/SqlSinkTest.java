@@ -119,6 +119,26 @@ public class SqlSinkTest extends ComponentTestBase {
 
     @Test
     @Timeout(60000)
+    public void testJobContextBuiltInParameters() throws Exception {
+        executeSql("CREATE TABLE job_context_test (job_code VARCHAR, job_instance_code VARCHAR)");
+        sink.setSql(
+            "INSERT INTO job_context_test (job_code, job_instance_code) " +
+            "VALUES (#{JOB_CODE}, #{JOB_INSTANCE_CODE})"
+        );
+
+        sink.execute(flowFile("[{\"id\":1}]"));
+
+        try (Connection conn = DBUtils.getConnection(datasource); Statement statement = conn.createStatement();
+             ResultSet rs = statement.executeQuery(
+                 "SELECT job_code, job_instance_code FROM job_context_test")) {
+            assertTrue(rs.next());
+            assertEquals("test-job", rs.getString("job_code"));
+            assertEquals("test-instance", rs.getString("job_instance_code"));
+        }
+    }
+
+    @Test
+    @Timeout(60000)
     public void testQuestionMarkInValueIsBound() throws Exception {
         executeSql("CREATE TABLE question_test (value VARCHAR)");
         sink.setSql("INSERT INTO question_test (value) VALUES (${value})");

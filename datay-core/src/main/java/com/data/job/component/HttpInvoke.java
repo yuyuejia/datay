@@ -145,7 +145,7 @@ public class HttpInvoke extends FlowComponent {
         int fetchedPages = 0;
         long fetchedRows = 0L;
         // 时间等非分页参数在本次任务开始时统一求值，保证所有分页使用同一时间范围
-        String baseBody = ParameterUtil.replaceParameters(this.body, flowFile);
+        String baseBody = ParameterUtil.replaceParameters(this.body, flowFile, null, getContext());
 
         while (fetchedPages < maxPageCount) {
             if (fetchedPages > 0 && requestInterval > 0) {
@@ -287,7 +287,7 @@ public class HttpInvoke extends FlowComponent {
         Request.Builder requestBuilder = new Request.Builder();
 
         // 设置URL（支持从上游FlowFile动态获取参数）
-        String finalUrl = ParameterUtil.replaceParameters(this.url, flowFile);
+        String finalUrl = ParameterUtil.replaceParameters(this.url, flowFile, null, getContext());
         logInfo("HttpInvoke组件执行请求: " + finalUrl);
         requestBuilder.url(finalUrl);
 
@@ -371,7 +371,7 @@ public class HttpInvoke extends FlowComponent {
                 for (Map.Entry<String, String> entry : headers.entrySet()) {
                     String headerValue = String.valueOf(entry.getValue());
                     // 支持从FlowFile动态替换header值
-                    headerValue = ParameterUtil.replaceParameters(headerValue, flowFile);
+                    headerValue = ParameterUtil.replaceParameters(headerValue, flowFile, null, getContext());
                     requestBuilder.header(entry.getKey(), headerValue);
                 }
             } catch (Exception e) {
@@ -384,7 +384,7 @@ public class HttpInvoke extends FlowComponent {
      * 设置请求体
      */
     private void setRequestBody(Request.Builder requestBuilder, FlowFile flowFile, String method, String bodyTemplate) {
-        String requestBody = ParameterUtil.replaceParameters(bodyTemplate, flowFile);
+        String requestBody = ParameterUtil.replaceParameters(bodyTemplate, flowFile, null, getContext());
         if (requestBody != null && !requestBody.trim().isEmpty()) {
             RequestBody body = RequestBody.create(requestBody.getBytes(StandardCharsets.UTF_8));
             requestBuilder.method(method, body);

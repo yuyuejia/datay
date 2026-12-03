@@ -348,7 +348,8 @@ public class SqlSink extends FlowComponent {
         ParameterUtil.ParameterValues parameterValues = ParameterUtil.resolveParameterValues(
             parameterizedSql.getParameters(),
             flowFile,
-            variables
+            variables,
+            getContext()
         );
         if (parameterValues.hasUnresolved()) {
             throw new IllegalArgumentException(

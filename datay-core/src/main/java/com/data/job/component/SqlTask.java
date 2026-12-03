@@ -1,5 +1,6 @@
 package com.data.job.component;
 
+import com.data.expression.ParameterUtil;
 import com.data.job.ComponentRegister;
 import com.data.job.DatasourceInfo;
 import com.data.job.FlowComponent;
@@ -44,8 +45,10 @@ public class SqlTask extends FlowComponent {
         }
 
         try (Connection conn = DBUtils.getConnection(sourceId.getUrl(), sourceId.getUsername(), sourceId.getPassword())) {
+            // SQL 语句支持 ${...} 与 #{...} 动态参数
+            String sqlToExecute = ParameterUtil.replaceParameters(sql, flowFile, null, getContext());
             // 分割SQL语句（支持多条语句）
-            List<String> sqlStatements = SQLUtils.splitSqlStatements(sql);
+            List<String> sqlStatements = SQLUtils.splitSqlStatements(sqlToExecute);
 
             if (sqlStatements.isEmpty()) {
                 this.logInfo("没有有效的SQL语句需要执行");

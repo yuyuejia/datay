@@ -25,7 +25,7 @@ StreamSqlUnit 是一个流式SQL处理组件，用于在数据流管道中执行
 
 | 参数名 | 类型 | 必填 | 默认值 | 描述 |
 |--------|------|------|--------|------|
-| `sql` | String | 是 | - | 要执行的SQL查询语句 |
+| `sql` | String | 是 | - | 要执行的SQL查询语句，支持 `${...}` 与 `#{...}` 动态参数 |
 
 ## 参数详细说明
 
@@ -35,11 +35,13 @@ StreamSqlUnit 是一个流式SQL处理组件，用于在数据流管道中执行
 - **默认值**: 无
 - **描述**: 在DuckDB中执行的SQL查询语句
 - **语法要求**: 标准的SQL语法，支持DuckDB特有的函数和特性
+- **动态参数**: 支持 `${attr:属性名}`、`${属性名}`、`#{内置参数}`，例如 `#{JOB_CODE}`、`#{JOB_INSTANCE_CODE}`、`#{NOW - 1d, yyyy-MM-dd}`
 - **数据源**: 查询的数据来自上游组件写入的临时表
 - **示例**: 
   - `"SELECT * FROM input_table WHERE age > 18"`
   - `"SELECT name, COUNT(*) as count FROM input_table GROUP BY name"`
   - `"SELECT *, UPPER(name) as upper_name FROM input_table"`
+  - `"SELECT *, '#{JOB_CODE}' AS job_code, '#{JOB_INSTANCE_CODE}' AS instance_code FROM input_table"`
 
 ## 数据处理流程
 
