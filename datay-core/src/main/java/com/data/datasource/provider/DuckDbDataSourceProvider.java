@@ -169,8 +169,17 @@ public class DuckDbDataSourceProvider extends JdbcDataSourceProvider {
     public Connection openConnection(DatasourceInfo info) throws SQLException {
         if (info.getUrl() != null && info.getUrl().startsWith("quack:")) {
             Connection conn = ConnectionPoolManager.getConnection(info);
-            setupQuackConnection(conn, info);
-            return conn;
+            try {
+                setupQuackConnection(conn, info);
+                return conn;
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    conn.close();
+                } catch (Exception ignored) {
+                    // ignore
+                }
+                throw e;
+            }
         }
         return super.openConnection(info);
     }

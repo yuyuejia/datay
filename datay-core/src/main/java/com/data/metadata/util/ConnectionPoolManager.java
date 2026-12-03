@@ -169,7 +169,7 @@ public class ConnectionPoolManager {
             }
         }
 
-        return dataSource.getConnection();
+        return TaskConnectionRegistry.track(dataSource, dataSource.getConnection());
     }
 
     /**

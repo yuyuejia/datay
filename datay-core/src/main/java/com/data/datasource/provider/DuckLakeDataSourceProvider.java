@@ -139,8 +139,17 @@ public class DuckLakeDataSourceProvider extends DuckDbDataSourceProvider {
     public Connection openConnection(DatasourceInfo info) throws SQLException {
         // 本地 scratch 库无需用户名密码：DuckDB 会拒绝以不同 user 配置打开同一文件
         Connection conn = ConnectionPoolManager.getConnection(DBUtils.resolveDuckLakeJdbcUrl(info), null, null);
-        setupDuckLakeConnection(conn, info);
-        return conn;
+        try {
+            setupDuckLakeConnection(conn, info);
+            return conn;
+        } catch (SQLException | RuntimeException e) {
+            try {
+                conn.close();
+            } catch (Exception ignored) {
+                // ignore
+            }
+            throw e;
+        }
     }
 
     /**

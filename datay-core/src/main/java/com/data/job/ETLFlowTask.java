@@ -1,5 +1,6 @@
 package com.data.job;
 
+import com.data.metadata.util.TaskConnectionRegistry;
 import com.data.status.StatusStorageStrategy;
 import com.data.status.StatusStorageStrategyFactory;
 
@@ -24,6 +25,8 @@ public class ETLFlowTask {
     private final List<Future<?>> futures = new ArrayList<>();
     private volatile boolean cancelled = false; // 添加取消标志
     private volatile String failureDetail = "任务执行失败"; // 记录首个失败的组件及根因
+    /** 本任务借出的 JDBC 连接；失败/超时时只强制释放这些连接，不影响共享连接池中的其他任务。 */
+    private final TaskConnectionRegistry connectionRegistry = new TaskConnectionRegistry();
 
     private TaskLogger taskLogger;
 
@@ -111,6 +114,8 @@ public class ETLFlowTask {
         AtomicBoolean hasFailure = new AtomicBoolean(false);
 
         try {
+            // 主线程也可能通过连接池读取状态，绑定本任务的连接登记表。
+            TaskConnectionRegistry.bind(connectionRegistry);
             // 在任务执行前尝试恢复状态
             getContext().loadStatus();
             for (Component comp : order) {
@@ -128,6 +133,7 @@ public class ETLFlowTask {
                     final int threadIndex = i;
                     futures.add(
                         executor.submit(() -> {
+                            TaskConnectionRegistry.bind(connectionRegistry);
                             try {
                                 comp.setContext(getContext());
                                 comp.setTaskLogger(getTaskLogger());
@@ -145,6 +151,7 @@ public class ETLFlowTask {
                                 cancel();
                                 throw e; // 重新抛出异常
                             } finally {
+                                TaskConnectionRegistry.unbind();
                                 comp.clearWorkerIndex();
                             }
                         })
@@ -206,7 +213,13 @@ public class ETLFlowTask {
             if (executor != null) {
                 executor.shutdownNow();
             }
-            DuckDBEngine.deleteDBFile(getContext().getJobInstanceCode());
+            try {
+                // 任务结束/取消时强制释放本任务仍被阻塞线程持有的连接，避免重试复用连接池时被耗尽。
+                connectionRegistry.closeAll();
+            } finally {
+                TaskConnectionRegistry.unbind();
+                DuckDBEngine.deleteDBFile(getContext().getJobInstanceCode());
+            }
         }
     }
 
@@ -294,6 +307,8 @@ public class ETLFlowTask {
             }
         }
 
+        // 组件线程可能仍阻塞在 JDBC 调用中，立即断开本任务借出的连接，为重试释放连接池容量。
+        connectionRegistry.closeAll();
     }
 
     public void initLogFile() {
