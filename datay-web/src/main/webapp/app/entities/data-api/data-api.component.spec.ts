@@ -97,6 +97,31 @@ describe('Component Tests', () => {
         expect(dataApiServiceStub.delete.called).toBeTruthy();
       });
 
+      it('should export the API document', async () => {
+        const blob = new Blob(['# order query'], { type: 'text/markdown' });
+        dataApiServiceStub.exportDocument.resolves({ blob, filename: 'order_query-api.md' });
+        const originalCreateObjectURL = window.URL.createObjectURL;
+        const originalRevokeObjectURL = window.URL.revokeObjectURL;
+        const createObjectURL = sinon.stub().returns('blob:test');
+        const revokeObjectURL = sinon.stub();
+        window.URL.createObjectURL = createObjectURL as any;
+        window.URL.revokeObjectURL = revokeObjectURL as any;
+        const click = sinon.stub(HTMLAnchorElement.prototype, 'click');
+
+        try {
+          await comp.exportDoc({ id: 'api-1', code: 'order_query' }, 'markdown');
+
+          expect(dataApiServiceStub.exportDocument.calledWith('api-1', 'markdown')).toBeTruthy();
+          expect(createObjectURL.calledOnce).toBeTruthy();
+          expect(revokeObjectURL.calledOnce).toBeTruthy();
+          expect(click.calledOnce).toBeTruthy();
+        } finally {
+          window.URL.createObjectURL = originalCreateObjectURL;
+          window.URL.revokeObjectURL = originalRevokeObjectURL;
+          click.restore();
+        }
+      });
+
       it('should pass the selected directory when filtering services', async () => {
         // GIVEN
         dataApiServiceStub.retrieve.resolves({ headers: {}, data: [] });

@@ -1,7 +1,7 @@
 import axios from 'axios';
 import sinon from 'sinon';
 
-import DataApiService from './data-api.service';
+import DataApiService, { resolveDocumentFileName } from './data-api.service';
 import { DataApi } from '@/shared/model/data-api.model';
 
 const error = {
@@ -151,6 +151,29 @@ describe('Service Tests', () => {
 
         expect(res).toMatchObject(stats);
         expect(axiosStub.get.lastCall.args[0]).toContain('api/data-apis/123/call-stats');
+      });
+
+      it('should export a markdown document', async () => {
+        const blob = new Blob(['# order query'], { type: 'text/markdown' });
+        axiosStub.get.resolves({
+          data: blob,
+          headers: { 'content-disposition': 'attachment; filename="order_query-api.md"' },
+        });
+
+        const result = await service.exportDocument('123', 'markdown');
+
+        expect(axiosStub.get.lastCall.args[0]).toBe('api/data-apis/123/document');
+        expect(axiosStub.get.lastCall.args[1]).toMatchObject({
+          params: { format: 'markdown' },
+          responseType: 'blob',
+        });
+        expect(result.filename).toBe('order_query-api.md');
+        expect(result.blob).toBe(blob);
+      });
+
+      it('should parse RFC 5987 document file names', () => {
+        expect(resolveDocumentFileName("attachment; filename*=UTF-8''order%20query-api.md", 'fallback.md')).toBe('order query-api.md');
+        expect(resolveDocumentFileName(undefined, 'fallback.md')).toBe('fallback.md');
       });
 
       it('should clear call logs', async () => {

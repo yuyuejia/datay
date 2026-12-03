@@ -3,7 +3,7 @@ import { ElMessageBox } from 'element-plus';
 
 import DataSourceService from '@/entities/data-source/data-source.service';
 import ETLTaskDirectoryService from '@/entities/etl-task/etl-task-directory.service';
-import DataApiService from './data-api.service';
+import DataApiService, { type DataApiDocumentFormat } from './data-api.service';
 import { type IDataApi, parseApiConfig, DATA_API_SOURCE_TYPE_DATASET } from '@/shared/model/data-api.model';
 import { ETLTaskDirectory, type IETLTaskDirectory } from '@/shared/model/etl-task-directory.model';
 import { useDateFormat } from '@/shared/composables';
@@ -392,6 +392,12 @@ export default defineComponent({
         case 'move':
           openMoveDialog(dataApi);
           break;
+        case 'export-markdown':
+          exportDoc(dataApi, 'markdown');
+          break;
+        case 'export-openapi':
+          exportDoc(dataApi, 'openapi');
+          break;
         case 'delete':
           prepareRemove(dataApi);
           break;
@@ -498,6 +504,26 @@ export default defineComponent({
       docModalVisible.value = true;
     };
 
+    const exportDoc = async (row: IDataApi | null, format: DataApiDocumentFormat) => {
+      if (!row?.id) {
+        return;
+      }
+      try {
+        const { blob, filename } = await dataApiService().exportDocument(row.id, format);
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        alertService.showInfo(`API 文档已导出：${filename}`);
+      } catch (error) {
+        alertService.showHttpError(error.response);
+      }
+    };
+
     const sourceTypeLabel = (type: string | null | undefined) => {
       if (type === 'SQL') {
         return 'SQL';
@@ -556,6 +582,7 @@ export default defineComponent({
       docCurl,
       docModalVisible,
       openDoc,
+      exportDoc,
       sourceTypeLabel,
       statusLabel,
       tableDisplay,

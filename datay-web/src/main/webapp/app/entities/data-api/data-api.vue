@@ -152,7 +152,13 @@
                     </el-button>
                     <template #dropdown>
                       <el-dropdown-menu>
-                        <el-dropdown-item command="move" data-cy="entityMoveDirectoryButton">移动到目录</el-dropdown-item>
+                        <el-dropdown-item command="export-markdown" data-cy="entityExportMarkdownButton">
+                          导出 Markdown 文档
+                        </el-dropdown-item>
+                        <el-dropdown-item command="export-openapi" data-cy="entityExportOpenapiButton">
+                          导出 OpenAPI 文档
+                        </el-dropdown-item>
+                        <el-dropdown-item command="move" divided data-cy="entityMoveDirectoryButton">移动到目录</el-dropdown-item>
                         <el-dropdown-item command="delete" divided data-cy="entityDeleteButton">删除</el-dropdown-item>
                       </el-dropdown-menu>
                     </template>
@@ -194,7 +200,7 @@
       </template>
     </app-modal>
 
-    <app-modal v-model="docModalVisible" title="调用说明" size="lg" ok-only ok-title="关闭">
+    <app-modal v-model="docModalVisible" title="调用说明" size="lg">
       <div class="modal-body" v-if="docApi">
         <h5>{{ docApi.name }}（{{ docApi.code }}）</h5>
         <p class="text-muted">{{ docApi.description }}</p>
@@ -227,7 +233,10 @@
             </tr>
             <tr v-else-if="docApi.sourceType === 'SQL'">
               <th>SQL 参数</th>
-              <td>SQL 中形如 <code>$&#123;param&#125;</code> 的占位符会在调用时按同名参数绑定，未传参数时按 SQL NULL 处理；服务仅支持只读查询。</td>
+              <td>
+                SQL 中形如 <code>$&#123;param&#125;</code> 的占位符会在调用时按同名参数绑定，未传参数时按 SQL NULL
+                处理；服务仅支持只读查询。
+              </td>
             </tr>
             <tr v-else-if="docApi.sourceType === 'DATASET'">
               <th>数据集参数</th>
@@ -253,7 +262,15 @@
         </table>
         <h6 class="mt-3">curl 示例</h6>
         <pre class="bg-light border rounded p-3 mb-0" style="white-space: pre-wrap; word-break: break-all">{{ docCurl }}</pre>
+        <p class="text-muted mt-3 mb-0">完整参数、返回字段与错误码可导出为 Markdown 或 OpenAPI 文档，直接提供给第三方。</p>
       </div>
+      <template #modal-footer>
+        <div>
+          <el-button @click="exportDoc(docApi, 'markdown')" data-cy="entityDownloadMarkdownButton">下载 Markdown</el-button>
+          <el-button type="primary" @click="exportDoc(docApi, 'openapi')" data-cy="entityDownloadOpenapiButton"> 下载 OpenAPI </el-button>
+          <el-button @click="docModalVisible = false">关闭</el-button>
+        </div>
+      </template>
     </app-modal>
 
     <app-modal v-model="directoryDialogVisible" :title="directoryDialogTitle" size="md">

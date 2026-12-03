@@ -1,5 +1,6 @@
 package com.data.datafusion.web.rest;
 
+import com.data.datafusion.service.DataApiDocumentService;
 import com.data.datafusion.service.DataApiExecuteService;
 import com.data.datafusion.service.DataApiService;
 import com.data.datafusion.service.dto.DataApiDTO;
@@ -7,6 +8,7 @@ import com.data.datafusion.service.dto.DataApiDebugRequestDTO;
 import com.data.datafusion.web.rest.errors.BadRequestAlertException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,7 +17,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tech.jhipster.web.util.HeaderUtil;
 import tech.jhipster.web.util.PaginationUtil;
@@ -50,9 +56,16 @@ public class DataApiResource {
 
     private final DataApiExecuteService dataApiExecuteService;
 
-    public DataApiResource(DataApiService dataApiService, DataApiExecuteService dataApiExecuteService) {
+    private final DataApiDocumentService dataApiDocumentService;
+
+    public DataApiResource(
+        DataApiService dataApiService,
+        DataApiExecuteService dataApiExecuteService,
+        DataApiDocumentService dataApiDocumentService
+    ) {
         this.dataApiService = dataApiService;
         this.dataApiExecuteService = dataApiExecuteService;
+        this.dataApiDocumentService = dataApiDocumentService;
     }
 
     /**
@@ -154,6 +167,47 @@ public class DataApiResource {
         LOG.debug("REST request to get DataApi : {}", id);
         Optional<DataApiDTO> dataApiDTO = dataApiService.findOne(id);
         return ResponseUtil.wrapOrNotFound(dataApiDTO);
+    }
+
+    /**
+     * {@code GET  /api/data-apis/:id/document} : export the API document as Markdown or OpenAPI JSON.
+     *
+     * @param id     the id of the dataApi.
+     * @param format the document format, {@code markdown} (default) or {@code openapi}.
+     * @return the document file as an attachment.
+     */
+    @GetMapping("/{id}/document")
+    public ResponseEntity<byte[]> exportDocument(
+        @PathVariable("id") String id,
+        @RequestParam(value = "format", required = false, defaultValue = "markdown") String format
+    ) {
+        LOG.debug("REST request to export DataApi document : {}, format={}", id, format);
+        DataApiDocumentService.DocumentFormat documentFormat;
+        try {
+            documentFormat = DataApiDocumentService.DocumentFormat.from(format);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestAlertException(e.getMessage(), ENTITY_NAME, "invalidDocumentFormat");
+        }
+        return dataApiDocumentService
+            .generate(id, documentFormat, resolveBaseUrl())
+            .map(file ->
+                ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(file.contentType()))
+                    .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(file.fileName(), StandardCharsets.UTF_8).build().toString()
+                    )
+                    .body(file.content())
+            )
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "数据服务不存在: " + id));
+    }
+
+    private static String resolveBaseUrl() {
+        try {
+            return ServletUriComponentsBuilder.fromCurrentContextPath().build().toUriString();
+        } catch (IllegalStateException e) {
+            return "";
+        }
     }
 
     /**
