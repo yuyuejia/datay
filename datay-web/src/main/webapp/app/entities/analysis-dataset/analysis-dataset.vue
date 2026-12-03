@@ -129,9 +129,6 @@
               <template #default="scope">
                 <div class="btn-group">
                   <el-button type="primary" size="small" @click="openPreview(scope.row)">预览</el-button>
-                  <el-button type="success" size="small" @click="publishApi(scope.row)">
-                    {{ scope.row.publishedApiId ? '查看 API' : '发布为 API' }}
-                  </el-button>
                   <el-button type="info" size="small" @click="edit(scope.row)">编辑</el-button>
                   <el-dropdown trigger="click" @command="command => handleRowCommand(command, scope.row)">
                     <el-button type="info" plain size="small">
