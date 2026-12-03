@@ -101,8 +101,8 @@ public class KafkaConsumerComponent extends FlowComponent {
     @ComponentField(
         label = "批量大小",
         type = ComponentFieldType.NUMBER,
-        group = "基础配置",
-        order = 60,
+        group = "高级配置",
+        order = 90,
         defaultValue = "100",
         min = 1,
         max = 10000,
@@ -114,7 +114,7 @@ public class KafkaConsumerComponent extends FlowComponent {
         label = "消费超时（ms）",
         type = ComponentFieldType.NUMBER,
         group = "高级配置",
-        order = 10,
+        order = 100,
         defaultValue = "30000",
         min = 1000
     )
@@ -124,7 +124,7 @@ public class KafkaConsumerComponent extends FlowComponent {
         label = "连接超时（ms）",
         type = ComponentFieldType.NUMBER,
         group = "高级配置",
-        order = 20,
+        order = 110,
         defaultValue = "5000",
         min = 1000
     )
@@ -134,7 +134,7 @@ public class KafkaConsumerComponent extends FlowComponent {
         label = "指定分区",
         type = ComponentFieldType.NUMBER,
         group = "高级配置",
-        order = 30,
+        order = 120,
         defaultValue = "-1",
         min = -1,
         placeholder = "-1 表示不指定",
@@ -146,7 +146,7 @@ public class KafkaConsumerComponent extends FlowComponent {
         label = "起始Offset",
         type = ComponentFieldType.NUMBER,
         group = "高级配置",
-        order = 40,
+        order = 130,
         placeholder = "留空不指定",
         help = "指定消费的起始 Offset，留空则使用 autoOffsetReset 策略"
     )
@@ -156,11 +156,65 @@ public class KafkaConsumerComponent extends FlowComponent {
         label = "起始时间戳",
         type = ComponentFieldType.NUMBER,
         group = "高级配置",
-        order = 50,
+        order = 140,
         placeholder = "留空不指定",
         help = "按时间戳定位起始位置，单位毫秒"
     )
     private Long startTimestamp = null;
+
+    @ComponentField(
+        label = "安全协议",
+        type = ComponentFieldType.SELECT,
+        group = "认证配置",
+        order = 10,
+        defaultValue = "PLAINTEXT",
+        options = {
+            @ComponentFieldOption(value = "PLAINTEXT", label = "PLAINTEXT - 不加密、不认证"),
+            @ComponentFieldOption(value = "SASL_PLAINTEXT", label = "SASL_PLAINTEXT - SASL 认证，不加密"),
+            @ComponentFieldOption(value = "SASL_SSL", label = "SASL_SSL - SASL 认证并启用 TLS")
+        },
+        help = "使用用户名密码认证时请选择 SASL_PLAINTEXT 或 SASL_SSL"
+    )
+    private String securityProtocol = "PLAINTEXT";
+
+    @ComponentField(
+        label = "SASL 机制",
+        type = ComponentFieldType.SELECT,
+        group = "认证配置",
+        order = 20,
+        defaultValue = "PLAIN",
+        dependsOn = "securityProtocol",
+        visibleWhen = { "SASL_PLAINTEXT", "SASL_SSL" },
+        options = {
+            @ComponentFieldOption(value = "PLAIN", label = "PLAIN"),
+            @ComponentFieldOption(value = "SCRAM-SHA-256", label = "SCRAM-SHA-256"),
+            @ComponentFieldOption(value = "SCRAM-SHA-512", label = "SCRAM-SHA-512")
+        }
+    )
+    private String saslMechanism = "PLAIN";
+
+    @ComponentField(
+        label = "用户名",
+        type = ComponentFieldType.INPUT,
+        group = "认证配置",
+        order = 30,
+        dependsOn = "securityProtocol",
+        visibleWhen = { "SASL_PLAINTEXT", "SASL_SSL" },
+        placeholder = "SASL 用户名"
+    )
+    private String username;
+
+    @ComponentField(
+        label = "密码",
+        type = ComponentFieldType.PASSWORD,
+        group = "认证配置",
+        order = 40,
+        secret = true,
+        dependsOn = "securityProtocol",
+        visibleWhen = { "SASL_PLAINTEXT", "SASL_SSL" },
+        placeholder = "SASL 密码"
+    )
+    private String password;
 
     private volatile KafkaConsumer<String, String> kafkaConsumer;
     private volatile boolean isRunning = false;
@@ -182,17 +236,7 @@ public class KafkaConsumerComponent extends FlowComponent {
             + (debugMode ? "（调试模式：接收一批真实消息后结束）" : ""));
 
         try {
-            Properties props = new Properties();
-            props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
-            // 调试模式使用独立的消费组且不提交 offset，避免影响生产消费位点
-            props.put(ConsumerConfig.GROUP_ID_CONFIG, debugMode ? debugGroupId() : groupId);
-            props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, autoOffsetReset);
-            props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, debugMode ? false : enableAutoCommit);
-            props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
-            props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
-            props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, batchSize);
-            props.put(ConsumerConfig.CONNECTIONS_MAX_IDLE_MS_CONFIG, connectionTimeoutMs);
-            props.put(ConsumerConfig.REQUEST_TIMEOUT_MS_CONFIG, connectionTimeoutMs);
+            Properties props = buildConsumerProperties(debugMode);
 
             kafkaConsumer = new KafkaConsumer<>(props);
             
@@ -270,6 +314,25 @@ public class KafkaConsumerComponent extends FlowComponent {
         } finally {
             closeConsumer();
         }
+    }
+
+    /**
+     * 构造消费者属性。包内可见，便于单元测试验证认证配置注入。
+     */
+    Properties buildConsumerProperties(boolean debugMode) {
+        Properties props = new Properties();
+        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+        // 调试模式使用独立的消费组且不提交 offset，避免影响生产消费位点
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, debugMode ? debugGroupId() : groupId);
+        props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, autoOffsetReset);
+        props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, debugMode ? false : enableAutoCommit);
+        props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+        props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, batchSize);
+        props.put(ConsumerConfig.CONNECTIONS_MAX_IDLE_MS_CONFIG, connectionTimeoutMs);
+        props.put(ConsumerConfig.REQUEST_TIMEOUT_MS_CONFIG, connectionTimeoutMs);
+        KafkaSaslConfig.apply(props, securityProtocol, saslMechanism, username, password);
+        return props;
     }
 
     private String debugGroupId() {
@@ -748,5 +811,41 @@ public class KafkaConsumerComponent extends FlowComponent {
                 this.connectionTimeoutMs = 5000;
             }
         }
+    }
+
+    public String getSecurityProtocol() {
+        return securityProtocol;
+    }
+
+    public void setSecurityProtocol(String securityProtocol) {
+        if (securityProtocol != null && !securityProtocol.trim().isEmpty()) {
+            this.securityProtocol = securityProtocol.trim();
+        }
+    }
+
+    public String getSaslMechanism() {
+        return saslMechanism;
+    }
+
+    public void setSaslMechanism(String saslMechanism) {
+        if (saslMechanism != null && !saslMechanism.trim().isEmpty()) {
+            this.saslMechanism = saslMechanism.trim();
+        }
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
     }
 }

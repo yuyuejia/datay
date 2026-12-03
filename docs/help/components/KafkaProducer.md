@@ -14,6 +14,7 @@
 - **文本兼容**：纯文本 / CSV / 二进制数据按原文作为单条消息发送。
 - **可靠投递**：支持 `acks`、重试、压缩、linger 与发送超时配置。
 - **指定分区**：支持固定发送到某个分区，留空由 Kafka 按 key 自动分区。
+- **认证支持**：支持 `SASL_PLAINTEXT` / `SASL_SSL`，以及 `PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` 机制。
 - **调试安全**：调试模式跳过实际发送，不会向 Kafka 写入测试数据。
 
 ## 配置参数
@@ -39,6 +40,22 @@
 | `lingerMs` | Integer | 否 | `0` | 发送前等待合并成批的时间，单位毫秒 |
 | `retries` | Integer | 否 | `3` | 发送失败重试次数 |
 | `sendTimeoutMs` | Integer | 否 | `30000` | 单条消息等待发送确认的最长时间，单位毫秒 |
+
+### 认证参数
+
+| 参数名 | 类型 | 必填 | 默认值 | 描述 |
+|--------|------|------|--------|------|
+| `securityProtocol` | String | 否 | `PLAINTEXT` | 安全协议：`PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL` |
+| `saslMechanism` | String | 否 | `PLAIN` | SASL 机制：`PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` |
+| `username` | String | 否 | - | SASL 用户名，启用 SASL 时必填 |
+| `password` | String | 否 | - | SASL 密码，启用 SASL 时必填 |
+
+说明：
+
+- 默认 `PLAINTEXT`，不启用认证，保持与旧任务兼容；
+- 选择 `SASL_PLAINTEXT` 或 `SASL_SSL` 后才会使用用户名和密码；
+- `SASL_SSL` 使用 JVM 默认信任库校验 Broker 证书；自签 CA 可通过 `-Djavax.net.ssl.trustStore` 等 JVM 参数指定；
+- 任务配置中的密码为明文保存，`password` 字段仅在前端掩码展示，生产环境请限制任务配置的访问权限。
 
 ## 消息映射
 
@@ -91,6 +108,39 @@
 }
 ```
 
+## 认证配置示例
+
+### SASL_PLAINTEXT + PLAIN
+
+```json
+{
+  ".id": "kafka_sink",
+  ".name": "KafkaProducer",
+  "bootstrapServers": "kafka.example.com:9092",
+  "topic": "device-telemetry-forward",
+  "keyField": "deviceId",
+  "securityProtocol": "SASL_PLAINTEXT",
+  "saslMechanism": "PLAIN",
+  "username": "datay",
+  "password": "secret"
+}
+```
+
+### SASL_SSL + SCRAM-SHA-256
+
+```json
+{
+  ".id": "kafka_sink",
+  ".name": "KafkaProducer",
+  "bootstrapServers": "kafka.example.com:9093",
+  "topic": "device-telemetry-forward",
+  "securityProtocol": "SASL_SSL",
+  "saslMechanism": "SCRAM-SHA-256",
+  "username": "datay",
+  "password": "secret"
+}
+```
+
 ## 调试运行
 
 调试模式下组件会跳过实际发送，只记录「调试模式：跳过写入 Kafka」，避免调试数据污染目标主题。需要验证发送效果时，请在正式运行中向目标主题发送一批数据。
@@ -129,7 +179,14 @@ docker exec datay-kafka /opt/kafka/bin/kafka-console-consumer.sh \
 
 **连接失败**
 - 检查 `bootstrapServers` 地址与端口，确认 broker 已启动；
-- 云上 Kafka 需要配置安全协议与认证时，请确认网络与 ACL 允许写入目标主题。
+- 云上 Kafka 需要配置安全协议与认证时，请确认网络与 ACL 允许写入目标主题；
+- 启用 SASL 时，检查 `securityProtocol`、`saslMechanism`、`username`、`password` 是否与 Broker 配置一致；
+- 使用 `SASL_SSL` 且 Broker 使用自签证书时，需要为 JVM 配置正确的 truststore。
+
+**认证失败**
+- `SASL_PLAINTEXT` / `SASL_SSL` 下必须同时填写用户名和密码；
+- 机制不匹配时 Broker 会拒绝连接，例如 Broker 只开启 SCRAM 时不要选择 `PLAIN`；
+- 密码中的引号、反斜杠会由组件自动转义，无需手动处理。
 
 **发送超时**
 - 适当增大 `sendTimeoutMs` 与 `retries`；

@@ -4,13 +4,18 @@ import com.data.job.Component.ComponentType;
 import com.data.job.ExecutionContext;
 import com.data.job.FlowFile;
 import com.data.job.TaskLogger;
+import org.apache.kafka.clients.CommonClientConfigs;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.common.config.SaslConfigs;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -57,6 +62,10 @@ public class KafkaConsumerTest {
         assertEquals(-1, component.getPartition());
         assertNull(component.getStartOffset());
         assertNull(component.getStartTimestamp());
+        assertEquals("PLAINTEXT", component.getSecurityProtocol());
+        assertEquals("PLAIN", component.getSaslMechanism());
+        assertNull(component.getUsername());
+        assertNull(component.getPassword());
     }
 
     @Test
@@ -195,5 +204,36 @@ public class KafkaConsumerTest {
     @Timeout(60000)
     public void testStopMethod() {
         component.stop();
+    }
+
+    @Test
+    @Timeout(60000)
+    public void testPlaintextConsumerPropertiesDoNotContainSaslConfig() {
+        component.setBootstrapServers("kafka1:9092");
+
+        Properties props = component.buildConsumerProperties(false);
+
+        assertEquals("kafka1:9092", props.getProperty(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG));
+        assertEquals("PLAINTEXT", props.getProperty(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG));
+        assertFalse(props.containsKey(SaslConfigs.SASL_MECHANISM));
+        assertFalse(props.containsKey(SaslConfigs.SASL_JAAS_CONFIG));
+    }
+
+    @Test
+    @Timeout(60000)
+    public void testSaslConsumerProperties() {
+        component.setSecurityProtocol("SASL_PLAINTEXT");
+        component.setSaslMechanism("PLAIN");
+        component.setUsername("alice");
+        component.setPassword("secret");
+
+        Properties props = component.buildConsumerProperties(true);
+
+        assertEquals("SASL_PLAINTEXT", props.getProperty(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG));
+        assertEquals("PLAIN", props.getProperty(SaslConfigs.SASL_MECHANISM));
+        String jaasConfig = props.getProperty(SaslConfigs.SASL_JAAS_CONFIG);
+        assertTrue(jaasConfig.contains("PlainLoginModule"));
+        assertTrue(jaasConfig.contains("username=\"alice\""));
+        assertTrue(jaasConfig.contains("password=\"secret\""));
     }
 }

@@ -84,7 +84,7 @@ public class KafkaProducerComponent extends FlowComponent {
         label = "指定分区",
         type = ComponentFieldType.NUMBER,
         group = "高级配置",
-        order = 10,
+        order = 100,
         defaultValue = "-1",
         min = -1,
         placeholder = "-1 表示由 Kafka 自动分区",
@@ -96,7 +96,7 @@ public class KafkaProducerComponent extends FlowComponent {
         label = "acks",
         type = ComponentFieldType.SELECT,
         group = "高级配置",
-        order = 20,
+        order = 110,
         defaultValue = "all",
         options = {
             @ComponentFieldOption(value = "all", label = "all - 所有 ISR 确认（最安全）"),
@@ -110,7 +110,7 @@ public class KafkaProducerComponent extends FlowComponent {
         label = "压缩方式",
         type = ComponentFieldType.SELECT,
         group = "高级配置",
-        order = 30,
+        order = 120,
         defaultValue = "none",
         options = {
             @ComponentFieldOption(value = "none", label = "none - 不压缩"),
@@ -126,7 +126,7 @@ public class KafkaProducerComponent extends FlowComponent {
         label = "Linger（ms）",
         type = ComponentFieldType.NUMBER,
         group = "高级配置",
-        order = 40,
+        order = 130,
         defaultValue = "0",
         min = 0,
         help = "发送前等待更多消息合并成批的时间，适当增大可提升吞吐"
@@ -137,7 +137,7 @@ public class KafkaProducerComponent extends FlowComponent {
         label = "重试次数",
         type = ComponentFieldType.NUMBER,
         group = "高级配置",
-        order = 50,
+        order = 140,
         defaultValue = "3",
         min = 0
     )
@@ -147,12 +147,66 @@ public class KafkaProducerComponent extends FlowComponent {
         label = "发送超时（ms）",
         type = ComponentFieldType.NUMBER,
         group = "高级配置",
-        order = 60,
+        order = 150,
         defaultValue = "30000",
         min = 1000,
         help = "单条消息等待发送确认的最长时间"
     )
     private int sendTimeoutMs = 30000;
+
+    @ComponentField(
+        label = "安全协议",
+        type = ComponentFieldType.SELECT,
+        group = "认证配置",
+        order = 10,
+        defaultValue = "PLAINTEXT",
+        options = {
+            @ComponentFieldOption(value = "PLAINTEXT", label = "PLAINTEXT - 不加密、不认证"),
+            @ComponentFieldOption(value = "SASL_PLAINTEXT", label = "SASL_PLAINTEXT - SASL 认证，不加密"),
+            @ComponentFieldOption(value = "SASL_SSL", label = "SASL_SSL - SASL 认证并启用 TLS")
+        },
+        help = "使用用户名密码认证时请选择 SASL_PLAINTEXT 或 SASL_SSL"
+    )
+    private String securityProtocol = "PLAINTEXT";
+
+    @ComponentField(
+        label = "SASL 机制",
+        type = ComponentFieldType.SELECT,
+        group = "认证配置",
+        order = 20,
+        defaultValue = "PLAIN",
+        dependsOn = "securityProtocol",
+        visibleWhen = { "SASL_PLAINTEXT", "SASL_SSL" },
+        options = {
+            @ComponentFieldOption(value = "PLAIN", label = "PLAIN"),
+            @ComponentFieldOption(value = "SCRAM-SHA-256", label = "SCRAM-SHA-256"),
+            @ComponentFieldOption(value = "SCRAM-SHA-512", label = "SCRAM-SHA-512")
+        }
+    )
+    private String saslMechanism = "PLAIN";
+
+    @ComponentField(
+        label = "用户名",
+        type = ComponentFieldType.INPUT,
+        group = "认证配置",
+        order = 30,
+        dependsOn = "securityProtocol",
+        visibleWhen = { "SASL_PLAINTEXT", "SASL_SSL" },
+        placeholder = "SASL 用户名"
+    )
+    private String username;
+
+    @ComponentField(
+        label = "密码",
+        type = ComponentFieldType.PASSWORD,
+        group = "认证配置",
+        order = 40,
+        secret = true,
+        dependsOn = "securityProtocol",
+        visibleWhen = { "SASL_PLAINTEXT", "SASL_SSL" },
+        placeholder = "SASL 密码"
+    )
+    private String password;
 
     public KafkaProducerComponent() {
         setType(ComponentType.SINK);
@@ -211,7 +265,7 @@ public class KafkaProducerComponent extends FlowComponent {
         }
     }
 
-    private Properties producerProperties() {
+    Properties producerProperties() {
         Properties props = new Properties();
         props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers.trim());
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
@@ -221,6 +275,7 @@ public class KafkaProducerComponent extends FlowComponent {
         props.put(ProducerConfig.LINGER_MS_CONFIG, Math.max(lingerMs, 0));
         props.put(ProducerConfig.RETRIES_CONFIG, Math.max(retries, 0));
         props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, Math.max(sendTimeoutMs, 1000));
+        KafkaSaslConfig.apply(props, securityProtocol, saslMechanism, username, password);
         return props;
     }
 
@@ -432,6 +487,42 @@ public class KafkaProducerComponent extends FlowComponent {
                 this.sendTimeoutMs = 30000;
             }
         }
+    }
+
+    public String getSecurityProtocol() {
+        return securityProtocol;
+    }
+
+    public void setSecurityProtocol(String securityProtocol) {
+        if (securityProtocol != null && !securityProtocol.trim().isEmpty()) {
+            this.securityProtocol = securityProtocol.trim();
+        }
+    }
+
+    public String getSaslMechanism() {
+        return saslMechanism;
+    }
+
+    public void setSaslMechanism(String saslMechanism) {
+        if (saslMechanism != null && !saslMechanism.trim().isEmpty()) {
+            this.saslMechanism = saslMechanism.trim();
+        }
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
     }
 
     /** 待发送的一条 Kafka 消息。 */

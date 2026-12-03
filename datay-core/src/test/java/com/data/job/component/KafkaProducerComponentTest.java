@@ -4,12 +4,18 @@ import com.alibaba.fastjson2.JSONArray;
 import com.data.job.Component.ComponentType;
 import com.data.job.ComponentFactory;
 import com.data.job.FlowFile;
+import org.apache.kafka.clients.CommonClientConfigs;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.config.SaslConfigs;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.util.Properties;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,6 +39,16 @@ public class KafkaProducerComponentTest extends ComponentTestBase {
             ComponentFactory.getFields("KafkaProducer").stream().anyMatch(field -> "bootstrapServers".equals(field.getKey())),
             "组件应暴露 bootstrapServers 配置字段供前端动态表单使用"
         );
+        assertTrue(
+            ComponentFactory.getFields("KafkaProducer").stream().anyMatch(field -> "securityProtocol".equals(field.getKey())),
+            "组件应暴露 securityProtocol 认证字段"
+        );
+        assertTrue(
+            ComponentFactory.getFields("KafkaProducer")
+                .stream()
+                .anyMatch(field -> "password".equals(field.getKey()) && field.isSecret()),
+            "密码字段应标记为敏感字段"
+        );
     }
 
     @Test
@@ -48,6 +64,10 @@ public class KafkaProducerComponentTest extends ComponentTestBase {
         assertEquals(0, component.getLingerMs());
         assertEquals(3, component.getRetries());
         assertEquals(30000, component.getSendTimeoutMs());
+        assertEquals("PLAINTEXT", component.getSecurityProtocol());
+        assertEquals("PLAIN", component.getSaslMechanism());
+        assertNull(component.getUsername());
+        assertNull(component.getPassword());
     }
 
     @Test
@@ -109,5 +129,33 @@ public class KafkaProducerComponentTest extends ComponentTestBase {
         component.setBootstrapServers("127.0.0.1:1");
         assertDoesNotThrow(() -> component.execute(createEndFlowFile()));
         assertDoesNotThrow(() -> component.execute(new FlowFile()));
+    }
+
+    @Test
+    @Timeout(60000)
+    public void testPlaintextProducerPropertiesDoNotContainSaslConfig() {
+        Properties props = component.producerProperties();
+
+        assertEquals("PLAINTEXT", props.getProperty(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG));
+        assertFalse(props.containsKey(SaslConfigs.SASL_MECHANISM));
+        assertFalse(props.containsKey(SaslConfigs.SASL_JAAS_CONFIG));
+    }
+
+    @Test
+    @Timeout(60000)
+    public void testSaslProducerProperties() {
+        component.setSecurityProtocol("SASL_SSL");
+        component.setSaslMechanism("SCRAM-SHA-256");
+        component.setUsername("alice");
+        component.setPassword("secret");
+
+        Properties props = component.producerProperties();
+
+        assertEquals("SASL_SSL", props.getProperty(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG));
+        assertEquals("SCRAM-SHA-256", props.getProperty(SaslConfigs.SASL_MECHANISM));
+        String jaasConfig = props.getProperty(SaslConfigs.SASL_JAAS_CONFIG);
+        assertTrue(jaasConfig.contains("ScramLoginModule"));
+        assertTrue(jaasConfig.contains("username=\"alice\""));
+        assertTrue(jaasConfig.contains("password=\"secret\""));
     }
 }

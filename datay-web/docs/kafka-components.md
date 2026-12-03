@@ -32,6 +32,7 @@ DataY 的「Kafka消费」组件位于组件面板的 **实时输入** 分组，
 - **格式自适应**：JSON 消息自动展开为字段，非 JSON 消息放入 `_value`；
 - **断点续传**：按分区保存消费位点，任务异常、重启后继续消费；
 - **灵活起点**：支持 `earliest` / `latest`、指定分区、指定 offset、指定时间戳；
+- **认证支持**：支持 `SASL_PLAINTEXT` / `SASL_SSL`，以及 `PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` 机制；
 - **调试取数**：调试模式连接真实 Broker，收到一批真实消息后自动结束；
 - **优雅停止**：停止任务时唤醒消费线程并安全关闭连接。
 
@@ -49,6 +50,10 @@ DataY 的「Kafka消费」组件位于组件面板的 **实时输入** 分组，
 | `partition` | 指定分区，`-1` 表示消费所有分区 |
 | `startOffset` | 指定起始 offset（需配合指定分区） |
 | `startTimestamp` | 按时间戳定位起始位置 |
+| `securityProtocol` | 安全协议：`PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL` |
+| `saslMechanism` | SASL 机制：`PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` |
+| `username` | SASL 用户名，启用 SASL 时必填 |
+| `password` | SASL 密码，启用 SASL 时必填 |
 
 ### 消息会变成什么样？
 
@@ -116,6 +121,7 @@ n1.kafkaOffset.device-telemetry.0 = 1025
 - **消息体裁剪**：可只发送某个字段作为消息体；
 - **文本兼容**：纯文本、CSV、二进制也能作为消息发送；
 - **可靠投递**：支持 `acks`、重试、压缩、linger、发送超时；
+- **认证支持**：支持 `SASL_PLAINTEXT` / `SASL_SSL`，以及 `PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` 机制；
 - **指定分区**：可固定写入某个分区；
 - **调试安全**：调试模式跳过实际发送，不会污染目标主题。
 
@@ -133,6 +139,10 @@ n1.kafkaOffset.device-telemetry.0 = 1025
 | `lingerMs` | 发送前等待合并成批的时间 |
 | `retries` | 发送失败重试次数 |
 | `sendTimeoutMs` | 单条消息等待确认的超时 |
+| `securityProtocol` | 安全协议：`PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL` |
+| `saslMechanism` | SASL 机制：`PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` |
+| `username` | SASL 用户名，启用 SASL 时必填 |
+| `password` | SASL 密码，启用 SASL 时必填 |
 
 ### 一个容易忽略的细节
 
@@ -143,6 +153,37 @@ n1.kafkaOffset.device-telemetry.0 = 1025
 ```text
 Kafka生产组件执行失败: Topic xxx not present in metadata after 2000 ms
 ```
+
+### 认证配置
+
+消费和生产组件都支持 SASL 用户名密码认证，二者字段完全一致：
+
+| 参数 | 说明 |
+| --- | --- |
+| `securityProtocol` | `PLAINTEXT`（默认）/ `SASL_PLAINTEXT` / `SASL_SSL` |
+| `saslMechanism` | `PLAIN`（默认）/ `SCRAM-SHA-256` / `SCRAM-SHA-512` |
+| `username` | SASL 用户名 |
+| `password` | SASL 密码，前端以密码框展示 |
+
+启用认证后，组件会自动生成 Kafka 客户端所需的 `sasl.jaas.config`，无需手工拼接。默认 `PLAINTEXT`，已有任务无需修改。`SASL_SSL` 沿用 JVM 默认信任库；使用自签 CA 时通过 `-Djavax.net.ssl.trustStore` 等 JVM 参数配置。
+
+例如：
+
+```json
+{
+  ".id": "n1",
+  ".name": "KafkaConsumer",
+  "bootstrapServers": "kafka.example.com:9092",
+  "topic": "device-telemetry",
+  "groupId": "datay-device",
+  "securityProtocol": "SASL_PLAINTEXT",
+  "saslMechanism": "SCRAM-SHA-256",
+  "username": "datay",
+  "password": "secret"
+}
+```
+
+> 密码会以明文保存在任务配置中，`password` 字段仅做前端掩码。生产环境请限制任务配置的访问权限。
 
 ---
 
