@@ -5,10 +5,12 @@ import { ElMessage } from 'element-plus';
 import { useAlertService } from '@/shared/alert/alert.service';
 import DataSourceService from '@/entities/data-source/data-source.service';
 import MetricService from '@/entities/metric/metric.service';
+import MetricDirectoryService from '@/entities/metric/metric-directory.service';
 import { buildDashboardFields } from '@/shared/dashboard/field-defaults';
 import DatasetService from '@/shared/dataset/dataset.service';
 import type { DatasetPreviewResult } from '@/shared/dataset/dataset.service';
 import { getSqlDialect, getSqlEditorDialect } from '@/shared/sql/sql-dialect';
+import type { IMetricDirectory } from '@/shared/model/metric-directory.model';
 import SqlEditor from '@/components/SqlEditor.vue';
 import type {
   AnalysisDataset,
@@ -26,10 +28,73 @@ import {
   type IMetricFilterCondition,
 } from '@/shared/model/metric.model';
 
-interface MetricOption {
+export interface MetricOption {
   code: string;
   name: string;
   metricType?: string;
+  directoryId?: string | null;
+}
+
+export interface MetricTreeOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+  isMetric?: boolean;
+  metricCode?: string;
+  children?: MetricTreeOption[];
+}
+
+/** 按指标目录树组织指标选项：勾选目录会选中其下所有指标，指标节点使用指标编码作为值。 */
+export function buildMetricTree(metrics: MetricOption[], directories: IMetricDirectory[]): MetricTreeOption[] {
+  const directoryIds = new Set(directories.filter(directory => !!directory.id).map(directory => directory.id!));
+  const directoriesByParent = new Map<string, IMetricDirectory[]>();
+  directories.forEach(directory => {
+    const parentId = directory.parentId || '';
+    if (!directoriesByParent.has(parentId)) {
+      directoriesByParent.set(parentId, []);
+    }
+    directoriesByParent.get(parentId)!.push(directory);
+  });
+
+  const metricsByDirectory = new Map<string, MetricOption[]>();
+  metrics.forEach(metric => {
+    const directoryId = metric.directoryId && directoryIds.has(metric.directoryId) ? metric.directoryId : '';
+    if (!metricsByDirectory.has(directoryId)) {
+      metricsByDirectory.set(directoryId, []);
+    }
+    metricsByDirectory.get(directoryId)!.push(metric);
+  });
+
+  const toMetricNode = (metric: MetricOption): MetricTreeOption => ({
+    value: metric.code,
+    label: metric.name || metric.code,
+    isMetric: true,
+    metricCode: metric.code,
+  });
+
+  const build = (parentId: string): MetricTreeOption[] =>
+    (directoriesByParent.get(parentId) || [])
+      .slice()
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || String(a.name || '').localeCompare(String(b.name || '')))
+      .map(directory => {
+        const children = build(directory.id!);
+        (metricsByDirectory.get(directory.id!) || []).forEach(metric => children.push(toMetricNode(metric)));
+        const node: MetricTreeOption = {
+          value: `dir:${directory.id}`,
+          label: directory.name || '',
+        };
+        if (children.length) {
+          node.children = children;
+        } else {
+          // 空目录是叶子节点，禁用后避免其目录键进入指标编码。
+          node.disabled = true;
+        }
+        return node;
+      });
+
+  const tree = build('');
+  (metricsByDirectory.get('') || []).forEach(metric => tree.push(toMetricNode(metric)));
+  return tree;
 }
 
 export interface DimensionOption {
@@ -159,6 +224,7 @@ export default defineComponent({
     const datasetService = new DatasetService();
     const dataSourceService = new DataSourceService();
     const metricService = new MetricService();
+    const metricDirectoryService = new MetricDirectoryService();
 
     const editingId: Ref<string | undefined> = ref(undefined);
     const loading = ref(false);
@@ -174,6 +240,8 @@ export default defineComponent({
     const sqlText = ref('');
     const metricCodes = ref<string[]>([]);
     const metrics = ref<MetricOption[]>([]);
+    const metricDirectories = ref<IMetricDirectory[]>([]);
+    const metricTreeProps = { value: 'value', label: 'label', children: 'children' };
     const dimensions = ref<DimensionOption[]>([]);
     const factTables = ref<string[]>([]);
     const timeFields = ref<MetricTimeFieldMeta[]>([]);
@@ -243,16 +311,35 @@ export default defineComponent({
 
     const loadMetrics = async () => {
       try {
-        const result = await metricService.retrieveAll();
-        const list: any[] = Array.isArray(result) ? result : (result?.data ?? result?.content ?? []);
+        const [metricResult, directoryResult] = await Promise.all([metricService.retrieveAll(), metricDirectoryService.retrieve()]);
+        const list: any[] = Array.isArray(metricResult) ? metricResult : (metricResult?.data ?? metricResult?.content ?? []);
         metrics.value = list.map((item: any) => ({
           code: item.code,
           name: item.name || item.code,
           metricType: item.metricType,
+          directoryId: item.directoryId || null,
         }));
+        const directoryList: any[] = Array.isArray(directoryResult) ? directoryResult : (directoryResult?.data ?? []);
+        metricDirectories.value = Array.isArray(directoryList) ? directoryList : [];
       } catch (err: any) {
         alertService.showError(errorMessage(err, '指标列表加载失败'));
       }
+    };
+
+    const metricTree = computed(() => buildMetricTree(metrics.value, metricDirectories.value));
+
+    /** 指标下拉树仅匹配指标名称和编码，目录节点由子节点命中结果带动显示。 */
+    const filterMetricNode = (value: string, data: MetricTreeOption): boolean => {
+      const keyword = String(value || '')
+        .trim()
+        .toLowerCase();
+      if (!keyword) {
+        return true;
+      }
+      if (!data.isMetric) {
+        return false;
+      }
+      return (data.label || '').toLowerCase().includes(keyword) || (data.metricCode || '').toLowerCase().includes(keyword);
     };
 
     const loadDimensions = async () => {
@@ -580,7 +667,11 @@ export default defineComponent({
       queryTimeRange.value = { start: '', end: '' };
     };
 
-    const onMetricChange = async () => {
+    const onMetricChange = async (value?: string[]) => {
+      // el-tree-select 通过 update:modelValue 触发勾选变化，这里同步值后再加载维度。
+      if (Array.isArray(value)) {
+        metricCodes.value = value;
+      }
       filterConditions.value = [];
       clearTimeRange();
       await loadDimensions();
@@ -695,6 +786,9 @@ export default defineComponent({
       sqlEditorDialect,
       metricCodes,
       metrics,
+      metricTree,
+      metricTreeProps,
+      filterMetricNode,
       dimensions,
       factTables,
       timeFields,

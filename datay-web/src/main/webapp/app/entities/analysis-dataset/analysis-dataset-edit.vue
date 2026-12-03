@@ -101,23 +101,26 @@
             <div class="dataset-query-section">
               <div class="dataset-query-section-header">
                 <h5>指标</h5>
-                <span class="dataset-query-hint">选择本次数据集需要分析的指标</span>
+                <span class="dataset-query-hint">按目录树勾选本次数据集需要分析的指标</span>
               </div>
-              <el-select
+              <el-tree-select
                 v-model="metricCodes"
+                :data="metricTree"
+                :props="metricTreeProps"
+                node-key="value"
                 multiple
+                show-checkbox
                 filterable
-                collapse-tags
-                collapse-tags-tooltip
+                :filter-node-method="filterMetricNode"
                 placeholder="请选择指标"
                 style="width: 100%"
-                @change="onMetricChange"
+                @update:model-value="onMetricChange"
               >
-                <el-option v-for="metric in metrics" :key="metric.code" :label="metric.name" :value="metric.code">
-                  <span>{{ metric.name }}</span>
-                  <span class="dataset-option-code">{{ metric.code }}</span>
-                </el-option>
-              </el-select>
+                <template #default="{ data }">
+                  <span>{{ data.label }}</span>
+                  <span v-if="data.isMetric" class="dataset-option-code">{{ data.metricCode }}</span>
+                </template>
+              </el-tree-select>
               <div v-if="factTables.length" class="dataset-fact-tables">
                 <span class="dataset-query-hint">事实表：</span>
                 <el-tag v-for="table in factTables" :key="table" size="small" type="info">{{ table }}</el-tag>
