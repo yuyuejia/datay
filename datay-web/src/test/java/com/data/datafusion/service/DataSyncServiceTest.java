@@ -106,6 +106,42 @@ class DataSyncServiceTest {
     }
 
     @Test
+    void generateETLJobJsonKeepsManualMixedCaseTargetWhenStrategyIsSource() {
+        DataSourceService dataSourceService = mock(DataSourceService.class);
+        when(dataSourceService.findOne("src"))
+            .thenReturn(Optional.of(datasource("src", "jdbc:mysql://localhost:3306/src", "src_schema")));
+        when(dataSourceService.findOne("tgt"))
+            .thenReturn(Optional.of(datasource("tgt", "jdbc:mysql://localhost:3306/tgt", "tgt_schema")));
+
+        DataSyncService service = new DataSyncService(
+            mock(DataSyncRepository.class),
+            dataSourceService,
+            mock(DataSyncTableConfigMapper.class),
+            mock(DataSyncMapper.class),
+            mock(DataSyncTableConfigRepository.class),
+            mock(JobService.class),
+            mock(MaterializeOptionsService.class)
+        );
+
+        DataSyncDTO dataSyncDTO = new DataSyncDTO();
+        dataSyncDTO.setSource("src");
+        dataSyncDTO.setTarget("tgt");
+        dataSyncDTO.setType("FULL_SYNC");
+        dataSyncDTO.setNamingStrategy("SOURCE");
+        dataSyncDTO.setSelectedTables(List.of(table("order_detail", "OrderDetailTarget", "src_schema", "tgt_schema")));
+
+        JSONObject output = JSONUtil
+            .parseObj(service.generateETLJobJson(dataSyncDTO))
+            .getJSONArray("units")
+            .getJSONObject(1);
+
+        assertThat(output.getStr("namingStrategy")).isEqualTo("SOURCE");
+        java.util.Map<String, Object> tableMapping = output.getJSONObject("tableMapping");
+        // SOURCE 策略下手工输入的目标表名必须按原大小写下发，不能被转成小写
+        assertThat(tableMapping).containsEntry("order_detail", "OrderDetailTarget");
+    }
+
+    @Test
     void generateETLJobJsonKeepsPerTableFieldMapping() {
         DataSourceService dataSourceService = mock(DataSourceService.class);
         when(dataSourceService.findOne("src"))

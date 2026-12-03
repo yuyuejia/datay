@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Timeout;
  *
  * <p>跨库覆盖 MySQL→Oracle、MySQL→PostgreSQL、MySQL→Doris、MySQL→DuckLake、
  * Oracle→MySQL、Oracle→Doris、Oracle→DuckLake、PostgreSQL→DM；
- * 同类型覆盖 MySQL→MySQL、PostgreSQL→PostgreSQL、Oracle→Oracle、DM→DM。
+ * 同类型覆盖 MySQL→MySQL、PostgreSQL→PostgreSQL、Oracle→Oracle、DM→DM、SQL Server→SQL Server。
  * 每个组合都使用混合大小写的表名/字段名，并分别验证自动建表后的实际标识符、
  * 数据内容以及重复执行时的幂等性。</p>
  *
@@ -66,6 +66,17 @@ public class DataSyncNamingStrategyIntegrationTest {
         "datay123",
         "DATAY"
     );
+    /** 仅用于同表名验证：在 Oracle 中创建独立目标 schema，避免源/目标同 schema 同名冲突。 */
+    private static final Db ORACLE_SYSTEM = new Db(
+        "oracle",
+        "jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1",
+        "oracle.jdbc.OracleDriver",
+        "system",
+        "oracle",
+        "SYSTEM"
+    );
+    private static final String ORACLE_SAME_NAME_TARGET_USER = "NS_SAME_TARGET";
+    private static final String ORACLE_SAME_NAME_TARGET_PASSWORD = "NsSameTarget123";
     private static final Db DM = new Db(
         "dm",
         "jdbc:dm://127.0.0.1:5236",
@@ -73,6 +84,25 @@ public class DataSyncNamingStrategyIntegrationTest {
         "DATAY",
         "Datay123456",
         "DATAY"
+    );
+    /** 仅用于同表名验证：在达梦中创建独立目标用户/schema，避免源/目标同 schema 同名冲突。 */
+    private static final String DM_SAME_NAME_TARGET_USER = "NS_SAME_TARGET_DM";
+    private static final String DM_SAME_NAME_TARGET_PASSWORD = "NsSameTarget123";
+    private static final Db SQLSERVER = new Db(
+        "sqlserver",
+        "jdbc:sqlserver://127.0.0.1:14333;databaseName=datay_cdc;encrypt=false;trustServerCertificate=true",
+        "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+        "datay",
+        "Datay123456!",
+        "ns_src"
+    );
+    private static final Db SQLSERVER_TARGET = new Db(
+        SQLSERVER.type(),
+        SQLSERVER.url(),
+        SQLSERVER.driver(),
+        SQLSERVER.user(),
+        SQLSERVER.password(),
+        "ns_target"
     );
     private static final Db DORIS = new Db(
         "doris",
@@ -111,6 +141,8 @@ public class DataSyncNamingStrategyIntegrationTest {
         DBUtils.closePool(POSTGRESQL.url, POSTGRESQL.user);
         DBUtils.closePool(ORACLE.url, ORACLE.user);
         DBUtils.closePool(DM.url, DM.user);
+        DBUtils.closePool(DM.url, DM_SAME_NAME_TARGET_USER);
+        DBUtils.closePool(SQLSERVER.url, SQLSERVER.user);
         for (Db duckLake : temporaryDuckLakes) {
             try {
                 DBUtils.closePool(DBUtils.resolveDuckLakeJdbcUrl(toInfo(duckLake)), null);
@@ -349,6 +381,90 @@ public class DataSyncNamingStrategyIntegrationTest {
 
     @Test
     @Timeout(300000)
+    public void mysqlToMysqlSameTableAndColumnNamesKeepData() throws Exception {
+        assumeTrue(canConnect(MYSQL), "本地 MySQL 不可用，跳过 MySQL→MySQL 同表名验证");
+        execute(MYSQL, "CREATE DATABASE IF NOT EXISTS ns_target");
+
+        String sourceTable = "ns_m2m_Same_Mixed";
+        prepareMysqlSource(sourceTable);
+        try {
+            // 配置目标表名与源表名完全相同，SOURCE 策略下自动建表后名称、字段、数据都应一致
+            verifyStrategy(MYSQL, MYSQL_TARGET, sourceTable, sourceTable, "SOURCE");
+        } finally {
+            dropSourceTable(MYSQL, sourceTable);
+        }
+    }
+
+    @Test
+    @Timeout(300000)
+    public void postgresToPostgresSameTableAndColumnNamesKeepData() throws Exception {
+        assumeTrue(canConnect(POSTGRESQL), "本地 PostgreSQL 不可用，跳过 PostgreSQL→PostgreSQL 同表名验证");
+        execute(POSTGRESQL, "CREATE SCHEMA IF NOT EXISTS ns_target");
+
+        String sourceTable = "ns_p2p_Same_Mixed";
+        preparePostgresSource(sourceTable);
+        try {
+            verifyStrategy(POSTGRESQL, POSTGRESQL_TARGET, sourceTable, sourceTable, "SOURCE");
+        } finally {
+            dropSourceTable(POSTGRESQL, sourceTable);
+        }
+    }
+
+    @Test
+    @Timeout(300000)
+    public void oracleToOracleSameTableAndColumnNamesKeepData() throws Exception {
+        assumeTrue(canConnect(ORACLE), "本地 Oracle 不可用，跳过 Oracle→Oracle 同表名验证");
+        assumeTrue(canConnect(ORACLE_SYSTEM), "本地 Oracle SYSTEM 不可用，跳过 Oracle→Oracle 同表名验证");
+
+        Db target = createOracleSameNameTargetSchema();
+        String sourceTable = "ns_o2o_Same_Mixed";
+        prepareOracleSource(sourceTable);
+        try {
+            // Oracle 源/目标使用不同 schema，保证两边表名、字段名完全一致
+            verifyStrategy(ORACLE, target, sourceTable, sourceTable, "SOURCE");
+        } finally {
+            dropSourceTable(ORACLE, sourceTable);
+            dropOracleSameNameTargetSchema();
+        }
+    }
+
+    @Test
+    @Timeout(300000)
+    public void dmToDmSameTableAndColumnNamesKeepData() throws Exception {
+        assumeTrue(canConnect(DM), "本地达梦不可用，跳过 DM→DM 同表名验证");
+
+        Db target = createDmSameNameTargetSchema();
+        String sourceTable = "ns_dm_Same_Mixed";
+        prepareDmSource(sourceTable);
+        try {
+            // 达梦源/目标使用不同用户 schema，保证两边表名、字段名完全一致
+            verifyStrategy(DM, target, sourceTable, sourceTable, "SOURCE");
+        } finally {
+            dropSourceTable(DM, sourceTable);
+            dropDmSameNameTargetSchema();
+        }
+    }
+
+    @Test
+    @Timeout(300000)
+    public void sqlServerToSqlServerSameTableAndColumnNamesKeepData() throws Exception {
+        assumeTrue(canConnect(SQLSERVER), "本地 SQL Server 不可用，跳过 SQL Server→SQL Server 同表名验证");
+        execute(SQLSERVER, "IF SCHEMA_ID('ns_src') IS NULL EXEC('CREATE SCHEMA ns_src')");
+        execute(SQLSERVER, "IF SCHEMA_ID('ns_target') IS NULL EXEC('CREATE SCHEMA ns_target')");
+
+        String sourceTable = "ns_ss_Same_Mixed";
+        prepareSqlServerSource(sourceTable);
+        try {
+            // SQL Server 源/目标使用不同 schema，保证两边表名、字段名完全一致
+            verifyStrategy(SQLSERVER, SQLSERVER_TARGET, sourceTable, sourceTable, "SOURCE");
+        } finally {
+            dropSourceTable(SQLSERVER, sourceTable);
+            dropTargetTable(SQLSERVER_TARGET, sourceTable);
+        }
+    }
+
+    @Test
+    @Timeout(300000)
     public void dmToDmNamingStrategiesKeepMixedCaseAndData() throws Exception {
         assumeTrue(canConnect(DM), "本地达梦不可用，跳过 DM→DM 命名策略验证");
 
@@ -557,6 +673,98 @@ public class DataSyncNamingStrategyIntegrationTest {
         execute(
             ORACLE,
             "INSERT INTO \"DATAY\".\"" + table + "\" (\"Id\", \"UserName\", \"Amount\") VALUES (2, 'bob', 56.78)"
+        );
+    }
+
+    private Db createOracleSameNameTargetSchema() throws SQLException {
+        try {
+            execute(ORACLE_SYSTEM, "DROP USER " + ORACLE_SAME_NAME_TARGET_USER + " CASCADE");
+        } catch (SQLException ignored) {
+            // 上次执行残留时先清理
+        }
+        execute(
+            ORACLE_SYSTEM,
+            "CREATE USER " + ORACLE_SAME_NAME_TARGET_USER + " IDENTIFIED BY " + ORACLE_SAME_NAME_TARGET_PASSWORD
+        );
+        execute(
+            ORACLE_SYSTEM,
+            "GRANT CREATE SESSION, CREATE TABLE, UNLIMITED TABLESPACE TO " + ORACLE_SAME_NAME_TARGET_USER
+        );
+        return new Db(
+            "oracle",
+            ORACLE.url,
+            ORACLE.driver,
+            ORACLE_SAME_NAME_TARGET_USER,
+            ORACLE_SAME_NAME_TARGET_PASSWORD,
+            ORACLE_SAME_NAME_TARGET_USER
+        );
+    }
+
+    private void dropOracleSameNameTargetSchema() {
+        // 先关闭 ETL 写入使用的连接池，否则 Oracle 不允许删除当前连接用户
+        try {
+            DBUtils.closePool(ORACLE.url, ORACLE_SAME_NAME_TARGET_USER);
+        } catch (Exception ignored) {
+            // 连接池可能尚未创建
+        }
+        try {
+            execute(ORACLE_SYSTEM, "DROP USER " + ORACLE_SAME_NAME_TARGET_USER + " CASCADE");
+        } catch (Exception ignored) {
+            // 用户可能已被清理
+        }
+    }
+
+    private Db createDmSameNameTargetSchema() throws SQLException {
+        try {
+            execute(DM, "DROP USER " + DM_SAME_NAME_TARGET_USER + " CASCADE");
+        } catch (SQLException ignored) {
+            // 上次执行残留时先清理
+        }
+        execute(
+            DM,
+            "CREATE USER " + DM_SAME_NAME_TARGET_USER + " IDENTIFIED BY \"" + DM_SAME_NAME_TARGET_PASSWORD
+                + "\" DEFAULT TABLESPACE MAIN"
+        );
+        execute(DM, "GRANT DBA TO " + DM_SAME_NAME_TARGET_USER);
+        return new Db(
+            "dm",
+            DM.url,
+            DM.driver,
+            DM_SAME_NAME_TARGET_USER,
+            DM_SAME_NAME_TARGET_PASSWORD,
+            DM_SAME_NAME_TARGET_USER
+        );
+    }
+
+    private void dropDmSameNameTargetSchema() {
+        // 先关闭 ETL 写入使用的连接池，否则达梦不允许删除当前连接用户
+        try {
+            DBUtils.closePool(DM.url, DM_SAME_NAME_TARGET_USER);
+        } catch (Exception ignored) {
+            // 连接池可能尚未创建
+        }
+        try {
+            execute(DM, "DROP USER " + DM_SAME_NAME_TARGET_USER + " CASCADE");
+        } catch (Exception ignored) {
+            // 用户可能已被清理
+        }
+    }
+
+    private void prepareSqlServerSource(String table) throws SQLException {
+        execute(SQLSERVER, "IF SCHEMA_ID('ns_src') IS NULL EXEC('CREATE SCHEMA ns_src')");
+        dropSourceTable(SQLSERVER, table);
+        execute(
+            SQLSERVER,
+            "CREATE TABLE ns_src." + quote(SQLSERVER, table) + " ("
+                + quote(SQLSERVER, "Id") + " BIGINT PRIMARY KEY, "
+                + quote(SQLSERVER, "UserName") + " NVARCHAR(50), "
+                + quote(SQLSERVER, "Amount") + " DECIMAL(10,2))"
+        );
+        execute(
+            SQLSERVER,
+            "INSERT INTO ns_src." + quote(SQLSERVER, table)
+                + " (" + quote(SQLSERVER, "Id") + ", " + quote(SQLSERVER, "UserName") + ", "
+                + quote(SQLSERVER, "Amount") + ") VALUES (1, N'alice', 12.34), (2, N'bob', 56.78)"
         );
     }
 
@@ -789,7 +997,7 @@ public class DataSyncNamingStrategyIntegrationTest {
         return switch (db.type) {
             case "mysql", "doris" ->
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = '" + db.schema + "' AND table_name = ?";
-            case "postgresql" ->
+            case "postgresql", "sqlserver" ->
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = '" + db.schema + "' AND table_name = ?";
             case "ducklake" ->
                 "SELECT table_name FROM information_schema.tables WHERE table_catalog = 'ducklake' AND table_schema = '"
@@ -804,7 +1012,7 @@ public class DataSyncNamingStrategyIntegrationTest {
         return switch (db.type) {
             case "mysql", "doris" ->
                 "SELECT column_name FROM information_schema.columns WHERE table_schema = '" + db.schema + "' AND table_name = ? ORDER BY ordinal_position";
-            case "postgresql" ->
+            case "postgresql", "sqlserver" ->
                 "SELECT column_name FROM information_schema.columns WHERE table_schema = '" + db.schema + "' AND table_name = ? ORDER BY ordinal_position";
             case "ducklake" ->
                 "SELECT column_name FROM information_schema.columns WHERE table_catalog = 'ducklake' AND table_schema = '"
@@ -861,11 +1069,14 @@ public class DataSyncNamingStrategyIntegrationTest {
         if ("mysql".equals(db.type) || "doris".equals(db.type)) {
             return "`" + identifier.replace("`", "``") + "`";
         }
+        if ("sqlserver".equals(db.type)) {
+            return "[" + identifier.replace("]", "]]") + "]";
+        }
         return "\"" + identifier.replace("\"", "\"\"") + "\"";
     }
 
     private Connection open(Db db) throws SQLException {
-        if ("dm".equals(db.type) || "ducklake".equals(db.type)) {
+        if ("dm".equals(db.type) || "ducklake".equals(db.type) || "sqlserver".equals(db.type)) {
             return DBUtils.getConnection(toInfo(db));
         }
         return DriverManager.getConnection(db.url, db.user, db.password);

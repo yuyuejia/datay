@@ -79,12 +79,19 @@
         <el-row :gutter="20">
           <el-col :xs="24" :md="12">
             <el-form-item label="命名策略">
-              <el-select v-model="dataSync.namingStrategy" placeholder="选择表名与字段名命名策略" style="width: 100%">
+              <el-select
+                v-model="dataSync.namingStrategy"
+                placeholder="选择表名与字段名命名策略"
+                style="width: 100%"
+                @change="handleNamingStrategyChange"
+              >
                 <el-option label="保持源表一致（默认）" value="SOURCE" />
                 <el-option label="全部大写" value="UPPER" />
                 <el-option label="全部小写" value="LOWER" />
               </el-select>
-              <div class="form-hint">仅在自动建表时作用于表名和字段名，已有目标表不受影响。</div>
+              <div class="form-hint">
+                仅在自动建表时作用于表名和字段名，已有目标表不受影响；切换策略会同步更新下方目标表名。保持源表一致时可按需填写混合大小写表名。
+              </div>
             </el-form-item>
           </el-col>
         </el-row>
@@ -186,7 +193,12 @@
           <el-table-column prop="srcTableName" label="源表名" min-width="180" />
           <el-table-column label="目标表名" min-width="220">
             <template #default="scope">
-              <el-input v-model="scope.row.desTableName" placeholder="默认与源表名相同" />
+              <el-input
+                v-model="scope.row.desTableName"
+                placeholder="默认与源表名相同"
+                @input="handleTargetTableNameInput(scope.row)"
+                @change="handleTargetTableNameChange(scope.row, $event)"
+              />
             </template>
           </el-table-column>
           <el-table-column label="字段映射" width="110" align="center">

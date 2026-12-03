@@ -38,7 +38,26 @@ interface TableRow {
   targetFields: ColumnField[];
   fieldLoaded: boolean;
   fieldLoading: boolean;
+  /** 用户手工输入的目标表名原始值（保留大小写），切换策略时用于重新计算显示值。 */
+  targetTableNameBase: string;
+  /** 用户是否手工改过目标表名；策略切换时未改过的行跟随源表名，改过的行保留自定义名称。 */
+  targetTableNameEdited: boolean;
 }
+
+/** 按命名策略转换表名/字段名；SOURCE 保留原始大小写。 */
+const applyNamingStrategy = (name: string, strategy?: string | null): string => {
+  if (!name) {
+    return name ?? '';
+  }
+  switch ((strategy || 'SOURCE').toUpperCase()) {
+    case 'UPPER':
+      return name.toUpperCase();
+    case 'LOWER':
+      return name.toLowerCase();
+    default:
+      return name;
+  }
+};
 
 const parseColumeConfig = (raw?: string | null): { fieldMapping: FieldMapping[]; dbOptions: Record<string, string> } => {
   if (!raw) {
@@ -109,11 +128,19 @@ export default defineComponent({
     const normalizeTableRow = (table: any): TableRow => {
       const srcTableName = table?.srcTableName ?? table?.table ?? '';
       const { fieldMapping, dbOptions } = parseColumeConfig(table?.columeConfig);
+      const namingStrategy = dataSync.value.namingStrategy || 'SOURCE';
+      const configuredTarget = table?.desTableName || srcTableName;
+      const derivedTarget = applyNamingStrategy(srcTableName, namingStrategy);
+      // 保存值等于「策略应用到源表名」时视为自动生成，切换策略仍跟随源表；
+      // 否则视为用户自定义名称，保留其原始大小写作为基准。
+      const targetTableNameEdited = configuredTarget !== derivedTarget;
+      const targetTableNameBase = targetTableNameEdited ? configuredTarget : srcTableName;
+      const desTableName = applyNamingStrategy(targetTableNameBase, namingStrategy);
       return {
         ...table,
         table: srcTableName,
         srcTableName,
-        desTableName: table?.desTableName ?? srcTableName,
+        desTableName,
         srcColPks: table?.srcColPks ?? null,
         desColPks: table?.desColPks ?? null,
         fieldMapping,
@@ -122,6 +149,8 @@ export default defineComponent({
         targetFields: [],
         fieldLoaded: false,
         fieldLoading: false,
+        targetTableNameBase,
+        targetTableNameEdited,
       };
     };
 
@@ -249,6 +278,37 @@ export default defineComponent({
         .filter((row): row is TableRow => Boolean(row));
     };
 
+    /** 切换命名策略后同步刷新界面上的目标表名。 */
+    const handleNamingStrategyChange = () => {
+      const namingStrategy = dataSync.value.namingStrategy || 'SOURCE';
+      selectedTables.value.forEach(row => {
+        // 未手工改过的表跟随源表名；手工改过的表保留自定义名称，仅按新策略转换大小写
+        const baseName = row.targetTableNameEdited && row.targetTableNameBase ? row.targetTableNameBase.trim() : row.srcTableName;
+        row.desTableName = applyNamingStrategy(baseName, namingStrategy);
+      });
+    };
+
+    /** 用户开始编辑目标表名时标记为自定义，避免保存前被源表名覆盖。 */
+    const handleTargetTableNameInput = (row: TableRow) => {
+      row.targetTableNameEdited = true;
+      row.targetTableNameBase = row.desTableName ?? '';
+    };
+
+    /** 目标表名输入完成后按当前命名策略归一化；SOURCE 下原样保留用户输入。 */
+    const handleTargetTableNameChange = (row: TableRow, value: string | null | undefined) => {
+      const namingStrategy = dataSync.value.namingStrategy || 'SOURCE';
+      const targetName = (value ?? '').trim();
+      if (!targetName) {
+        row.targetTableNameEdited = false;
+        row.targetTableNameBase = row.srcTableName;
+        row.desTableName = applyNamingStrategy(row.srcTableName, namingStrategy);
+        return;
+      }
+      row.targetTableNameEdited = true;
+      row.targetTableNameBase = targetName;
+      row.desTableName = applyNamingStrategy(targetName, namingStrategy);
+    };
+
     const removeTable = (index: number) => {
       selectedTables.value.splice(index, 1);
     };
@@ -353,6 +413,9 @@ export default defineComponent({
       targetOptionDefaults,
       targetOptionLoading,
       updateSelectedTables,
+      handleNamingStrategyChange,
+      handleTargetTableNameInput,
+      handleTargetTableNameChange,
       removeTable,
       handleExpandChange,
       loadRowFields,
@@ -382,6 +445,8 @@ export default defineComponent({
         return;
       }
       this.isSaving = true;
+      // 保存前按当前命名策略再归一化一次，避免输入框尚未失焦时提交原始大小写
+      this.handleNamingStrategyChange();
       // 构建表配置信息
       this.dataSync.selectedTables = this.selectedTables.map(table => ({
         id: table.id,

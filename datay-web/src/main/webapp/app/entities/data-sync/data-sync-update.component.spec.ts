@@ -55,6 +55,81 @@ describe('Component Tests', () => {
       vitest.resetAllMocks();
     });
 
+    describe('Naming strategy', () => {
+      beforeEach(() => {
+        const wrapper = shallowMount(DataSyncUpdate, { global: mountOptions });
+        comp = wrapper.vm;
+        comp.dataSync = { ...dataSyncSample, namingStrategy: 'SOURCE' };
+      });
+
+      it('Should keep mixed-case source table name when strategy is SOURCE', () => {
+        comp.updateSelectedTables([{ table: 'OrderDetail' }]);
+
+        expect(comp.selectedTables).toHaveLength(1);
+        expect(comp.selectedTables[0].desTableName).toBe('OrderDetail');
+      });
+
+      it('Should update target table names when strategy changes', () => {
+        comp.updateSelectedTables([{ table: 'OrderDetail' }, { table: 'order_item' }]);
+
+        comp.dataSync.namingStrategy = 'UPPER';
+        comp.handleNamingStrategyChange();
+        expect(comp.selectedTables.map(row => row.desTableName)).toEqual(['ORDERDETAIL', 'ORDER_ITEM']);
+
+        comp.dataSync.namingStrategy = 'LOWER';
+        comp.handleNamingStrategyChange();
+        expect(comp.selectedTables.map(row => row.desTableName)).toEqual(['orderdetail', 'order_item']);
+
+        comp.dataSync.namingStrategy = 'SOURCE';
+        comp.handleNamingStrategyChange();
+        expect(comp.selectedTables.map(row => row.desTableName)).toEqual(['OrderDetail', 'order_item']);
+      });
+
+      it('Should keep a loaded auto-generated target following the source when strategy changes', () => {
+        comp.dataSync.namingStrategy = 'UPPER';
+        comp.updateSelectedTables([{ table: 'orders', desTableName: 'ORDERS' }]);
+
+        expect(comp.selectedTables[0].desTableName).toBe('ORDERS');
+
+        comp.dataSync.namingStrategy = 'SOURCE';
+        comp.handleNamingStrategyChange();
+        expect(comp.selectedTables[0].desTableName).toBe('orders');
+      });
+
+      it('Should apply strategy to a manually entered target table name', () => {
+        comp.updateSelectedTables([{ table: 'orders' }]);
+        const row = comp.selectedTables[0];
+
+        comp.handleTargetTableNameChange(row, 'MyOrders');
+        expect(row.desTableName).toBe('MyOrders');
+
+        comp.dataSync.namingStrategy = 'UPPER';
+        comp.handleNamingStrategyChange();
+        expect(row.desTableName).toBe('MYORDERS');
+
+        comp.dataSync.namingStrategy = 'LOWER';
+        comp.handleNamingStrategyChange();
+        expect(row.desTableName).toBe('myorders');
+
+        comp.dataSync.namingStrategy = 'SOURCE';
+        comp.handleNamingStrategyChange();
+        expect(row.desTableName).toBe('MyOrders');
+      });
+
+      it('Should save manually entered mixed-case target table name when strategy is SOURCE', async () => {
+        dataSyncServiceStub.create.resolves({});
+        comp.dataSync = { jobName: 'test-job', type: 'FULL_SYNC', namingStrategy: 'SOURCE' };
+        comp.updateSelectedTables([{ table: 'orders' }]);
+        comp.handleTargetTableNameChange(comp.selectedTables[0], 'MyOrders');
+
+        comp.save();
+        await comp.$nextTick();
+
+        const saved = dataSyncServiceStub.create.firstCall.args[0];
+        expect(saved.selectedTables[0].desTableName).toBe('MyOrders');
+      });
+    });
+
     describe('load', () => {
       beforeEach(() => {
         const wrapper = shallowMount(DataSyncUpdate, { global: mountOptions });
