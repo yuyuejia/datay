@@ -1,6 +1,7 @@
 package com.data.job.component;
 
 import com.data.datasource.provider.DorisStreamLoadWriter;
+import com.data.datasource.provider.JdbcDataSourceProvider;
 import com.data.job.ComponentField;
 import com.data.job.ComponentFieldOption;
 import com.data.job.ComponentFieldType;
@@ -14,6 +15,7 @@ import com.data.metadata.util.DBUtils;
 
 import java.io.IOException;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
@@ -129,10 +131,30 @@ public class DorisStreamLoad extends FlowComponent {
     }
 
     private synchronized TableMeta getTableMeta(String table, String schema, FlowFile flowFile) {
-        String tableKey = schema + "." + table;
+        String requestedTableKey = schema + "." + table;
+        String tableKey = requestedTableKey;
         TableMeta targetTable = this.tableMetaMap.get(tableKey);
         if (targetTable == null) {
+            // 配置名可能只是大小写不同：先查按数据源规范对齐后的缓存，避免每批都重新建连解析。
+            String normalizedName = normalizeTargetTableName(table);
+            if (!normalizedName.equals(table)) {
+                targetTable = this.tableMetaMap.get(schema + "." + normalizedName);
+                if (targetTable != null) {
+                    this.tableMetaMap.put(requestedTableKey, targetTable);
+                    return targetTable;
+                }
+            }
             try (Connection targetConn = DBUtils.getConnection(datasource)) {
+                // Doris 默认建表使用小写表名，如果直接按配置的大写表名回读元数据/发起
+                // Stream Load，会把已建好的小写表当成不存在（unknown table）。这里先按
+                // 数据源规范把表名对齐，同时保留已按原大小写存在的表。
+                table = resolveTargetTableName(targetConn, schema, table);
+                tableKey = schema + "." + table;
+                targetTable = this.tableMetaMap.get(tableKey);
+                if (targetTable != null) {
+                    this.tableMetaMap.put(requestedTableKey, targetTable);
+                    return targetTable;
+                }
                 if (!DBUtils.tableExists(targetConn, schema, table)) {
                     String targetDbType = datasource.getType();
                     if (flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA) != null) {
@@ -165,9 +187,76 @@ public class DorisStreamLoad extends FlowComponent {
             }
 
             this.tableMetaMap.put(tableKey, targetTable);
+            if (!requestedTableKey.equals(tableKey)) {
+                // 同时按配置名建别名，后续批次可直接命中缓存
+                this.tableMetaMap.put(requestedTableKey, targetTable);
+            }
         }
 
         return targetTable;
+    }
+
+    /**
+     * 解析目标表实际名称。
+     * <p>Doris 与 MySQL 一致，自动建表默认使用小写表名；若配置了大写表名，建表 DDL 会落为
+     * 小写，但后续元数据回读与 Stream Load URL 仍使用配置的大写名，导致
+     * {@code unknown table}。这里按数据源规范把表名对齐到实际对象名。</p>
+     * <p>如果目标表已经按配置的大小写存在（Doris 对象名大小写敏感），则保留原名称，
+     * 避免误建一张小写同名表。</p>
+     */
+    private String resolveTargetTableName(Connection targetConn, String schema, String table) {
+        if (table == null || table.isBlank()) {
+            return table;
+        }
+        String normalized = normalizeTargetTableName(table);
+        try {
+            if (DBUtils.tableExists(targetConn, schema, table)) {
+                return table;
+            }
+            // 目标表可能以另一种大小写存在（例如手工建表），按忽略大小写复用真实对象名，
+            // 避免再建一张仅大小写不同的重复表。
+            String existing = findExistingTableNameIgnoreCase(targetConn, schema, table);
+            if (existing != null) {
+                return existing;
+            }
+        } catch (RuntimeException | SQLException e) {
+            logDebug("检查目标表大小写失败，按数据源规范使用表名 " + normalized + "：" + e.getMessage());
+        }
+        return normalized == null ? table : normalized;
+    }
+
+    /**
+     * 在目标库中按忽略大小写查找已存在的表，返回真实表名；未找到返回 {@code null}。
+     */
+    private String findExistingTableNameIgnoreCase(Connection targetConn, String schema, String table) {
+        if (schema == null || schema.isBlank() || table == null || table.isBlank()) {
+            return null;
+        }
+        String sql =
+            "select TABLE_NAME from information_schema.tables " +
+            "where TABLE_SCHEMA = ? and upper(TABLE_NAME) = upper(?) limit 1";
+        try (PreparedStatement statement = targetConn.prepareStatement(sql)) {
+            statement.setString(1, schema);
+            statement.setString(2, table);
+            try (java.sql.ResultSet rs = statement.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        } catch (SQLException e) {
+            logDebug("按大小写忽略查找目标表失败：" + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 按数据源规范转换目标表名（Doris 复用 MySQL 规则，默认小写）。
+     */
+    private String normalizeTargetTableName(String table) {
+        if (table == null || table.isBlank()) {
+            return table;
+        }
+        JdbcDataSourceProvider provider = DBUtils.resolveJdbcProvider(datasource);
+        String normalized = provider == null ? table : provider.normalizeTargetTableName(datasource, table);
+        return normalized == null ? table : normalized;
     }
 
     /**
