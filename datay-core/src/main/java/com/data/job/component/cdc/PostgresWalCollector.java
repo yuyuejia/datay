@@ -363,6 +363,12 @@ public class PostgresWalCollector {
             if (table == null || table.trim().isEmpty()) {
                 continue;
             }
+            // PostgreSQL 逻辑复制不支持外部表（foreign table），不能加入 publication；
+            // 外部表可通过 JDBC 全量同步读取，但不参与 CDC 增量。
+            if ("FOREIGN TABLE".equalsIgnoreCase(tableMeta.getTableType())) {
+                log.info("跳过外部表 {}：PostgreSQL 逻辑复制不支持 foreign table", table);
+                continue;
+            }
             if (tableNamePattern == null || tableNamePattern.matcher(table).matches()) {
                 tables.add(table);
             }

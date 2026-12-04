@@ -13,6 +13,7 @@ StreamJdbcInput 是一个数据输入组件，该组件特别适合需要处理�
 - ✅ **状态持久化**: 自动保存增量同步状态
 - ✅ **条件过滤**: 支持自定义WHERE条件过滤数据
 - ✅ **动态参数**: WHERE 条件支持 `${attr:属性名}`、`${FLOW_FILE_DATA}`、`#{...}` 等动态参数
+- ✅ **PostgreSQL 外部表**: 支持读取 FDW 外部表（`FOREIGN TABLE`）进行 JDBC 全量 / 增量同步；PostgreSQL 逻辑复制（CDC）不支持外部表
 
 ## 流式读取的驱动前提
 

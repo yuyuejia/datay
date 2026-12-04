@@ -11,6 +11,7 @@ import com.data.metadata.impl.PostgresqlConverter;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -31,6 +32,23 @@ public class PostgresqlDataSourceProvider extends JdbcDataSourceProvider {
     public String normalizeTargetTableName(DatasourceInfo info, String tableName) {
         // PostgreSQL 自动建表使用小写表名，DDL 与后续 DML/元数据回读保持同一名称
         return tableName == null ? null : tableName.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * PostgreSQL 除普通表和视图外，还支持通过 FDW 定义外部表（foreign table）。
+     * JDBC 将其报告为 {@code FOREIGN TABLE}，需显式加入表类型，否则整库/整 schema 同步时会被漏掉。
+     */
+    @Override
+    public List<TableMeta> getTables(Connection conn, String schema, Integer limit, String search) throws SQLException {
+        return JdbcMetadata.readTableList(
+            conn,
+            null,
+            schema,
+            new String[] { "TABLE", "VIEW", "FOREIGN TABLE" },
+            limit,
+            search,
+            false
+        );
     }
 
     @Override

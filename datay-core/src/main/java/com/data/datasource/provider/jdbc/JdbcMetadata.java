@@ -216,7 +216,7 @@ public final class JdbcMetadata {
      * 读取表注释。
      */
     public static String getTableComment(Connection conn, String catalog, String schema, String table) {
-        try (ResultSet rs = conn.getMetaData().getTables(catalog, schema, table, new String[] { "TABLE", "VIEW" })) {
+        try (ResultSet rs = conn.getMetaData().getTables(catalog, schema, table, new String[] { "TABLE", "VIEW", "FOREIGN TABLE" })) {
             while (rs.next()) {
                 String tableName = rs.getString("TABLE_NAME");
                 if (tableName != null && tableName.equalsIgnoreCase(table)) {
