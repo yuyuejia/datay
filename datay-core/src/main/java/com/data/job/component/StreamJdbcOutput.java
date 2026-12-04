@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 @ComponentRegister(
@@ -42,6 +43,12 @@ public class StreamJdbcOutput extends FlowComponent {
     private Boolean skipIfTableExists; // 当目标表已存在时是否跳过数据导入
     private Boolean dropIfTableExists; // 当目标表已存在时是否先删除
     private Boolean ignoreError = false;
+
+    /**
+     * 使用 MERGE 实现 update 的方言：不依赖目标表的物理主键/唯一约束，
+     * 仅凭上游主键即可按 {@code ON (t.pk = s.pk)} 匹配已有行。
+     */
+    private static final Set<String> MERGE_UPSERT_DB_TYPES = Set.of("ORACLE", "SQLSERVER", "DM");
 
     private List<Map<String, Object>> header_map; // 字段映射配置
 
@@ -318,6 +325,10 @@ public class StreamJdbcOutput extends FlowComponent {
                 } else {
                     logInfo("表 " + schema + "." + table + " 已存在");
                     targetTable = DBUtils.getTableMetaData(this.datasource, targetConn, schema, table);
+                    // 目标表可能是历史任务或手工创建的，未声明主键；此时 update 模式会退化成普通 INSERT，
+                    // 已有数据无法被更新。上游元数据若携带主键，则回填到目标表，保证 UPSERT / DELETE
+                    // 能按主键定位到已有行。
+                    applyUpstreamPrimaryKeys(targetTable, flowFile);
                 }
                 if (targetTable != null && catalog != null) {
                     // 需要显式 catalog 的数据源（由 Provider 决定）在建表后补上 catalog 限定
@@ -384,6 +395,39 @@ public class StreamJdbcOutput extends FlowComponent {
             }
         }
         return false;
+    }
+
+    /**
+     * 目标表没有主键元数据时，用上游表元数据回填主键。
+     *
+     * <p>目标表可能是历史任务或手工创建的，没有声明主键；若继续沿用，Oracle/达梦/SQL Server
+     * 的 MERGE 无法生成，update 模式会退化为普通 INSERT，已有数据不会被更新。上游表元数据
+     * 携带主键时，按字段名（忽略大小写）回填后即可生成 MERGE 语句。</p>
+     *
+     * <p>MySQL/PostgreSQL 等方言的 UPSERT 依赖目标表真实的唯一约束（REPLACE / ON CONFLICT），
+     * 不能仅凭上游主键推断，否则可能生成无法执行的 SQL，因此不做回填。</p>
+     */
+    private void applyUpstreamPrimaryKeys(TableMeta targetTable, FlowFile flowFile) {
+        if (targetTable == null || hasPrimaryKey(targetTable) || flowFile == null) {
+            return;
+        }
+        String targetDbType = DBUtils.getDBType(this.datasource.getType(), this.datasource.getUrl());
+        if (!MERGE_UPSERT_DB_TYPES.contains(targetDbType)) {
+            return;
+        }
+        Object sourceMeta = flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        if (sourceMeta instanceof TableMeta sourceTable) {
+            DBUtils.applyPrimaryKeys(targetTable, sourceTable);
+            List<String> primaryKeys = new ArrayList<>();
+            for (ColumnMeta column : targetTable.columns()) {
+                if (column.isPrimaryKey()) {
+                    primaryKeys.add(column.getName());
+                }
+            }
+            if (!primaryKeys.isEmpty()) {
+                logInfo("目标表 " + targetTable.getTable() + " 未声明主键，使用上游主键生成 UPSERT：" + primaryKeys);
+            }
+        }
     }
 
     private void migrateData(Connection targetConn, TableMeta targetTable, FlowFile flowFile) throws SQLException {
@@ -470,6 +514,13 @@ public class StreamJdbcOutput extends FlowComponent {
         // 由数据库应用字段默认值，避免被显式写成 NULL。
         TableMeta writeTable = resolveWriteTable(targetTable, columnMapping, eventType);
         String writeSQL = DatabaseConverter.generateWriteSQL(targetDbType, writeTable, eventType);
+        if ("UPDATE".equals(eventType) && getPrimaryKeyColumns(targetTable).isEmpty()) {
+            logWarn(
+                "目标表 " + targetTable.getTable() +
+                " 未找到主键，update 模式将退化为普通 INSERT，可能产生重复数据；" +
+                "请为上游表或目标表设置主键"
+            );
+        }
         PreparedStatement deleteStmt = null;
         try {
             // 只有 UPDATE 才需要处理「主键变更」，避免 INSERT/DELETE 额外 prepared statement 开销
