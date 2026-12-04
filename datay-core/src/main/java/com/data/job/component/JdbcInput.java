@@ -134,11 +134,11 @@ public class JdbcInput extends AbstractJdbcInput {
 
         try (DuckDBAppender appender = duckDBConnection.createAppender(targetTable.getSchema(), targetTable.getTable())) {
             for (JSONObject record : batchRecords) {
+                DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
                 appender.beginRow();
                 for (int i = 0; i < targetTable.columns().size(); ++i) {
                     ColumnMeta column = targetTable.columns().get(i);
-                    Object value = record.get(column.getName());
-                    DBUtils.appendValue(appender, column, value);
+                    DBUtils.appendRecordValue(appender, column, lookup);
                 }
                 appender.endRow();
             }

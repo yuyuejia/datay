@@ -212,8 +212,9 @@ public class DataTransform extends FlowComponent {
             for (Object item : records) {
                 appender.beginRow();
                 JSONObject record = (JSONObject) item;
+                DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
                 for (ColumnMeta column : targetTable.columns()) {
-                    DBUtils.appendValue(appender, column, record.get(column.getName()));
+                    DBUtils.appendRecordValue(appender, column, lookup);
                 }
                 appender.endRow();
             }

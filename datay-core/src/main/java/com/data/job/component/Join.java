@@ -224,10 +224,10 @@ public class Join extends FlowComponent {
             for (Object o : records) {
                 appender.beginRow();
                 JSONObject record = (JSONObject) o;
+                DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
                 for (int i = 0; i < targetTable.columns().size(); i++) {
                     ColumnMeta column = targetTable.columns().get(i);
-                    Object value = record.get(column.getName());
-                    DBUtils.appendValue(appender, column, value);
+                    DBUtils.appendRecordValue(appender, column, lookup);
                 }
                 appender.endRow();
             }

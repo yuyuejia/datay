@@ -12,6 +12,7 @@ import cn.hutool.db.sql.NamedSql;
 import cn.hutool.db.sql.SqlBuilder;
 import cn.hutool.db.sql.SqlExecutor;
 import cn.hutool.crypto.digest.DigestUtil;
+import com.alibaba.fastjson2.JSONObject;
 import com.data.datasource.DataSourceProvider;
 import com.data.datasource.DataSourceProviderFactory;
 import com.data.datasource.provider.JdbcDataSourceProvider;
@@ -398,6 +399,150 @@ public class DBUtils {
             }
         }
         return false;
+    }
+
+    /**
+     * 为单条记录构建字段访问器。
+     *
+     * <p>批量写入时应每行只构建一次，再对每个目标字段复用，避免逐字段遍历整条记录：
+     * 大小写不一致时由 O(列数 × 字段数) 降为 O(列数 + 字段数)。</p>
+     */
+    public static RecordLookup recordLookup(JSONObject record) {
+        return new RecordLookup(record);
+    }
+
+    /**
+     * 记录字段访问器：精确匹配为 O(1)；首次大小写不匹配时才建立一次忽略大小写的索引。
+     */
+    public static final class RecordLookup {
+
+        private final JSONObject record;
+        private Map<String, String> actualKeysByLowerCase;
+
+        private RecordLookup(JSONObject record) {
+            this.record = record;
+        }
+
+        public boolean contains(String columnName) {
+            if (record == null || columnName == null) {
+                return false;
+            }
+            if (record.containsKey(columnName)) {
+                return true;
+            }
+            return index().containsKey(columnName.toLowerCase(Locale.ROOT));
+        }
+
+        public Object get(String columnName) {
+            if (record == null || columnName == null) {
+                return null;
+            }
+            if (record.containsKey(columnName)) {
+                return record.get(columnName);
+            }
+            String actualKey = index().get(columnName.toLowerCase(Locale.ROOT));
+            return actualKey == null ? null : record.get(actualKey);
+        }
+
+        private Map<String, String> index() {
+            if (actualKeysByLowerCase == null) {
+                Map<String, String> keys = new HashMap<>(Math.max(16, record.size() * 2));
+                for (String key : record.keySet()) {
+                    if (key != null) {
+                        // 同名字段仅大小写不同时，保留首次出现的 key，避免索引被覆盖
+                        keys.putIfAbsent(key.toLowerCase(Locale.ROOT), key);
+                    }
+                }
+                actualKeysByLowerCase = keys;
+            }
+            return actualKeysByLowerCase;
+        }
+    }
+
+    /**
+     * 从记录中按字段名取值（单次调用）。
+     * <p>批量场景请先调用 {@link #recordLookup(JSONObject)} 复用索引。</p>
+     */
+    public static Object getRecordValue(JSONObject record, String columnName) {
+        if (record == null || columnName == null) {
+            return null;
+        }
+        if (record.containsKey(columnName)) {
+            return record.get(columnName);
+        }
+        for (String key : record.keySet()) {
+            if (key != null && key.equalsIgnoreCase(columnName)) {
+                return record.get(key);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 记录中是否包含指定字段（忽略大小写，单次调用）。
+     */
+    public static boolean containsColumn(JSONObject record, String columnName) {
+        if (record == null || columnName == null) {
+            return false;
+        }
+        if (record.containsKey(columnName)) {
+            return true;
+        }
+        for (String key : record.keySet()) {
+            if (key != null && key.equalsIgnoreCase(columnName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 按目标列从记录中取值并写入 Appender。
+     *
+     * <p>字段名忽略大小写匹配；记录中没有该字段且目标列有默认值时写入数据库默认值，
+     * 避免目标表独有字段被显式写成 NULL。记录中显式给出 {@code null} 时仍写入 NULL。</p>
+     */
+    public static void appendRecordValue(DuckDBAppender appender, ColumnMeta column, JSONObject record)
+        throws SQLException {
+        appendRecordValue(appender, column, recordLookup(record));
+    }
+
+    /**
+     * 按目标列从记录中取指定源字段的值并写入 Appender。
+     */
+    public static void appendRecordValue(DuckDBAppender appender, ColumnMeta column, JSONObject record,
+                                         String sourceColumnName) throws SQLException {
+        appendRecordValue(appender, column, recordLookup(record), sourceColumnName);
+    }
+
+    /**
+     * 使用已构建的记录访问器写入 Appender，避免每列重复遍历记录字段。
+     */
+    public static void appendRecordValue(DuckDBAppender appender, ColumnMeta column, RecordLookup lookup)
+        throws SQLException {
+        appendRecordValue(appender, column, lookup, column == null ? null : column.getName());
+    }
+
+    /**
+     * 使用已构建的记录访问器按指定源字段写入 Appender。
+     */
+    public static void appendRecordValue(DuckDBAppender appender, ColumnMeta column, RecordLookup lookup,
+                                         String sourceColumnName) throws SQLException {
+        if (column == null) {
+            appender.appendNull();
+            return;
+        }
+        RecordLookup values = lookup == null ? recordLookup(null) : lookup;
+        if (!values.contains(sourceColumnName) && hasDefaultValue(column)) {
+            appender.appendDefault();
+            return;
+        }
+        appendValue(appender, column, values.get(sourceColumnName));
+    }
+
+    public static boolean hasDefaultValue(ColumnMeta column) {
+        String defaultValue = column.getDefaultValue();
+        return defaultValue != null && !defaultValue.isBlank();
     }
 
     /**

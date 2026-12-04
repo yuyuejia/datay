@@ -781,31 +781,24 @@ public class StreamJdbcOutput extends FlowComponent {
     }
 
     /**
-     * 按源字段名取值：先精确匹配，再忽略大小写匹配，兼容上下游字段大小写不一致。
-     */
-    private Object getRecordValue(JSONObject record, String sourceColumnName) {
-        if (record == null || sourceColumnName == null) {
-            return null;
-        }
-        if (record.containsKey(sourceColumnName)) {
-            return record.get(sourceColumnName);
-        }
-        for (String key : record.keySet()) {
-            if (key.equalsIgnoreCase(sourceColumnName)) {
-                return record.get(key);
-            }
-        }
-        return null;
-    }
-
-    /**
      * 读取目标字段对应的源字段值。
      */
     private Object getMappedValue(JSONObject record, ColumnMeta targetColumn, Map<String, String> columnMapping) {
         String sourceColumnName = columnMapping == null
             ? targetColumn.getName()
             : columnMapping.getOrDefault(targetColumn.getName(), targetColumn.getName());
-        return getRecordValue(record, sourceColumnName);
+        return DBUtils.getRecordValue(record, sourceColumnName);
+    }
+
+    /**
+     * 使用已构建的记录访问器读取目标字段对应的源字段值，避免每列重复扫描记录字段。
+     */
+    private Object getMappedValue(DBUtils.RecordLookup lookup, ColumnMeta targetColumn,
+                                  Map<String, String> columnMapping) {
+        String sourceColumnName = columnMapping == null
+            ? targetColumn.getName()
+            : columnMapping.getOrDefault(targetColumn.getName(), targetColumn.getName());
+        return lookup.get(sourceColumnName);
     }
 
     private void executeDDLSQL(Connection targetConn, FlowFile flowFile) throws SQLException {
@@ -871,9 +864,10 @@ public class StreamJdbcOutput extends FlowComponent {
             primaryKeys = tableMeta.columns();
         }
 
+        DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
         for (int i = 0; i < primaryKeys.size(); i++) {
             ColumnMeta column = primaryKeys.get(i);
-            Object value = getMappedValue(record, column, columnMapping);
+            Object value = getMappedValue(lookup, column, columnMapping);
             setParameter(stmt, i + 1, column, value, targetDbType);
         }
     }
@@ -883,9 +877,10 @@ public class StreamJdbcOutput extends FlowComponent {
      */
     private void setInsertUpdateParameters(PreparedStatement stmt, TableMeta tableMeta, JSONObject record, String targetDbType,
                                            Map<String, String> columnMapping) throws SQLException {
+        DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
         for (int i = 0; i < tableMeta.columns().size(); i++) {
             ColumnMeta column = tableMeta.columns().get(i);
-            Object value = getMappedValue(record, column, columnMapping);
+            Object value = getMappedValue(lookup, column, columnMapping);
             setParameter(stmt, i + 1, column, value, targetDbType);
         }
     }

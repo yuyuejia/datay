@@ -326,7 +326,7 @@ public class DuckLakeWrite extends FlowComponent {
         List<ColumnMeta> setColumns = new ArrayList<>(targetTable.columns());
         List<ColumnMeta> whereColumns = new ArrayList<>();
         for (ColumnMeta column : targetTable.columns()) {
-            if (firstBefore.containsKey(column.getName())) {
+            if (DBUtils.containsColumn(firstBefore, column.getName())) {
                 whereColumns.add(column);
             }
         }
@@ -357,12 +357,14 @@ public class DuckLakeWrite extends FlowComponent {
             for (Object o : updates) {
                 JSONObject record = (JSONObject) o;
                 JSONObject before = record.getJSONObject("__before");
+                DBUtils.RecordLookup recordLookup = DBUtils.recordLookup(record);
+                DBUtils.RecordLookup beforeLookup = DBUtils.recordLookup(before);
                 int index = 1;
                 for (ColumnMeta column : setColumns) {
-                    stmt.setObject(index++, DBUtils.normalizeParameter(column.getType(), record.get(column.getName())));
+                    stmt.setObject(index++, DBUtils.normalizeParameter(column.getType(), recordLookup.get(column.getName())));
                 }
                 for (ColumnMeta column : whereColumns) {
-                    stmt.setObject(index++, DBUtils.normalizeParameter(column.getType(), before.get(column.getName())));
+                    stmt.setObject(index++, DBUtils.normalizeParameter(column.getType(), beforeLookup.get(column.getName())));
                 }
                 stmt.addBatch();
             }
@@ -432,8 +434,9 @@ public class DuckLakeWrite extends FlowComponent {
         
             // 收集当前记录的所有参数值
             JSONObject record = records.getJSONObject(i);
+            DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
             for (ColumnMeta column : targetTable.columns()) {
-                Object value = record.get(column.getName());
+                Object value = lookup.get(column.getName());
                 allParameters.add(DBUtils.normalizeParameter(column.getType(), value));
             }
         }
@@ -506,9 +509,10 @@ public class DuckLakeWrite extends FlowComponent {
             primaryKeys = tableMeta.columns();
         }
 
+        DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
         for (int i = 0; i < primaryKeys.size(); i++) {
             ColumnMeta column = primaryKeys.get(i);
-            Object value = record.get(column.getName());
+            Object value = lookup.get(column.getName());
             stmt.setObject(i + 1, DBUtils.normalizeParameter(column.getType(), value));
         }
     }
@@ -517,9 +521,10 @@ public class DuckLakeWrite extends FlowComponent {
      * 设置INSERT/UPDATE/REPLACE语句的参数（设置所有列的值）
      */
     private void setInsertUpdateParameters(PreparedStatement stmt, TableMeta tableMeta, JSONObject record) throws SQLException {
+        DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
         for (int i = 0; i < tableMeta.columns().size(); i++) {
             ColumnMeta column = tableMeta.columns().get(i);
-            Object value = record.get(column.getName());
+            Object value = lookup.get(column.getName());
             stmt.setObject(i + 1, DBUtils.normalizeParameter(column.getType(), value));
         }
     }

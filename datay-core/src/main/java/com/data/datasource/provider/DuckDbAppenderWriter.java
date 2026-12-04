@@ -62,10 +62,15 @@ public final class DuckDbAppenderWriter {
             return false;
         }
         // Appender 必须按目标表全部字段顺序写入，无法跳过源表没有的字段。
-        // 存在未映射字段时回退 SQL 写入，让数据库对缺失字段应用默认值，而不是写入 NULL。
+        // 未映射字段能安全填充时继续用 Appender：有默认值写默认值，可空列写 NULL；
+        // 只有 NOT NULL 且无默认值时才回退 SQL，交给数据库处理（如触发器/生成列）。
         if (columnMapping != null && table.columns() != null) {
             for (ColumnMeta column : table.columns()) {
-                if (!columnMapping.containsKey(column.getName())) {
+                if (
+                    !columnMapping.containsKey(column.getName()) &&
+                    !column.isNullable() &&
+                    !DBUtils.hasDefaultValue(column)
+                ) {
                     return false;
                 }
             }
@@ -96,13 +101,14 @@ public final class DuckDbAppenderWriter {
         try (DuckDBAppender target = appender) {
             for (Object o : records) {
                 JSONObject record = (JSONObject) o;
+                DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
                 target.beginRow();
                 for (ColumnMeta column : table.columns()) {
                     String sourceColumn = column.getName();
                     if (columnMapping != null) {
                         sourceColumn = columnMapping.getOrDefault(sourceColumn, sourceColumn);
                     }
-                    DBUtils.appendValue(target, column, record.get(sourceColumn));
+                    DBUtils.appendRecordValue(target, column, lookup, sourceColumn);
                 }
                 target.endRow();
             }

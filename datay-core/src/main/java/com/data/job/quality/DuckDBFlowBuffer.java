@@ -105,8 +105,9 @@ public class DuckDBFlowBuffer {
             for (Object item : records) {
                 appender.beginRow();
                 JSONObject record = (JSONObject) item;
+                DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
                 for (ColumnMeta column : tableMeta.columns()) {
-                    DBUtils.appendValue(appender, column, record.get(column.getName()));
+                    DBUtils.appendRecordValue(appender, column, lookup);
                 }
                 appender.endRow();
             }
