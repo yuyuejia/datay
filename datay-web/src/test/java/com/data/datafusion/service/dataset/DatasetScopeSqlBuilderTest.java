@@ -60,6 +60,16 @@ class DatasetScopeSqlBuilderTest {
     }
 
     @Test
+    void shouldAcceptUnicodeFieldName() {
+        String predicate = DatasetScopeSqlBuilder.buildPredicate(
+            List.of(condition("订单号", "EQ", "A001", null)),
+            Set.of("订单号")
+        );
+
+        assertThat(predicate).isEqualTo("((订单号 = 'A001'))");
+    }
+
+    @Test
     void shouldRejectIllegalIdentifier() {
         assertThatThrownBy(() -> DatasetScopeSqlBuilder.buildPredicate(List.of(condition("region; DROP TABLE t", "EQ", "x", null)), Set.of()))
             .isInstanceOf(IllegalArgumentException.class)

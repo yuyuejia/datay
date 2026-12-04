@@ -36,6 +36,17 @@ class DatasetFilterSqlBuilderTest {
     }
 
     @Test
+    void shouldSupportUnicodeFieldName() {
+        String sql = DatasetFilterSqlBuilder.wrap(
+            "SELECT * FROM orders",
+            List.of(condition("订单号", "LIKE", "%A001%", null)),
+            Set.of("订单号")
+        );
+
+        assertThat(sql).contains("(订单号 LIKE '%A001%')");
+    }
+
+    @Test
     void shouldRejectUnknownFieldAndInvalidIdentifier() {
         assertThatThrownBy(() ->
             DatasetFilterSqlBuilder.wrap(

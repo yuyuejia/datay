@@ -17,8 +17,13 @@ import java.util.stream.Collectors;
  */
 public final class DatasetScopeSqlBuilder {
 
-    /** 合法字段标识符：字母或下划线开头，仅包含字母、数字、下划线。 */
-    private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]*$");
+    /**
+     * 合法字段标识符：字母或下划线开头，仅包含字母、数字、下划线。
+     *
+     * <p>使用 Unicode 字母而非 {@code A-Za-z}，以支持中文等非 ASCII 字段名（如 {@code 订单号}）；
+     * 仍禁止空格、引号、分号、括号等可用于拼接 SQL 的字符。
+     */
+    private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("^[\\p{L}_][\\p{L}\\p{N}_]*$");
 
     /** 数字字面量，保持裸值，避免被数据库按字符串比较。 */
     private static final Pattern NUMBER_PATTERN = Pattern.compile("^-?\\d+(\\.\\d+)?$");
