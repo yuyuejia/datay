@@ -20,17 +20,17 @@
 
     <el-form-item label="文件格式">
       <el-select v-model="formData.format" @change="onFormatChange" placeholder="自动（按扩展名推断）">
-            <el-option value="csv" label="CSV" />
-            <el-option value="excel" label="Excel (.xlsx / .xls)" />
-            <el-option value="parquet" label="Parquet" />
-          </el-select>
+        <el-option value="csv" label="CSV" />
+        <el-option value="excel" label="Excel (.xlsx / .xls)" />
+        <el-option value="parquet" label="Parquet" />
+      </el-select>
       <small class="form-text text-muted">未选择时将按文件扩展名自动匹配</small>
     </el-form-item>
 
     <template v-if="effectiveFormat === 'csv'">
       <el-form-item label="分隔符">
-      <el-input v-model="formData.csvDelimiter" placeholder="默认逗号 ," />
-    </el-form-item>
+        <el-input v-model="formData.csvDelimiter" placeholder="默认逗号 ," />
+      </el-form-item>
       <el-form-item>
         <el-checkbox v-model="formData.csvHasHeader">包含表头（第一行作为列名）</el-checkbox>
       </el-form-item>
@@ -43,24 +43,16 @@
 
     <app-modal v-model="showPicker" title="选择文件" size="lg">
       <div class="picker-breadcrumb">
-        <span
-          class="crumb-item"
-          :class="{ active: !picker.currentPath }"
-          @click="navigatePicker('')"
-        >根目录</span>
+        <span class="crumb-item" :class="{ active: !picker.currentPath }" @click="navigatePicker('')">根目录</span>
         <template v-for="(seg, idx) in pickerSegments" :key="idx">
           <span class="crumb-sep">/</span>
-          <span
-            class="crumb-item"
-            :class="{ active: idx === pickerSegments.length - 1 }"
-            @click="navigatePicker(seg.path)"
-          >{{ seg.name }}</span>
+          <span class="crumb-item" :class="{ active: idx === pickerSegments.length - 1 }" @click="navigatePicker(seg.path)">{{
+            seg.name
+          }}</span>
         </template>
       </div>
 
-      <div v-if="picker.loading" class="picker-loading">
-        <font-awesome-icon icon="spinner" spin class="mr-1" />加载中...
-      </div>
+      <div v-if="picker.loading" class="picker-loading"><font-awesome-icon icon="spinner" spin class="mr-1" />加载中...</div>
 
       <div v-else-if="picker.files.length === 0" class="picker-empty">当前目录为空</div>
 
@@ -80,11 +72,7 @@
         <el-table-column label="类型" width="100" align="center">
           <template #default="scope">
             <el-tag v-if="scope.row.isDirectory" type="warning" size="small">目录</el-tag>
-            <el-tag
-              v-else-if="isSupportedFile(scope.row.name)"
-              type="success"
-              size="small"
-            >{{ extLabel(scope.row.name) }}</el-tag>
+            <el-tag v-else-if="isSupportedFile(scope.row.name)" type="success" size="small">{{ extLabel(scope.row.name) }}</el-tag>
             <el-tag v-else type="info" size="small">{{ extLabel(scope.row.name) }}</el-tag>
           </template>
         </el-table-column>
@@ -93,20 +81,12 @@
         </el-table-column>
         <el-table-column label="操作" width="140" align="center">
           <template #default="scope">
-            <el-button
-              v-if="scope.row.isDirectory"
-              size="small"
-              type="primary"
-              link
-              @click.stop="navigatePicker(scope.row.path)"
-            >进入</el-button>
-            <el-button
-              v-else-if="isSupportedFile(scope.row.name)"
-              size="small"
-              type="primary"
-              link
-              @click.stop="selectFile(scope.row)"
-            >选择</el-button>
+            <el-button v-if="scope.row.isDirectory" size="small" type="primary" link @click.stop="navigatePicker(scope.row.path)"
+              >进入</el-button
+            >
+            <el-button v-else-if="isSupportedFile(scope.row.name)" size="small" type="primary" link @click.stop="selectFile(scope.row)"
+              >选择</el-button
+            >
             <span v-else class="picker-disabled">不支持</span>
           </template>
         </el-table-column>
@@ -114,11 +94,7 @@
 
       <template #modal-footer>
         <el-button @click="showPicker = false">取消</el-button>
-        <el-button
-          type="primary"
-          :disabled="!picker.selectedFile"
-          @click="confirmPickFile"
-        >确认选择</el-button>
+        <el-button type="primary" :disabled="!picker.selectedFile" @click="confirmPickFile">确认选择</el-button>
       </template>
     </app-modal>
   </el-form>
@@ -293,13 +269,13 @@ defineExpose({ saveConfig });
   margin-bottom: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
 }
 .form-group label .required {
-  color: var(--el-color-danger, #f56c6c);
+  color: var(--el-color-danger);
 }
 .form-group label .optional {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-weight: normal;
   font-size: 12px;
 }
@@ -308,33 +284,33 @@ defineExpose({ saveConfig });
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   cursor: pointer;
   user-select: none;
 }
-.checkbox-inline input[type="checkbox"] {
+.checkbox-inline input[type='checkbox'] {
   cursor: pointer;
-  accent-color: var(--el-color-primary, #409eff);
+  accent-color: var(--el-color-primary);
   margin: 0;
 }
 .form-control {
   width: 100%;
   padding: 7px 10px;
   font-size: 13px;
-  border: 1px solid var(--el-border-color, #dcdfe6);
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   box-sizing: border-box;
   background-color: var(--el-bg-color, #fff);
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   outline: none;
   transition: border-color 0.2s;
 }
 .form-control:focus {
-  border-color: var(--el-color-primary, #409eff);
+  border-color: var(--el-color-primary);
 }
 .form-text {
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   margin-top: 4px;
   display: block;
 }
@@ -344,10 +320,10 @@ defineExpose({ saveConfig });
 }
 .file-clear {
   cursor: pointer;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--el-text-color-placeholder);
 }
 .file-clear:hover {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 .picker-breadcrumb {
   display: flex;
@@ -356,22 +332,22 @@ defineExpose({ saveConfig });
   gap: 4px;
   padding: 8px 10px;
   margin-bottom: 10px;
-  background-color: var(--el-fill-color-lighter, #f5f7fa);
+  background-color: var(--el-fill-color-lighter, var(--el-fill-color-light));
   border-radius: 4px;
   font-size: 13px;
 }
 .crumb-item {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
   cursor: pointer;
   padding: 2px 4px;
   border-radius: 3px;
   transition: background-color 0.15s;
 }
 .crumb-item:hover {
-  background-color: var(--el-color-light-9, #ecf5ff);
+  background-color: var(--el-color-light-9, var(--el-color-primary-light-9));
 }
 .crumb-item.active {
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
   cursor: default;
   font-weight: 600;
 }
@@ -379,13 +355,13 @@ defineExpose({ saveConfig });
   background-color: transparent;
 }
 .crumb-sep {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 .picker-loading,
 .picker-empty {
   padding: 40px 0;
   text-align: center;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 .picker-name {
@@ -394,13 +370,13 @@ defineExpose({ saveConfig });
   font-size: 13px;
 }
 .picker-disabled {
-  color: var(--el-text-color-secondary, #c0c4cc);
+  color: var(--el-text-color-secondary, var(--el-text-color-placeholder));
   font-size: 12px;
 }
 .form-actions {
   margin-top: 24px;
   padding-top: 12px;
-  border-top: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-top: 1px solid var(--el-border-color-lighter);
   text-align: right;
   display: flex;
   gap: 8px;

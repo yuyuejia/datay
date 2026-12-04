@@ -371,7 +371,7 @@ onMounted(() => {
 
 .dm-selected-hint {
   overflow: hidden;
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;

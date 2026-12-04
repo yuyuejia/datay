@@ -22,7 +22,7 @@ interface TypeDistributionItem {
   color: string;
 }
 
-const TYPE_COLORS = ['#1677ff', '#722ed1', '#00b42a', '#ff7d00', '#0fc6c2', '#eb2f96', '#2f54eb', '#f7ba1e', '#f53f3f'];
+const TYPE_COLORS = ['#2563eb', '#8b5cf6', '#16a34a', '#d97706', '#14b8a6', '#ec4899', '#6366f1', '#f59e0b', '#dc2626'];
 
 const STATUS_LABELS: Record<string, string> = {
   APPENDING: '等待中',
@@ -141,28 +141,28 @@ export default defineComponent({
         title: '数据集成',
         desc: '接入数据源，配置数据同步与 ETL 采集流程',
         icon: 'database',
-        color: '#1677ff',
+        color: '#2563eb',
         route: '/etl-task',
       },
       {
         title: '数据建模',
         desc: '设计数据模型与字段，沉淀标准化数据资产',
         icon: 'table',
-        color: '#722ed1',
+        color: '#8b5cf6',
         route: '/data-model',
       },
       {
         title: '数据开发',
         desc: '编写 SQL / Shell 任务，完成数据加工与转换',
         icon: 'code',
-        color: '#00b42a',
+        color: '#16a34a',
         route: '/sql-job',
       },
       {
         title: '任务编排',
         desc: '编排 DAG 调度流程，统一管理与监控任务运行',
         icon: 'project-diagram',
-        color: '#ff7d00',
+        color: '#d97706',
         route: '/dag-job',
       },
     ]);

@@ -203,13 +203,13 @@ watch(
 }
 
 .drill-dialog-title-text {
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
   font-size: 16px;
   font-weight: 600;
 }
 
 .drill-dialog-subtitle {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   font-weight: 400;
 }
@@ -228,7 +228,7 @@ watch(
 }
 
 .drill-conditions-label {
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   font-size: 12px;
 }
 
@@ -248,7 +248,7 @@ watch(
 }
 
 .drill-truncated {
-  color: var(--el-color-warning, #e6a23c);
+  color: var(--el-color-warning);
   font-size: 12px;
 }
 
@@ -261,7 +261,7 @@ watch(
 }
 
 .drill-page-info {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 

@@ -366,10 +366,10 @@ defineExpose({ saveConfig });
 
 .mapping-container {
   width: 100%;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   padding: 12px;
-  background-color: #fafcff;
+  background-color: var(--el-fill-color-extra-light);
 }
 
 .mapping-toolbar {
@@ -381,13 +381,13 @@ defineExpose({ saveConfig });
 }
 
 .mapping-status {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-left: auto;
 }
 
 .mapping-empty {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   padding: 4px 0 12px;
 }
@@ -406,7 +406,7 @@ defineExpose({ saveConfig });
 }
 
 .mapping-arrow {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-weight: bold;
 }
 </style>

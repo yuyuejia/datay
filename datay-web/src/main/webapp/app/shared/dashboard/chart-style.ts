@@ -22,7 +22,7 @@ interface PresetSkin {
   smooth: boolean;
 }
 
-const FALLBACK_PALETTE = ['#2fa8ff', '#1de9b6', '#ffd54f', '#ff7a45', '#b37feb', '#36cfc9'];
+const FALLBACK_PALETTE = ['#2563eb', '#0ea5e9', '#14b8a6', '#22c55e', '#eab308', '#f97316', '#ef4444', '#8b5cf6', '#ec4899', '#64748b'];
 
 const PRESET_SKINS: Record<'tech' | 'minimal' | 'dark', PresetSkin> = {
   tech: {
@@ -41,14 +41,14 @@ const PRESET_SKINS: Record<'tech' | 'minimal' | 'dark', PresetSkin> = {
     smooth: true,
   },
   minimal: {
-    axis: '#dcdfe6',
-    label: '#909399',
-    split: '#f0f0f0',
-    legendText: '#606266',
+    axis: '#e6ebf3',
+    label: '#64748b',
+    split: '#eef2f7',
+    legendText: '#475569',
     tooltipBg: '#ffffff',
-    tooltipBorder: '#e4e7ed',
-    tooltipText: '#303133',
-    barRadius: 2,
+    tooltipBorder: '#e6ebf3',
+    tooltipText: '#0f172a',
+    barRadius: 3,
     lineWidth: 2,
     symbolSize: 3,
     gradient: false,

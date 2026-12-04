@@ -974,9 +974,9 @@ export default defineComponent({
 
     const healthScoreColor = (score?: number) => {
       const value = score ?? 0;
-      if (value >= 85) return '#67c23a';
-      if (value >= 60) return '#e6a23c';
-      return '#f56c6c';
+      if (value >= 85) return '#16a34a';
+      if (value >= 60) return '#d97706';
+      return '#dc2626';
     };
 
     const buildDdlSql = (data: TableNode, columns: ColumnInfo[]) => {

@@ -251,9 +251,9 @@ onMounted(() => {
   align-items: center;
   gap: 12px 20px;
   padding: 12px 16px;
-  color: var(--dashboard-filter-text, #606266);
+  color: var(--dashboard-filter-text, var(--el-text-color-regular));
   background: var(--dashboard-filter-bg, #fff);
-  border-radius: 6px;
+  border-radius: 4px;
   box-shadow: var(--dashboard-shadow, 0 1px 4px rgb(0 0 0 / 8%));
 }
 
@@ -264,7 +264,7 @@ onMounted(() => {
 }
 
 .dashboard-filter-label {
-  color: var(--dashboard-filter-text, #606266);
+  color: var(--dashboard-filter-text, var(--el-text-color-regular));
   font-size: 13px;
   white-space: nowrap;
 }
@@ -297,7 +297,7 @@ onMounted(() => {
 }
 
 .dashboard-filter-range-sep {
-  color: var(--dashboard-filter-separator, #909399);
+  color: var(--dashboard-filter-separator, var(--el-text-color-secondary));
 }
 
 .dashboard-filter-range :deep(.el-input-number) {

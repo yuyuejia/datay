@@ -762,7 +762,7 @@ onMounted(async () => {
 .toolbar-label {
   margin: 0;
   white-space: nowrap;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .role-select {
@@ -796,7 +796,7 @@ onMounted(async () => {
 
 .condition-hint {
   margin-top: 4px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 </style>

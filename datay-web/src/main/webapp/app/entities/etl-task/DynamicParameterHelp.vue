@@ -195,14 +195,14 @@ const dateKeywords = [
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
 }
 
 .dp-trigger:hover {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
 }
 
 .dp-body {
@@ -211,7 +211,7 @@ const dateKeywords = [
 
 .dp-intro {
   margin-bottom: 12px;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -220,26 +220,26 @@ const dateKeywords = [
   margin: 16px 0 8px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
 }
 
 .dp-note {
   margin: 6px 0;
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   line-height: 1.7;
 }
 
 .dp-muted {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
 .dp-code {
   display: inline-block;
   padding: 1px 6px;
   border-radius: 3px;
-  background-color: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-color-primary, #409eff);
+  background-color: var(--el-fill-color-light);
+  color: var(--el-color-primary);
   font-family: Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
 }
@@ -252,19 +252,19 @@ const dateKeywords = [
 
 .dp-table th,
 .dp-table td {
-  border: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  border: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
   padding: 6px 10px;
   text-align: left;
   vertical-align: top;
 }
 
 .dp-table th {
-  background-color: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-text-color-primary, #303133);
+  background-color: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
   font-weight: 600;
 }
 
 .dp-table td {
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
 }
 </style>

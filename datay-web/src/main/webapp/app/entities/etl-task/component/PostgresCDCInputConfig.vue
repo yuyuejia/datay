@@ -137,7 +137,7 @@ defineExpose({ saveConfig });
 .form-text {
   display: block;
   margin-top: 5px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 </style>

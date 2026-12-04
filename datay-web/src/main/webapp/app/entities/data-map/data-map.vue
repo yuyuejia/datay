@@ -191,7 +191,7 @@ const detail = ref<DataMapAssetDetailType | null>(null);
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 const typeLabel = (type: string) => typeLabels.value[type] || DATA_MAP_TYPE_LABELS[type] || type;
-const typeColor = (type: string) => DATA_MAP_TYPE_COLORS[type] || '#909399';
+const typeColor = (type: string) => DATA_MAP_TYPE_COLORS[type] || '#64748b';
 
 const topTypeCounts = computed(() => {
   const counts = overview.value?.typeCounts || {};
@@ -464,11 +464,11 @@ onBeforeUnmount(stopPolling);
 
 .page-title {
   margin: 0;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .data-map-subtitle {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 
@@ -484,7 +484,7 @@ onBeforeUnmount(stopPolling);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 
@@ -500,8 +500,8 @@ onBeforeUnmount(stopPolling);
   gap: 2px;
   min-width: 130px;
   padding: 8px 12px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   background: #ffffff;
 }
 
@@ -511,12 +511,12 @@ onBeforeUnmount(stopPolling);
 }
 
 .data-map-stat-label {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 
 .data-map-stat-value {
-  color: #303133;
+  color: var(--el-text-color-primary);
   font-size: 20px;
   line-height: 1.2;
 }
@@ -532,7 +532,7 @@ onBeforeUnmount(stopPolling);
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 12px;
 }
 
@@ -555,8 +555,8 @@ onBeforeUnmount(stopPolling);
   flex: 0 0 340px;
   min-height: 0;
   padding: 10px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   background: #ffffff;
 }
 
@@ -566,8 +566,8 @@ onBeforeUnmount(stopPolling);
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   background: #ffffff;
   overflow: hidden;
 }
@@ -578,7 +578,7 @@ onBeforeUnmount(stopPolling);
   justify-content: space-between;
   gap: 8px;
   padding: 8px 10px;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid var(--el-fill-color);
   flex-wrap: wrap;
 }
 
@@ -611,8 +611,8 @@ onBeforeUnmount(stopPolling);
   flex: 0 0 390px;
   min-height: 0;
   padding: 10px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   background: #ffffff;
   overflow: hidden;
 }

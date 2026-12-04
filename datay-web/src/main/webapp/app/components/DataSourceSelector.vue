@@ -476,7 +476,7 @@ onMounted(fetchDataSources);
 
 .ds-type-fa-icon {
   width: 16px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
 .ds-pagination {
@@ -490,7 +490,7 @@ onMounted(fetchDataSources);
 }
 
 .ds-schema-default {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
 .ds-footer {
@@ -502,7 +502,7 @@ onMounted(fetchDataSources);
 
 .ds-selected-hint {
   overflow: hidden;
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;

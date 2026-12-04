@@ -1,0 +1,11 @@
+// =============================================================================
+// DataY Global Theme Entry
+// 同时供主应用与独立看板入口引入，保证 Element Plus 配色一致。
+// 需在 element-plus/dist/index.css 之后引入。
+// =============================================================================
+
+@import 'design-tokens';
+
+:root {
+  @include dy-element-plus-theme;
+}

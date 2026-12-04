@@ -52,12 +52,12 @@ const removeSelf = event => {
 .etl-task-node {
   min-width: 180px;
   max-width: 220px;
-  border-radius: 8px;
+  border-radius: 4px;
   background-color: #fff;
   border: 1px solid #c8ccd4;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
   font-size: 13px;
-  color: #303133;
+  color: var(--el-text-color-primary);
   overflow: hidden;
   transition:
     box-shadow 0.2s,
@@ -65,7 +65,7 @@ const removeSelf = event => {
 }
 
 .etl-task-node.selected {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.25);
 }
 
@@ -74,15 +74,15 @@ const removeSelf = event => {
   align-items: center;
   justify-content: space-between;
   padding: 2px 6px 2px 8px;
-  border-bottom: 1px solid #eef0f3;
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .etl-node-chip {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.5px;
-  color: #409eff;
-  background-color: #ecf5ff;
+  color: var(--el-color-primary);
+  background-color: var(--el-color-primary-light-9);
   border-radius: 3px;
   padding: 0 5px;
   line-height: 16px;
@@ -92,7 +92,7 @@ const removeSelf = event => {
   flex: 1;
   min-width: 0;
   font-size: 10px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -106,7 +106,7 @@ const removeSelf = event => {
   text-align: center;
   border-radius: 50%;
   cursor: pointer;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 14px;
   visibility: hidden;
 }
@@ -117,7 +117,7 @@ const removeSelf = event => {
 
 .etl-node-remove:hover {
   color: #fff;
-  background-color: #f56c6c;
+  background-color: var(--el-color-danger);
 }
 
 .etl-node-name {
@@ -140,23 +140,23 @@ const removeSelf = event => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background-color: #dcdfe6;
+  background-color: var(--el-border-color);
 }
 
 .etl-node-dot.configured {
-  background-color: #1f9d55;
+  background-color: var(--el-color-success);
 }
 
 .etl-node-category-input {
-  border-top: 3px solid #409eff;
+  border-top: 3px solid var(--el-color-primary);
 }
 
 .etl-node-category-output {
-  border-top: 3px solid #67c23a;
+  border-top: 3px solid var(--el-color-success);
 }
 
 .etl-node-category-process {
-  border-top: 3px solid #e6a23c;
+  border-top: 3px solid var(--el-color-warning);
 }
 
 .etl-node-category-debug {
@@ -166,7 +166,7 @@ const removeSelf = event => {
 .etl-handle {
   width: 8px;
   height: 8px;
-  background-color: #409eff;
+  background-color: var(--el-color-primary);
   border: 1px solid #fff;
 }
 </style>

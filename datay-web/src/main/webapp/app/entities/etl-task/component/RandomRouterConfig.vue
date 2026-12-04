@@ -1,9 +1,7 @@
 <template>
   <el-form name="editForm" label-position="top">
     <el-form-item label="随机路由说明">
-      <div class="form-control-static">
-        该组件将FlowFile随机路由到下游连接中的一个，无需额外配置。
-      </div>
+      <div class="form-control-static">该组件将FlowFile随机路由到下游连接中的一个，无需额外配置。</div>
     </el-form-item>
   </el-form>
 </template>
@@ -33,11 +31,11 @@ defineExpose({ saveConfig });
 }
 .form-control-static {
   padding: 8px 12px;
-  background-color: #f5f7fa;
-  border: 1px solid #ebeef5;
+  background-color: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
   font-size: 14px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   line-height: 1.6;
 }
 .form-actions {

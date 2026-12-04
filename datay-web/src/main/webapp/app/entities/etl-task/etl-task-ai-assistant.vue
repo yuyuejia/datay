@@ -412,7 +412,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   padding: 14px 16px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--el-border-color-light);
   flex-shrink: 0;
 }
 
@@ -422,11 +422,11 @@ onMounted(async () => {
   gap: 8px;
   font-weight: 600;
   font-size: 15px;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .etl-ai-icon {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 
 .etl-ai-close-btn {
@@ -437,7 +437,7 @@ onMounted(async () => {
   height: 28px;
   border: none;
   background: transparent;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 16px;
   cursor: pointer;
   border-radius: 4px;
@@ -445,8 +445,8 @@ onMounted(async () => {
 }
 
 .etl-ai-close-btn:hover {
-  background: #f0f2f5;
-  color: #303133;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-primary);
 }
 
 .etl-ai-drawer-header-actions {
@@ -460,24 +460,24 @@ onMounted(async () => {
   align-items: center;
   gap: 4px;
   padding: 4px 10px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   background: #fff;
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .etl-ai-new-session-btn:hover:not(:disabled) {
-  border-color: #409eff;
-  color: #409eff;
-  background: #ecf5ff;
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 
 .etl-ai-new-session-btn:disabled {
-  color: #c0c4cc;
-  border-color: #ebeef5;
+  color: var(--el-text-color-placeholder);
+  border-color: var(--el-border-color-lighter);
   cursor: not-allowed;
 }
 
@@ -492,15 +492,15 @@ onMounted(async () => {
 }
 
 .etl-ai-badge-success {
-  color: #67c23a;
-  background: #f0f9eb;
-  border: 1px solid #e1f3d8;
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
+  border: 1px solid var(--el-color-success-light-7);
 }
 
 .etl-ai-badge-info {
-  color: #909399;
-  background: #f4f4f5;
-  border: 1px solid #e9e9eb;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--el-border-color-lighter);
 }
 
 /* ===== 主体 ===== */
@@ -518,10 +518,10 @@ onMounted(async () => {
   gap: 10px;
   margin: 12px;
   padding: 10px 14px;
-  background: #fdf6ec;
-  border: 1px solid #faecd8;
-  border-radius: 6px;
-  color: #e6a23c;
+  background: var(--el-color-warning-light-9);
+  border: 1px solid var(--el-color-warning-light-7);
+  border-radius: 4px;
+  color: var(--el-color-warning);
   font-size: 13px;
 }
 
@@ -533,12 +533,12 @@ onMounted(async () => {
 .etl-ai-warn-content strong {
   display: block;
   margin-bottom: 2px;
-  color: #e6a23c;
+  color: var(--el-color-warning);
 }
 
 .etl-ai-warn-content p {
   margin: 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 /* ===== 已注册工具 ===== */
@@ -548,13 +548,13 @@ onMounted(async () => {
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--el-border-color-light);
   flex-shrink: 0;
 }
 
 .etl-ai-tools-title {
   font-size: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .etl-ai-tool-tag {
@@ -562,8 +562,8 @@ onMounted(async () => {
   padding: 0 6px;
   font-size: 11px;
   line-height: 1.8;
-  color: #606266;
-  background: #f0f2f5;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color);
   border-radius: 3px;
   white-space: nowrap;
   cursor: default;
@@ -580,13 +580,13 @@ onMounted(async () => {
 /* ===== 空状态 ===== */
 .etl-ai-empty {
   text-align: center;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   padding-top: 48px;
 }
 
 .etl-ai-empty-icon {
   font-size: 32px;
-  color: #a0cfff;
+  color: var(--el-color-primary-light-5);
   margin-bottom: 12px;
 }
 
@@ -597,7 +597,7 @@ onMounted(async () => {
 
 .etl-ai-empty-hint {
   font-size: 12px;
-  color: #a8abb2;
+  color: var(--el-text-color-placeholder);
 }
 
 .etl-ai-samples {
@@ -611,10 +611,10 @@ onMounted(async () => {
   display: block;
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #e4e7ed;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
   background: #fff;
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 13px;
   text-align: left;
   cursor: pointer;
@@ -622,8 +622,8 @@ onMounted(async () => {
 }
 
 .etl-ai-sample-btn:hover {
-  border-color: #409eff;
-  background: #ecf5ff;
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 
 /* ===== 消息气泡 ===== */
@@ -639,7 +639,7 @@ onMounted(async () => {
 .etl-ai-bubble {
   max-width: 100%;
   min-width: 40px;
-  border-radius: 8px;
+  border-radius: 4px;
   padding: 10px 12px;
   font-size: 13px;
   line-height: 1.6;
@@ -647,14 +647,14 @@ onMounted(async () => {
 
 .is-user .etl-ai-bubble {
   max-width: 85%;
-  background: #409eff;
+  background: var(--el-color-primary);
   color: #fff;
 }
 
 .is-assistant .etl-ai-bubble {
   width: 100%;
-  background: #f5f7fa;
-  color: #303133;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
 }
 
 .etl-ai-user-text {
@@ -667,7 +667,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 /* ===== 工具调用轨迹 ===== */
@@ -678,7 +678,7 @@ onMounted(async () => {
 .etl-ai-trace-toggle {
   border: none;
   background: transparent;
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 12px;
   cursor: pointer;
   padding: 0;
@@ -698,20 +698,20 @@ onMounted(async () => {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .etl-ai-tool-trace .is-ok {
-  color: #67c23a;
+  color: var(--el-color-success);
 }
 
 .etl-ai-tool-trace .is-fail {
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 
 .etl-ai-trace-name {
   font-family: monospace;
-  color: #606266;
+  color: var(--el-text-color-regular);
   flex-shrink: 0;
 }
 
@@ -737,8 +737,8 @@ onMounted(async () => {
 .etl-ai-result {
   margin-top: 10px;
   padding: 10px;
-  border: 1px solid #d9ecff;
-  border-radius: 6px;
+  border: 1px solid var(--el-color-primary-light-8);
+  border-radius: 4px;
   background: #fff;
 }
 
@@ -747,7 +747,7 @@ onMounted(async () => {
   align-items: center;
   gap: 6px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .etl-ai-result-meta {
@@ -755,24 +755,24 @@ onMounted(async () => {
   gap: 12px;
   margin-top: 6px;
   font-size: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .etl-ai-result-meta .is-warning {
-  color: #e6a23c;
+  color: var(--el-color-warning);
 }
 
 .etl-ai-skeleton {
   margin-top: 6px;
   font-size: 12px;
-  color: #e6a23c;
+  color: var(--el-color-warning);
 }
 
 .etl-ai-warnings {
   margin: 8px 0 0;
   padding-left: 18px;
   font-size: 12px;
-  color: #e6a23c;
+  color: var(--el-color-warning);
   max-height: 120px;
   overflow-y: auto;
 }
@@ -789,7 +789,7 @@ onMounted(async () => {
   gap: 8px;
   align-items: flex-end;
   padding: 12px 16px;
-  border-top: 1px solid #e4e7ed;
+  border-top: 1px solid var(--el-border-color-light);
   background: #fff;
   flex-shrink: 0;
 }
@@ -797,12 +797,12 @@ onMounted(async () => {
 .etl-ai-textarea {
   flex: 1;
   padding: 8px 10px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   font-size: 13px;
   font-family: inherit;
   line-height: 1.5;
-  color: #303133;
+  color: var(--el-text-color-primary);
   background: #fff;
   resize: none;
   outline: none;
@@ -810,17 +810,17 @@ onMounted(async () => {
 }
 
 .etl-ai-textarea:focus {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
 }
 
 .etl-ai-textarea:disabled {
-  background: #f5f7fa;
-  color: #c0c4cc;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-placeholder);
   cursor: not-allowed;
 }
 
 .etl-ai-textarea::placeholder {
-  color: #c0c4cc;
+  color: var(--el-text-color-placeholder);
 }
 
 .etl-ai-send-btn {
@@ -830,7 +830,7 @@ onMounted(async () => {
   padding: 8px 20px;
   border: none;
   border-radius: 4px;
-  background: #409eff;
+  background: var(--el-color-primary);
   color: #fff;
   font-size: 13px;
   font-weight: 500;
@@ -848,7 +848,7 @@ onMounted(async () => {
 }
 
 .etl-ai-send-btn:disabled {
-  background: #a0cfff;
+  background: var(--el-color-primary-light-5);
   color: #fff;
   cursor: not-allowed;
 }

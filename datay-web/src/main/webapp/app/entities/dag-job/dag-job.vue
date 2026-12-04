@@ -278,7 +278,7 @@
 .tree-panel {
   width: 280px;
   min-width: 240px;
-  border-right: 1px solid #e4e7ed;
+  border-right: 1px solid var(--el-border-color-light);
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -286,7 +286,7 @@
 
 .tree-header {
   padding: 10px 12px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--el-border-color-light);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -317,17 +317,17 @@
   margin-bottom: 4px;
   border-radius: 4px;
   font-size: 14px;
-  color: #303133;
+  color: var(--el-text-color-primary);
   cursor: pointer;
 }
 
 .tree-shortcut:hover {
-  background: #f5f7fa;
+  background: var(--el-fill-color-light);
 }
 
 .tree-shortcut.active {
-  background: #ecf5ff;
-  color: #409eff;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 
 .custom-tree-node {
@@ -344,7 +344,7 @@
 }
 
 .folder-icon {
-  color: #e6a23c;
+  color: var(--el-color-warning);
 }
 
 .tree-node-actions {
@@ -384,20 +384,20 @@
 .status-badge {
   display: inline-block;
   padding: 2px 10px;
-  border-radius: 10px;
+  border-radius: 4px;
   font-size: 12px;
   font-weight: 500;
   line-height: 18px;
 }
 
 .status-online {
-  color: #1f9d55;
+  color: var(--el-color-success);
   background-color: #e3f7ec;
 }
 
 .status-offline {
-  color: #909399;
-  background-color: #f0f2f5;
+  color: var(--el-text-color-secondary);
+  background-color: var(--el-fill-color);
 }
 
 .status-running {

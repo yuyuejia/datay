@@ -357,7 +357,7 @@ onMounted(async () => {
   gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--el-border-color-light);
 }
 
 .page-title h3 {
@@ -368,7 +368,7 @@ onMounted(async () => {
 
 .page-subtitle {
   margin: 6px 0 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
@@ -384,7 +384,7 @@ onMounted(async () => {
 
 .form-section + .form-section {
   padding-top: 24px;
-  border-top: 1px solid #f0f2f5;
+  border-top: 1px solid var(--el-fill-color);
 }
 
 .section-header {
@@ -399,13 +399,13 @@ onMounted(async () => {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .section-hint,
 .form-tip {
   margin: 4px 0 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
@@ -416,7 +416,7 @@ onMounted(async () => {
 
 .selected-count {
   margin-left: 8px;
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 
 .quality-task-form :deep(.el-form-item) {
@@ -426,19 +426,19 @@ onMounted(async () => {
 .empty-rules {
   padding: 28px 0;
   text-align: center;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
-  border: 1px dashed #dcdfe6;
+  border: 1px dashed var(--el-border-color);
   border-radius: 4px;
   margin-bottom: 16px;
 }
 
 .rule-card {
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
   padding: 14px 16px 0;
   margin-bottom: 14px;
-  background: #fafcff;
+  background: var(--el-fill-color-extra-light);
 }
 
 .rule-card-header {

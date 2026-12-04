@@ -1,12 +1,7 @@
 <template>
   <el-form name="editForm" label-position="top">
     <el-form-item label="数据源">
-      <DataSourceSelector
-        type="source"
-        :datasourceId="formData.sourceId"
-        :schema="formData.schema"
-        @selected="handleDataSourceSelected"
-      />
+      <DataSourceSelector type="source" :datasourceId="formData.sourceId" :schema="formData.schema" @selected="handleDataSourceSelected" />
     </el-form-item>
     <el-form-item label="Schema">
       <el-input id="schema" name="schema" v-model="formData.schema" placeholder="请输入Schema名称" required />
@@ -20,7 +15,14 @@
       <small class="form-text text-muted"> 根据主键字段对大数据量表进行分区查询 </small>
     </el-form-item>
     <el-form-item v-if="formData.enablePartition" label="分区数量">
-      <el-input-number :controls="false"  id="partitionCount" name="partitionCount" v-model="formData.partitionCount" ::min="1" ::max="256" />
+      <el-input-number
+        :controls="false"
+        id="partitionCount"
+        name="partitionCount"
+        v-model="formData.partitionCount"
+        ::min="1"
+        ::max="256"
+      />
       <small class="form-text text-muted"> 大数据量表的分区查询数量，默认4 </small>
     </el-form-item>
   </el-form>
@@ -73,17 +75,17 @@ defineExpose({ saveConfig });
 .form-control {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   font-size: 14px;
 }
 .form-control:focus {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   outline: none;
   box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
 }
 .form-text {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-top: 4px;
 }

@@ -18,26 +18,30 @@
 
           <div class="mapping-row">
             <el-select v-model="rule.type" @change="onRuleTypeChange(rule)">
-            <el-option v-for="item in ruleTypes" :key="item.value" :value="item.value" :label="item.label" />
-          </el-select>
+              <el-option v-for="item in ruleTypes" :key="item.value" :value="item.value" :label="item.label" />
+            </el-select>
           </div>
 
           <div class="mapping-row">
             <el-select v-model="rule.column" placeholder="请选择字段">
-            <el-option v-for="column in optionsWith(rule.column)" :key="column.name" :value="column.name" :label="columnLabel(column)" />
-          </el-select>
-            <el-input v-if="!isDrop(rule.type)" v-model="rule.targetColumn" :placeholder="rule.type === 'rename' ? '新字段名' : '输出字段（留空覆盖原字段）'" />
+              <el-option v-for="column in optionsWith(rule.column)" :key="column.name" :value="column.name" :label="columnLabel(column)" />
+            </el-select>
+            <el-input
+              v-if="!isDrop(rule.type)"
+              v-model="rule.targetColumn"
+              :placeholder="rule.type === 'rename' ? '新字段名' : '输出字段（留空覆盖原字段）'"
+            />
           </div>
 
           <div v-if="rule.type === 'cast'" class="mapping-row">
             <el-select v-model="rule.targetType">
-            <el-option v-for="type in castTypes" :key="type" :value="type" :label="type" />
-          </el-select>
+              <el-option v-for="type in castTypes" :key="type" :value="type" :label="type" />
+            </el-select>
           </div>
 
           <div v-if="rule.type === 'cast' && isDecimalType(rule.targetType)" class="mapping-row">
-            <el-input-number :controls="false"  v-model="rule.precision" :min="1" :max="38" placeholder="精度，如 10" />
-            <el-input-number :controls="false"  v-model="rule.scale" :min="0" :max="38" placeholder="小数位，如 2" />
+            <el-input-number :controls="false" v-model="rule.precision" :min="1" :max="38" placeholder="精度，如 10" />
+            <el-input-number :controls="false" v-model="rule.scale" :min="0" :max="38" placeholder="小数位，如 2" />
           </div>
 
           <div v-if="rule.type === 'replace'" class="mapping-row">
@@ -46,8 +50,8 @@
           </div>
 
           <div v-if="rule.type === 'substring'" class="mapping-row">
-            <el-input-number :controls="false"  v-model="rule.start" placeholder="起始位置（从1开始）" />
-            <el-input-number :controls="false"  v-model="rule.length" placeholder="长度（可空）" />
+            <el-input-number :controls="false" v-model="rule.start" placeholder="起始位置（从1开始）" />
+            <el-input-number :controls="false" v-model="rule.length" placeholder="长度（可空）" />
           </div>
 
           <div v-if="rule.type === 'concat'" class="mapping-row">
@@ -60,7 +64,7 @@
           </div>
 
           <div v-if="rule.type === 'round'" class="mapping-row">
-            <el-input-number :controls="false"  v-model="rule.decimals" placeholder="小数位数" />
+            <el-input-number :controls="false" v-model="rule.decimals" placeholder="小数位数" />
           </div>
 
           <div v-if="isDateFormat(rule.type)" class="mapping-row">
@@ -69,13 +73,13 @@
 
           <div v-if="rule.type === 'extract'" class="mapping-row">
             <el-select v-model="rule.part">
-            <el-option v-for="part in dateParts" :key="part" :value="part" :label="part" />
-          </el-select>
+              <el-option v-for="part in dateParts" :key="part" :value="part" :label="part" />
+            </el-select>
           </div>
 
           <div v-if="rule.type === 'split'" class="mapping-row">
             <el-input v-model="rule.delimiter" placeholder="分隔符" />
-            <el-input-number :controls="false"  v-model="rule.index" placeholder="取第几段" />
+            <el-input-number :controls="false" v-model="rule.index" placeholder="取第几段" />
           </div>
 
           <template v-if="isArithmetic(rule.type)">
@@ -86,7 +90,12 @@
           </template>
 
           <div v-if="rule.type === 'custom'" class="mapping-row">
-            <el-input type="textarea" v-model="rule.expression" :rows="2" placeholder="DuckDB 表达式，{column} 表示输入字段，如 {column} * 1.13" />
+            <el-input
+              type="textarea"
+              v-model="rule.expression"
+              :rows="2"
+              placeholder="DuckDB 表达式，{column} 表示输入字段，如 {column} * 1.13"
+            />
           </div>
         </div>
         <el-button type="primary" size="small" @click="addRule">添加转换规则</el-button>
@@ -114,16 +123,21 @@
           </div>
 
           <div class="mapping-row">
-            <el-input type="textarea" v-model="derived.expression" :rows="2" placeholder="DuckDB 表达式，可引用任意上游字段，如 CASE WHEN age >= 18 THEN 'adult' ELSE 'child' END" />
+            <el-input
+              type="textarea"
+              v-model="derived.expression"
+              :rows="2"
+              placeholder="DuckDB 表达式，可引用任意上游字段，如 CASE WHEN age >= 18 THEN 'adult' ELSE 'child' END"
+            />
           </div>
           <div class="mapping-row">
-            <el-select
-              v-model="derived.pickField"
-              placeholder="插入上游字段到表达式"
-              clearable
-              @change="onInsertDerivedField(derived)"
-            >
-              <el-option v-for="column in optionsWith(derived.pickField)" :key="column.name" :value="column.name" :label="columnLabel(column)" />
+            <el-select v-model="derived.pickField" placeholder="插入上游字段到表达式" clearable @change="onInsertDerivedField(derived)">
+              <el-option
+                v-for="column in optionsWith(derived.pickField)"
+                :key="column.name"
+                :value="column.name"
+                :label="columnLabel(column)"
+              />
             </el-select>
           </div>
         </div>
@@ -149,27 +163,37 @@
 
           <div class="mapping-row">
             <el-select v-model="filter.mode">
-            <el-option value="condition" label="条件" />
-            <el-option value="custom" label="自定义表达式" />
-          </el-select>
+              <el-option value="condition" label="条件" />
+              <el-option value="custom" label="自定义表达式" />
+            </el-select>
           </div>
 
           <template v-if="filter.mode === 'custom'">
             <div class="mapping-row">
-              <el-input type="textarea" v-model="filter.expression" :rows="2" placeholder="DuckDB 布尔表达式，例如：amount > 100 AND status != 'DELETED'" />
+              <el-input
+                type="textarea"
+                v-model="filter.expression"
+                :rows="2"
+                placeholder="DuckDB 布尔表达式，例如：amount > 100 AND status != 'DELETED'"
+              />
             </div>
           </template>
 
           <template v-else>
             <div class="mapping-row">
               <el-select v-model="filter.column" placeholder="请选择字段">
-            <el-option v-for="column in optionsWith(filter.column)" :key="column.name" :value="column.name" :label="columnLabel(column)" />
-          </el-select>
+                <el-option
+                  v-for="column in optionsWith(filter.column)"
+                  :key="column.name"
+                  :value="column.name"
+                  :label="columnLabel(column)"
+                />
+              </el-select>
             </div>
             <div class="mapping-row">
               <el-select v-model="filter.operator">
-            <el-option v-for="op in operators" :key="op" :value="op" :label="op" />
-          </el-select>
+                <el-option v-for="op in operators" :key="op" :value="op" :label="op" />
+              </el-select>
             </div>
             <div v-if="!isNullOperator(filter.operator)" class="mapping-row">
               <el-input v-model="filter.value" :placeholder="valuePlaceholder(filter)" />
@@ -182,7 +206,14 @@
     </el-form-item>
 
     <el-form-item label="基础输出字段">
-      <el-input type="textarea" id="selectColumns" name="selectColumns" v-model="formData.selectColumns" :rows="2" placeholder="留空表示输出全部字段（被覆盖/删除/重命名的字段自动排除），例如：id, name" />
+      <el-input
+        type="textarea"
+        id="selectColumns"
+        name="selectColumns"
+        v-model="formData.selectColumns"
+        :rows="2"
+        placeholder="留空表示输出全部字段（被覆盖/删除/重命名的字段自动排除），例如：id, name"
+      />
     </el-form-item>
 
     <el-form-item label="输出表名">
@@ -261,7 +292,7 @@ const dateParts = ['year', 'month', 'day', 'hour', 'minute', 'second', 'week', '
 const arithmeticTypes = ['add', 'subtract', 'multiply', 'divide'];
 const dateFormatTypes = ['date_format', 'parse_date'];
 
-const defaultRule = (type) => ({
+const defaultRule = type => ({
   type: type || 'cast',
   column: '',
   targetColumn: '',
@@ -286,7 +317,7 @@ const defaultRule = (type) => ({
   expression: '',
 });
 
-const fromConfigRule = (rule) => {
+const fromConfigRule = rule => {
   const normalized = { ...defaultRule(rule.type), ...rule };
   normalized.valueIsColumn = !!rule.valueIsColumn;
   normalized.otherColumns = Array.isArray(rule.columns) ? rule.columns.join(', ') : rule.columns || '';
@@ -313,7 +344,7 @@ const defaultDerived = () => ({
   pickField: '',
 });
 
-const fromConfigDerived = (derived) => ({
+const fromConfigDerived = derived => ({
   name: derived.name || derived.targetColumn || '',
   targetType: derived.targetType ? String(derived.targetType).toUpperCase() : '',
   precision: derived.precision === undefined ? 10 : derived.precision,
@@ -322,7 +353,7 @@ const fromConfigDerived = (derived) => ({
   pickField: '',
 });
 
-const defaultFilterRule = (mode) => ({
+const defaultFilterRule = mode => ({
   mode: mode || 'condition',
   column: '',
   operator: '=',
@@ -330,7 +361,7 @@ const defaultFilterRule = (mode) => ({
   expression: '',
 });
 
-const fromConfigFilter = (filter) => {
+const fromConfigFilter = filter => {
   // 兼容只有 expression 的过滤规则
   const hasExpression = !!(filter.expression && String(filter.expression).trim());
   const mode = filter.mode === 'custom' || (hasExpression && !filter.column) ? 'custom' : 'condition';
@@ -348,9 +379,11 @@ const buildForm = () => {
   const config = props.node?.data?.config || {};
   const rawRules = Array.isArray(config.rules) ? config.rules : [];
   // 兼容历史配置：将 rules 中的 filter/derive 规则迁移到独立的列表
-  const legacyFilters = rawRules.filter((rule) => rule.type === 'filter');
-  const legacyDerived = rawRules.filter((rule) => rule.type === 'derive' || rule.type === 'derived' || rule.type === 'derived_column');
-  const rules = rawRules.filter((rule) => rule.type !== 'filter' && rule.type !== 'derive' && rule.type !== 'derived' && rule.type !== 'derived_column');
+  const legacyFilters = rawRules.filter(rule => rule.type === 'filter');
+  const legacyDerived = rawRules.filter(rule => rule.type === 'derive' || rule.type === 'derived' || rule.type === 'derived_column');
+  const rules = rawRules.filter(
+    rule => rule.type !== 'filter' && rule.type !== 'derive' && rule.type !== 'derived' && rule.type !== 'derived_column',
+  );
   const filters = [...(Array.isArray(config.filters) ? config.filters : []), ...legacyFilters].map(fromConfigFilter);
   const derivedColumns = [...(Array.isArray(config.derivedColumns) ? config.derivedColumns : []), ...legacyDerived].map(fromConfigDerived);
   return {
@@ -371,9 +404,9 @@ const resetForm = () => {
 
 const columnOptions = computed(() => {
   const columns = new Map();
-  upstreamTables.value.forEach((table) => {
+  upstreamTables.value.forEach(table => {
     const types = table.columnTypes || {};
-    (table.columns || []).forEach((column) => {
+    (table.columns || []).forEach(column => {
       if (!columns.has(column) || (!columns.get(column) && types[column])) {
         columns.set(column, types[column] || '');
       }
@@ -382,26 +415,26 @@ const columnOptions = computed(() => {
   return [...columns.entries()].map(([name, type]) => ({ name, type }));
 });
 
-const optionsWith = (current) => {
+const optionsWith = current => {
   const options = [...columnOptions.value];
   const value = (current || '').trim();
-  if (value && !options.some((column) => column.name === value)) {
+  if (value && !options.some(column => column.name === value)) {
     options.unshift({ name: value, type: '' });
   }
   return options;
 };
 
-const columnLabel = (column) => (column.type ? `${column.name} (${column.type})` : column.name);
+const columnLabel = column => (column.type ? `${column.name} (${column.type})` : column.name);
 
-const ruleLabel = (type) => (ruleTypes.find((item) => item.value === type) || {}).label || type;
-const isFilter = (type) => type === 'filter';
-const isDrop = (type) => type === 'drop';
-const isNullOperator = (operator) => operator === 'IS NULL' || operator === 'IS NOT NULL';
-const isArithmetic = (type) => arithmeticTypes.includes(type);
-const isDateFormat = (type) => dateFormatTypes.includes(type);
-const isDecimalType = (type) => decimalTypes.includes((type || '').toUpperCase());
+const ruleLabel = type => (ruleTypes.find(item => item.value === type) || {}).label || type;
+const isFilter = type => type === 'filter';
+const isDrop = type => type === 'drop';
+const isNullOperator = operator => operator === 'IS NULL' || operator === 'IS NOT NULL';
+const isArithmetic = type => arithmeticTypes.includes(type);
+const isDateFormat = type => dateFormatTypes.includes(type);
+const isDecimalType = type => decimalTypes.includes((type || '').toUpperCase());
 
-const resolvedCastType = (rule) => {
+const resolvedCastType = rule => {
   const type = (rule.targetType || '').toUpperCase();
   if (!isDecimalType(type)) {
     return type;
@@ -411,7 +444,7 @@ const resolvedCastType = (rule) => {
   return `${type}(${precision},${scale})`;
 };
 
-const valuePlaceholder = (filter) => {
+const valuePlaceholder = filter => {
   if (filter.operator === 'IN' || filter.operator === 'NOT IN') {
     return '多个值用逗号分隔，如 A,B';
   }
@@ -456,7 +489,7 @@ const addRule = () => {
   formData.rules.push(defaultRule('cast'));
 };
 
-const removeRule = (index) => {
+const removeRule = index => {
   formData.rules.splice(index, 1);
 };
 
@@ -464,7 +497,7 @@ const addFilter = () => {
   formData.filters.push(defaultFilterRule('condition'));
 };
 
-const removeFilter = (index) => {
+const removeFilter = index => {
   formData.filters.splice(index, 1);
 };
 
@@ -472,11 +505,11 @@ const addDerived = () => {
   formData.derivedColumns.push(defaultDerived());
 };
 
-const removeDerived = (index) => {
+const removeDerived = index => {
   formData.derivedColumns.splice(index, 1);
 };
 
-const onInsertDerivedField = (derived) => {
+const onInsertDerivedField = derived => {
   const field = (derived.pickField || '').trim();
   if (!field) {
     return;
@@ -487,21 +520,21 @@ const onInsertDerivedField = (derived) => {
   derived.pickField = '';
 };
 
-const onRuleTypeChange = (rule) => {
+const onRuleTypeChange = rule => {
   const next = defaultRule(rule.type);
   next.column = rule.column;
   next.targetColumn = rule.targetColumn;
-  Object.keys(next).forEach((key) => {
+  Object.keys(next).forEach(key => {
     rule[key] = next[key];
   });
 };
 
-const identifier = (name) => {
+const identifier = name => {
   const value = (name || '').trim();
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(value) ? value : `"${value.replace(/"/g, '""')}"`;
 };
 
-const literal = (value) => {
+const literal = value => {
   if (value === null || value === undefined || value === '') {
     return "''";
   }
@@ -518,7 +551,7 @@ const operand = (rule, fallbackValue) => {
   return literal(fallbackValue);
 };
 
-const buildRuleExpression = (rule) => {
+const buildRuleExpression = rule => {
   const col = identifier(rule.column);
   switch (rule.type) {
     case 'cast':
@@ -546,7 +579,7 @@ const buildRuleExpression = (rule) => {
     case 'concat': {
       const others = (rule.otherColumns || '')
         .split(',')
-        .map((item) => item.trim())
+        .map(item => item.trim())
         .filter(Boolean)
         .map(identifier);
       return rule.separator
@@ -590,7 +623,7 @@ const buildRuleExpression = (rule) => {
   }
 };
 
-const buildDerivedExpression = (derived) => {
+const buildDerivedExpression = derived => {
   let expression = (derived.expression || '').trim();
   if (!expression) {
     return '';
@@ -602,13 +635,13 @@ const buildDerivedExpression = (derived) => {
   return expression;
 };
 
-const splitValues = (value) =>
+const splitValues = value =>
   String(value || '')
     .split(',')
-    .map((item) => item.trim())
+    .map(item => item.trim())
     .filter(Boolean);
 
-const buildFilterCondition = (filter) => {
+const buildFilterCondition = filter => {
   const col = identifier(filter.column);
   const operator = (filter.operator || '=').toUpperCase();
   if (isNullOperator(operator)) {
@@ -627,7 +660,7 @@ const buildFilterCondition = (filter) => {
 
 const buildFilterClause = () => {
   const parts = [];
-  formData.filters.forEach((filter) => {
+  formData.filters.forEach(filter => {
     if (filter.mode === 'custom') {
       if ((filter.expression || '').trim()) {
         parts.push(`(${filter.expression.trim()})`);
@@ -650,7 +683,7 @@ const previewSql = computed(() => {
   const computedItems = [];
   const excluded = [];
 
-  formData.rules.forEach((rule) => {
+  formData.rules.forEach(rule => {
     if (!rule.type || !rule.column) {
       return;
     }
@@ -669,7 +702,7 @@ const previewSql = computed(() => {
     }
   });
 
-  formData.derivedColumns.forEach((derived) => {
+  formData.derivedColumns.forEach(derived => {
     const name = (derived.name || '').trim();
     const expression = buildDerivedExpression(derived);
     if (name && expression) {
@@ -697,7 +730,7 @@ const previewSql = computed(() => {
   return sql;
 });
 
-const serializeRule = (rule) => {
+const serializeRule = rule => {
   const result = { type: rule.type, column: (rule.column || '').trim() };
   const targetColumn = (rule.targetColumn || '').trim();
   if (targetColumn && !isDrop(rule.type) && !isFilter(rule.type)) {
@@ -724,7 +757,7 @@ const serializeRule = (rule) => {
     case 'concat':
       result.columns = (rule.otherColumns || '')
         .split(',')
-        .map((item) => item.trim())
+        .map(item => item.trim())
         .filter(Boolean);
       if (rule.separator) {
         result.separator = rule.separator;
@@ -767,7 +800,7 @@ const serializeRule = (rule) => {
   return result;
 };
 
-const serializeDerived = (derived) => {
+const serializeDerived = derived => {
   const result = {
     type: 'derive',
     targetColumn: (derived.name || '').trim(),
@@ -783,7 +816,7 @@ const serializeDerived = (derived) => {
   return result;
 };
 
-const serializeFilter = (filter) => {
+const serializeFilter = filter => {
   if (filter.mode === 'custom') {
     return { expression: (filter.expression || '').trim() };
   }
@@ -892,15 +925,15 @@ defineExpose({ saveConfig });
 
 .mapping-container {
   width: 100%;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   padding: 12px;
-  background-color: #fafcff;
+  background-color: var(--el-fill-color-extra-light);
 }
 
 .mapping-item {
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   padding: 10px 12px;
   margin-bottom: 12px;
   background-color: #fff;
@@ -913,8 +946,8 @@ defineExpose({ saveConfig });
   justify-content: space-between;
   margin-bottom: 10px;
   padding-bottom: 8px;
-  border-bottom: 1px solid #f0f2f5;
-  color: #303133;
+  border-bottom: 1px solid var(--el-fill-color);
+  color: var(--el-text-color-primary);
   font-size: 13px;
   font-weight: 600;
 }
@@ -945,22 +978,22 @@ defineExpose({ saveConfig });
 
 .mapping-arrow {
   flex: none;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   white-space: nowrap;
 }
 
 .form-text {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-top: 4px;
 }
 
 .sql-preview {
   width: 100%;
-  background-color: #f5f7fa;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  background-color: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   padding: 10px;
   margin: 0;
   font-size: 12px;

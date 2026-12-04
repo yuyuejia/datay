@@ -21,7 +21,7 @@ const safeHtml = computed(() =>
 .html-widget {
   overflow: auto;
   height: 100%;
-  color: var(--dashboard-text, #303133);
+  color: var(--dashboard-text, var(--el-text-color-primary));
   font-size: 14px;
   line-height: 1.5;
   scrollbar-width: none;

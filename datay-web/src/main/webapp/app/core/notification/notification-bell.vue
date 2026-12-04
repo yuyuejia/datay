@@ -68,7 +68,7 @@
   width: 38px;
   height: 38px;
   padding: 0 !important;
-  border-radius: 8px;
+  border-radius: 4px;
   color: rgba(224, 235, 255, 0.72);
   font-size: 16px;
   transition:
@@ -111,12 +111,12 @@
   align-items: center;
   justify-content: space-between;
   padding-bottom: 8px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .notification-title {
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .notification-list {
@@ -126,24 +126,24 @@
 
 .notification-item {
   padding: 10px 4px;
-  border-bottom: 1px solid #f2f3f5;
+  border-bottom: 1px solid var(--el-fill-color);
   cursor: pointer;
 }
 
 .notification-item:hover {
-  background: #f5f7fa;
+  background: var(--el-fill-color-light);
 }
 
 .notification-item-title {
   font-size: 13px;
-  color: #303133;
+  color: var(--el-text-color-primary);
   line-height: 1.5;
   word-break: break-word;
 }
 
 .notification-item-content {
   margin-top: 3px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.5;
   display: -webkit-box;
@@ -154,7 +154,7 @@
 
 .notification-item-time {
   margin-top: 4px;
-  color: #c0c4cc;
+  color: var(--el-text-color-placeholder);
   font-size: 11px;
 }
 
@@ -164,20 +164,20 @@
   height: 6px;
   margin-right: 5px;
   border-radius: 50%;
-  background: #f56c6c;
+  background: var(--el-color-danger);
   vertical-align: middle;
 }
 
 .notification-empty {
   padding: 28px 0;
   text-align: center;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
 .notification-footer {
   padding-top: 8px;
   text-align: center;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 </style>

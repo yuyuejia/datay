@@ -891,8 +891,8 @@ export default defineComponent({
     });
     const chartAxisTitleColor = computed<string>({
       // 空值表示跟随图表风格预设；控件上给一个中性灰作为占位，避免出现空色块。
-      get: () => selectedWidget.value?.style?.chart?.axisTitleColor ?? '#909399',
-      set: value => updateChartStyle(chart => (chart.axisTitleColor = value || '#909399')),
+      get: () => selectedWidget.value?.style?.chart?.axisTitleColor ?? '#64748b',
+      set: value => updateChartStyle(chart => (chart.axisTitleColor = value || '#64748b')),
     });
     /** 读取 echartsOption 里已有的轴标题，作为样式覆盖为空时的展示值。 */
     const chartOptionAxisName = (key: 'xAxis' | 'yAxis'): string => {
@@ -982,7 +982,7 @@ export default defineComponent({
       },
     });
     const chartAxisLineColor = computed<string>({
-      get: () => selectedWidget.value?.style?.chart?.xAxis?.lineColor ?? selectedWidget.value?.style?.chart?.yAxis?.lineColor ?? '#c0c4cc',
+      get: () => selectedWidget.value?.style?.chart?.xAxis?.lineColor ?? selectedWidget.value?.style?.chart?.yAxis?.lineColor ?? '#cbd5e1',
       set: value => {
         const apply = (axis: WidgetChartAxisStyle) => {
           if (value) {
@@ -2265,7 +2265,7 @@ export default defineComponent({
         field: widget.type === 'kpi' ? undefined : '',
         operator: 'gt',
         value: 0,
-        color: '#67c23a',
+        color: '#16a34a',
       };
       widget.formatRules.push(rule);
       commitHistory();

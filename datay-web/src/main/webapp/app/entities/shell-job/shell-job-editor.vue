@@ -71,7 +71,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  border-bottom: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
   background: var(--el-bg-color, #fff);
   flex-shrink: 0;
   gap: 12px;
@@ -88,14 +88,14 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   text-decoration: none;
   cursor: pointer;
   font-size: 14px;
 }
 
 .back-link:hover {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
 }
 
 .header-center {
@@ -119,7 +119,7 @@
   flex-shrink: 0;
   font-size: 13px;
   font-weight: 500;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   white-space: nowrap;
   margin: 0;
 }
@@ -148,7 +148,7 @@
 
 .schedule-muted {
   font-size: 12px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--el-text-color-placeholder);
   white-space: nowrap;
 }
 
@@ -173,8 +173,8 @@
   padding: 8px 16px;
   font-weight: 600;
   font-size: 14px;
-  color: var(--el-text-color-primary, #303133);
-  background: var(--el-fill-color-lighter, #f5f7fa);
+  color: var(--el-text-color-primary);
+  background: var(--el-fill-color-lighter, var(--el-fill-color-light));
   flex-shrink: 0;
   gap: 12px;
 }
@@ -182,7 +182,7 @@
 .shortcut-hint {
   font-weight: normal;
   font-size: 12px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--el-text-color-placeholder);
 }
 
 .shell-editor {

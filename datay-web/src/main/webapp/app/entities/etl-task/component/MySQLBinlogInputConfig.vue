@@ -3,74 +3,119 @@
     <div>
       <!-- 数据源选择（仅限 MySQL） -->
       <el-form-item label="数据源">
-      <DataSourceSelector
+        <DataSourceSelector
           data-source-type="MYSQL"
           :datasourceId="formData.sourceId"
           :schema="formData.schema"
           @selected="handleDataSourceSelected"
         />
-    </el-form-item>
+      </el-form-item>
 
       <!-- 数据库过滤模式 -->
       <el-form-item label="数据库过滤模式">
-      <el-input id="databaseNamePattern" name="databaseNamePattern" v-model="formData.databaseNamePattern" placeholder="例如：test_db.* 或 ^prod_.*" />
+        <el-input
+          id="databaseNamePattern"
+          name="databaseNamePattern"
+          v-model="formData.databaseNamePattern"
+          placeholder="例如：test_db.* 或 ^prod_.*"
+        />
         <small class="form-text text-muted">
           使用正则表达式过滤数据库，为空表示采集所有数据库。例如：test_db.* 表示采集test_db开头的所有数据库
         </small>
-    </el-form-item>
+      </el-form-item>
 
       <!-- 表过滤模式 -->
       <el-form-item label="表过滤模式">
-      <el-input id="tableNamePattern" name="tableNamePattern" v-model="formData.tableNamePattern" placeholder="例如：user_.* 或 ^order.*" />
+        <el-input
+          id="tableNamePattern"
+          name="tableNamePattern"
+          v-model="formData.tableNamePattern"
+          placeholder="例如：user_.* 或 ^order.*"
+        />
         <small class="form-text text-muted"> 使用正则表达式过滤表，为空表示采集所有表。例如：user_.* 表示采集user_开头的所有表 </small>
-    </el-form-item>
+      </el-form-item>
 
       <!-- 从库 server-id -->
       <el-form-item label="server-id">
-      <el-input-number :controls="false" id="serverId" name="serverId" v-model="formData.serverId" :min="1" :max="4294967295" placeholder="默认 1000" />
-        <small class="form-text text-muted"> 伪装成从库的唯一标识，默认 1000。多个任务连接同一 MySQL 实例时需保证 server-id 唯一，避免冲突 </small>
-    </el-form-item>
+        <el-input-number
+          :controls="false"
+          id="serverId"
+          name="serverId"
+          v-model="formData.serverId"
+          :min="1"
+          :max="4294967295"
+          placeholder="默认 1000"
+        />
+        <small class="form-text text-muted">
+          伪装成从库的唯一标识，默认 1000。多个任务连接同一 MySQL 实例时需保证 server-id 唯一，避免冲突
+        </small>
+      </el-form-item>
 
       <!-- Binlog文件位置 -->
       <el-form-item label="Binlog文件">
-      <el-input id="binlogFile" name="binlogFile" v-model="formData.binlogFile" placeholder="例如：mysql-bin.000001" />
+        <el-input id="binlogFile" name="binlogFile" v-model="formData.binlogFile" placeholder="例如：mysql-bin.000001" />
         <small class="form-text text-muted"> 指定从哪个Binlog文件开始采集，为空表示从当前位置开始 </small>
-    </el-form-item>
+      </el-form-item>
 
       <!-- Binlog位置 -->
       <el-form-item label="Binlog位置">
-      <el-input-number :controls="false"  id="binlogPosition" name="binlogPosition" v-model="formData.binlogPosition" placeholder="例如：107" :min="0" />
+        <el-input-number
+          :controls="false"
+          id="binlogPosition"
+          name="binlogPosition"
+          v-model="formData.binlogPosition"
+          placeholder="例如：107"
+          :min="0"
+        />
         <small class="form-text text-muted"> 指定从Binlog文件的哪个位置开始采集，需要与Binlog文件一起使用 </small>
-    </el-form-item>
+      </el-form-item>
 
       <!-- 历史全量快照 -->
       <el-form-item label="首次读取历史全量数据">
-      <el-switch id="snapshot" name="snapshot" v-model="formData.snapshot" />
-        <small class="form-text text-muted"> 启用后，首次运行（无断点）会先全量读取匹配表的数据，再启动增量同步；任务重启有断点时不重复全量 </small>
-    </el-form-item>
+        <el-switch id="snapshot" name="snapshot" v-model="formData.snapshot" />
+        <small class="form-text text-muted">
+          启用后，首次运行（无断点）会先全量读取匹配表的数据，再启动增量同步；任务重启有断点时不重复全量
+        </small>
+      </el-form-item>
 
       <el-form-item v-if="formData.snapshot" label="快照分批大小">
-      <el-input-number :controls="false" id="snapshotFetchSize" name="snapshotFetchSize" v-model="formData.snapshotFetchSize" :min="1" />
+        <el-input-number :controls="false" id="snapshotFetchSize" name="snapshotFetchSize" v-model="formData.snapshotFetchSize" :min="1" />
         <small class="form-text text-muted"> 每批下发的记录数，默认 10000 </small>
-    </el-form-item>
+      </el-form-item>
 
       <!-- 输出事件元数据 -->
       <el-form-item label="输出事件元数据">
-      <el-switch id="includeEventMeta" name="includeEventMeta" v-model="formData.includeEventMeta" />
+        <el-switch id="includeEventMeta" name="includeEventMeta" v-model="formData.includeEventMeta" />
         <small class="form-text text-muted">
-          开启后增量数据记录额外包含 _event_type（INSERT/UPDATE/DELETE）和 _timestamp（Binlog 事件时间，毫秒）；快照数据仅包含 _event_type；FlowFile 属性不受影响
+          开启后增量数据记录额外包含 _event_type（INSERT/UPDATE/DELETE）和 _timestamp（Binlog 事件时间，毫秒）；快照数据仅包含
+          _event_type；FlowFile 属性不受影响
         </small>
-    </el-form-item>
+      </el-form-item>
 
       <el-form-item label="最大重连次数">
-      <el-input-number :controls="false" id="reconnectMaxAttempts" name="reconnectMaxAttempts" v-model="formData.reconnectMaxAttempts" :min="0" placeholder="默认 5" />
+        <el-input-number
+          :controls="false"
+          id="reconnectMaxAttempts"
+          name="reconnectMaxAttempts"
+          v-model="formData.reconnectMaxAttempts"
+          :min="0"
+          placeholder="默认 5"
+        />
         <small class="form-text text-muted"> 连接异常时自动重连的最大次数，默认 5；0 表示不重连，超过后任务失败 </small>
-    </el-form-item>
+      </el-form-item>
 
       <el-form-item label="重连间隔（毫秒）">
-      <el-input-number :controls="false" id="reconnectIntervalMs" name="reconnectIntervalMs" v-model="formData.reconnectIntervalMs" :min="0" :step="500" placeholder="默认 3000" />
+        <el-input-number
+          :controls="false"
+          id="reconnectIntervalMs"
+          name="reconnectIntervalMs"
+          v-model="formData.reconnectIntervalMs"
+          :min="0"
+          :step="500"
+          placeholder="默认 3000"
+        />
         <small class="form-text text-muted"> 两次重连之间的等待时间，默认 3000 毫秒 </small>
-    </el-form-item>
+      </el-form-item>
     </div>
   </el-form>
 </template>
@@ -212,20 +257,20 @@ defineExpose({ saveConfig });
 .form-control {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   font-size: 14px;
 }
 
 .form-control:focus {
   outline: none;
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
 }
 
 .form-text {
   display: block;
   margin-top: 5px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 

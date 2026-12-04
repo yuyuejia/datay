@@ -246,9 +246,9 @@ const onChartClick = (params: Record<string, any>) => {
   flex-direction: column;
   overflow: hidden;
   height: 100%;
-  color: var(--dashboard-text, #303133);
+  color: var(--dashboard-text, var(--el-text-color-primary));
   background: var(--dashboard-surface, #fff);
-  border-radius: 6px;
+  border-radius: 4px;
   box-shadow: var(--dashboard-shadow, 0 1px 4px rgb(0 0 0 / 8%));
 }
 
@@ -258,14 +258,14 @@ const onChartClick = (params: Record<string, any>) => {
   justify-content: space-between;
   gap: 8px;
   padding: 10px 14px;
-  border-bottom: 1px solid var(--dashboard-border, #f0f0f0);
+  border-bottom: 1px solid var(--dashboard-border, var(--el-border-color-lighter));
 }
 
 .dashboard-widget-title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: var(--dashboard-text, #303133);
+  color: var(--dashboard-text, var(--el-text-color-primary));
   font-size: 14px;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -300,7 +300,7 @@ const onChartClick = (params: Record<string, any>) => {
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: var(--dashboard-text-secondary, #909399);
+  color: var(--dashboard-text-secondary, var(--el-text-color-secondary));
 }
 
 .dashboard-widget-error {
@@ -308,8 +308,8 @@ const onChartClick = (params: Record<string, any>) => {
   height: 100%;
   padding: 8px;
   border-radius: 4px;
-  background: var(--dashboard-error-bg, #fef0f0);
-  color: var(--dashboard-error-text, #f56c6c);
+  background: var(--dashboard-error-bg, var(--el-color-danger-light-9));
+  color: var(--dashboard-error-text, var(--el-color-danger));
 }
 
 .dashboard-widget-error-title {

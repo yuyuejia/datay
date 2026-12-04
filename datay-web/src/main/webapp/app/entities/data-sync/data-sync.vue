@@ -145,7 +145,7 @@
           style="
             max-height: 400px;
             overflow-y: auto;
-            background-color: #f8f9fa;
+            background-color: var(--el-fill-color-light);
             padding: 10px;
             border-radius: 4px;
             font-size: 12px;

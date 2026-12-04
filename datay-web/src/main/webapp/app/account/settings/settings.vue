@@ -175,7 +175,7 @@
 }
 
 .token-count {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
@@ -186,25 +186,25 @@
 
 .token-name {
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .token-description {
   margin-top: 2px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 18px;
 }
 
 .token-hint {
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
   font-size: 12px;
 }
 
 .token-created-name {
   margin: 14px 0 8px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 13px;
 }
 

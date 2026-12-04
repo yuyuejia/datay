@@ -67,8 +67,8 @@
       <el-form-item label="首次读取历史全量数据">
         <el-switch id="snapshot" name="snapshot" v-model="formData.snapshot" />
         <small class="form-text text-muted">
-          启用后，首次运行（无断点）会先全量读取 schema 下匹配表的数据，再启动增量同步；任务重启有断点时不重复全量。
-          可在「并发设置」中调大 parallelism，大于 1 时会按单列主键分区并发读取
+          启用后，首次运行（无断点）会先全量读取 schema 下匹配表的数据，再启动增量同步；任务重启有断点时不重复全量。 可在「并发设置」中调大
+          parallelism，大于 1 时会按单列主键分区并发读取
         </small>
       </el-form-item>
 
@@ -240,7 +240,7 @@ defineExpose({ saveConfig });
 .form-text {
   display: block;
   margin-top: 5px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 </style>

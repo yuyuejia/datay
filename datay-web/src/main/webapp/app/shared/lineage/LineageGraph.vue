@@ -169,10 +169,10 @@ const buildFlow = () => {
     markerEnd: MarkerType.ArrowClosed,
     animated: edge.confidence === 'INFERRED',
     style: {
-      stroke: edge.confidence === 'INFERRED' ? '#c0c4cc' : '#909399',
+      stroke: edge.confidence === 'INFERRED' ? '#cbd5e1' : '#64748b',
       strokeDasharray: edge.confidence === 'INFERRED' ? '6 4' : undefined,
     },
-    labelStyle: { fill: '#606266', fontSize: 11 },
+    labelStyle: { fill: '#475569', fontSize: 11 },
     labelBgStyle: { fill: '#ffffff', fillOpacity: 0.9 },
   }));
 
@@ -215,7 +215,7 @@ watch(
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 12px;
 }
 
@@ -233,19 +233,19 @@ watch(
 }
 
 .legend-model {
-  background: #409eff;
+  background: var(--el-color-primary);
 }
 .legend-table {
-  background: #67c23a;
+  background: var(--el-color-success);
 }
 .legend-sync {
-  background: #e6a23c;
+  background: var(--el-color-warning);
 }
 .legend-etl {
   background: #b37feb;
 }
 .legend-metric {
-  background: #f56c6c;
+  background: var(--el-color-danger);
 }
 .legend-dataset {
   background: #6366f1;
@@ -257,8 +257,8 @@ watch(
 .lineage-canvas {
   position: relative;
   height: 480px;
-  border: 1px solid #e4e7ed;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
   overflow: hidden;
   background: #fafbfc;
 }
@@ -270,8 +270,8 @@ watch(
 .lineage-node {
   position: relative;
   width: 190px;
-  border-radius: 8px;
-  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  border: 1px solid var(--el-border-color);
   background: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   font-size: 12px;
@@ -281,7 +281,7 @@ watch(
   width: 8px;
   height: 8px;
   background: #fff;
-  border: 2px solid #409eff;
+  border: 2px solid var(--el-color-primary);
 }
 
 .lineage-node-header {
@@ -290,15 +290,15 @@ watch(
   justify-content: space-between;
   gap: 6px;
   padding: 5px 8px;
-  border-bottom: 1px solid #f0f2f5;
-  border-radius: 8px 8px 0 0;
+  border-bottom: 1px solid var(--el-fill-color);
+  border-radius: 4px 4px 0 0;
 }
 
 .lineage-node-type {
   font-size: 10px;
   font-weight: 600;
-  color: #606266;
-  background: #f2f3f5;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color);
   border-radius: 3px;
   padding: 1px 6px;
 }
@@ -312,7 +312,7 @@ watch(
 
 .lineage-node-subtype {
   font-size: 10px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -320,7 +320,7 @@ watch(
 
 .lineage-node-root {
   border-width: 2px;
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   box-shadow:
     0 0 0 3px rgba(64, 158, 255, 0.18),
     0 6px 18px rgba(64, 158, 255, 0.25);
@@ -332,8 +332,8 @@ watch(
   font-size: 10px;
   line-height: 16px;
   color: #fff;
-  background: #409eff;
-  border-radius: 8px;
+  background: var(--el-color-primary);
+  border-radius: 4px;
   padding: 0 7px;
   white-space: nowrap;
 }
@@ -341,7 +341,7 @@ watch(
 .lineage-node-name {
   padding: 7px 9px 2px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -349,7 +349,7 @@ watch(
 
 .lineage-node-meta {
   padding: 0 9px 7px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
@@ -357,25 +357,25 @@ watch(
 }
 
 .lineage-node-model {
-  border-color: #a0cfff;
+  border-color: var(--el-color-primary-light-5);
 }
 .lineage-node-model .lineage-node-type {
-  color: #409eff;
-  background: #ecf5ff;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 .lineage-node-table {
   border-color: #b3e19d;
 }
 .lineage-node-table .lineage-node-type {
   color: #529b2e;
-  background: #f0f9eb;
+  background: var(--el-color-success-light-9);
 }
 .lineage-node-sync {
   border-color: #f3d19e;
 }
 .lineage-node-sync .lineage-node-type {
   color: #b88230;
-  background: #fdf6ec;
+  background: var(--el-color-warning-light-9);
 }
 .lineage-node-etl {
   border-color: #d3adf7;
@@ -389,7 +389,7 @@ watch(
 }
 .lineage-node-metric .lineage-node-type {
   color: #c45656;
-  background: #fef0f0;
+  background: var(--el-color-danger-light-9);
 }
 .lineage-node-dataset {
   border-color: #c7d2fe;

@@ -198,7 +198,7 @@
 }
 
 .type-fa-icon {
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 14px;
   flex-shrink: 0;
 }

@@ -478,15 +478,15 @@ defineExpose({ saveConfig });
 <style scoped>
 .lookup-container {
   width: 100%;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   padding: 12px;
-  background-color: #fafcff;
+  background-color: var(--el-fill-color-extra-light);
 }
 
 .lookup-item {
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   padding: 10px 12px;
   margin-bottom: 12px;
   background-color: #fff;
@@ -499,8 +499,8 @@ defineExpose({ saveConfig });
   justify-content: space-between;
   margin-bottom: 10px;
   padding-bottom: 8px;
-  border-bottom: 1px solid #f0f2f5;
-  color: #303133;
+  border-bottom: 1px solid var(--el-fill-color);
+  color: var(--el-text-color-primary);
   font-size: 13px;
   font-weight: 600;
 }
@@ -521,7 +521,7 @@ defineExpose({ saveConfig });
 
 .lookup-field-label {
   margin-bottom: 4px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 12px;
 }
 
@@ -565,12 +565,12 @@ defineExpose({ saveConfig });
 
 .mapping-arrow {
   flex: none;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-weight: bold;
 }
 
 .form-text {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-top: 4px;
 }

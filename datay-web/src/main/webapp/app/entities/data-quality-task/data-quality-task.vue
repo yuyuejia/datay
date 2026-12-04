@@ -570,7 +570,7 @@ onUnmounted(stopPolling);
 
 .summary-card {
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
+  border-radius: 4px;
   padding: 14px;
   background: var(--el-bg-color);
 }

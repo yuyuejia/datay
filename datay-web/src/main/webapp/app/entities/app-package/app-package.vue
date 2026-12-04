@@ -183,8 +183,8 @@
   gap: 8px;
   padding: 12px 14px;
   background: #fff;
-  border: 1px solid #e6e9ef;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease;
@@ -254,7 +254,7 @@
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  background: #f7f8fa;
+  background: var(--el-fill-color-light);
   border-radius: 4px;
   font-size: 12px;
   line-height: 1.4;
@@ -281,7 +281,7 @@
   gap: 8px;
   margin-top: auto;
   padding-top: 8px;
-  border-top: 1px solid #f0f2f5;
+  border-top: 1px solid var(--el-fill-color);
 }
 
 .package-card__time {

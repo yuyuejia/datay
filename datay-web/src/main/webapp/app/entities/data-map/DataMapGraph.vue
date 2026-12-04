@@ -249,7 +249,7 @@ defineExpose({ focusNode, centerNode, getChart });
   right: 16px;
   bottom: 16px;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: rgba(245, 158, 11, 0.12);
   color: #b45309;
   font-size: 12px;

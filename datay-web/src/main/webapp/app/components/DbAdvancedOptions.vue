@@ -123,7 +123,7 @@ const setFieldValue = (option: any, value: string[]) => {
 
 .db-advanced-empty {
   padding: 12px 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
@@ -135,7 +135,7 @@ const setFieldValue = (option: any, value: string[]) => {
   margin-bottom: 8px;
   font-size: 13px;
   font-weight: 600;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .db-option-item {
@@ -144,7 +144,7 @@ const setFieldValue = (option: any, value: string[]) => {
 
 .db-option-desc {
   margin-top: 2px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.4;
 }

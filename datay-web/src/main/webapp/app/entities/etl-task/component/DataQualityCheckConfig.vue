@@ -315,11 +315,11 @@ defineExpose({ saveConfig });
 }
 
 .rule-card {
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   padding: 12px 14px 0;
   margin-bottom: 12px;
-  background: #fafcff;
+  background: var(--el-fill-color-extra-light);
 }
 
 .rule-card-header {

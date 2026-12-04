@@ -388,11 +388,11 @@ defineExpose({ saveConfig });
 }
 
 .question-card {
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   padding: 16px 16px 4px;
   margin-bottom: 16px;
-  background-color: #fafcff;
+  background-color: var(--el-fill-color-extra-light);
 }
 
 .question-toolbar {
@@ -404,7 +404,7 @@ defineExpose({ saveConfig });
 
 .question-index {
   font-weight: 600;
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 
 .option-block {
@@ -417,7 +417,7 @@ defineExpose({ saveConfig });
   justify-content: space-between;
   margin-bottom: 8px;
   font-size: 13px;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .option-row {
@@ -439,7 +439,7 @@ defineExpose({ saveConfig });
 .score-index {
   width: 24px;
   text-align: center;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   flex-shrink: 0;
 }
 
@@ -449,7 +449,7 @@ defineExpose({ saveConfig });
 
 .form-text {
   display: block;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-top: 4px;
 }
@@ -457,8 +457,8 @@ defineExpose({ saveConfig });
 code {
   padding: 1px 5px;
   border-radius: 3px;
-  background-color: #f5f7fa;
-  color: #409eff;
+  background-color: var(--el-fill-color-light);
+  color: var(--el-color-primary);
   font-family: Menlo, Monaco, Consolas, monospace;
 }
 </style>

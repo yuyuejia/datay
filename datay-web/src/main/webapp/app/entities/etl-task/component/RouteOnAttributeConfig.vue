@@ -7,7 +7,8 @@
         <el-radio value="data">按数据项</el-radio>
       </el-radio-group>
       <small class="form-text text-muted">
-        按属性名：FlowFile 存在与连线标签同名的属性时命中；按属性值：指定属性的值等于连线标签时命中；按数据项：逐条记录的字段值等于连线标签时命中。
+        按属性名：FlowFile
+        存在与连线标签同名的属性时命中；按属性值：指定属性的值等于连线标签时命中；按数据项：逐条记录的字段值等于连线标签时命中。
       </small>
     </el-form-item>
 
@@ -22,7 +23,12 @@
     </el-form-item>
 
     <el-form-item label="兜底连线标签">
-      <el-input id="defaultLabel" name="defaultLabel" v-model="formData.defaultLabel" placeholder="未匹配时兜底路由到的连线标签，默认 other" />
+      <el-input
+        id="defaultLabel"
+        name="defaultLabel"
+        v-model="formData.defaultLabel"
+        placeholder="未匹配时兜底路由到的连线标签，默认 other"
+      />
       <small class="form-text text-muted">默认 other，所有未匹配的数据都会走该标签对应的连线；该连线不存在时丢弃。</small>
     </el-form-item>
 
@@ -75,15 +81,15 @@ defineExpose({ saveConfig });
 <style scoped>
 .form-control-static {
   padding: 8px 12px;
-  background-color: #f5f7fa;
-  border: 1px solid #ebeef5;
+  background-color: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
   font-size: 14px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   line-height: 1.6;
 }
 .form-text {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-top: 4px;
 }

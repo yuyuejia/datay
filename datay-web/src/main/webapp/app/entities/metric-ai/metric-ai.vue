@@ -5,9 +5,7 @@
         <font-awesome-icon icon="wand-magic-sparkles" class="header-icon" />
         <div class="title-block">
           <h4>智能问数</h4>
-          <p class="subtitle">
-            用一句话描述你想看的指标，自动拆解指标、维度、业务限定与时间范围并查询数据
-          </p>
+          <p class="subtitle">用一句话描述你想看的指标，自动拆解指标、维度、业务限定与时间范围并查询数据</p>
         </div>
       </div>
       <div class="header-right">
@@ -15,27 +13,13 @@
           {{ status.model }}
         </span>
         <span v-else class="ai-badge ai-badge-info">未配置</span>
-        <el-tooltip
-          :content="
-            ragStatus && ragStatus.builtAt
-              ? '构建时间：' + ragStatus.builtAt
-              : '尚未构建知识索引'
-          "
-          placement="bottom"
-        >
-          <span
-            class="rag-status"
-            :class="{ 'is-ready': ragStatus && ragStatus.indexed }"
-          >
+        <el-tooltip :content="ragStatus && ragStatus.builtAt ? '构建时间：' + ragStatus.builtAt : '尚未构建知识索引'" placement="bottom">
+          <span class="rag-status" :class="{ 'is-ready': ragStatus && ragStatus.indexed }">
             <font-awesome-icon icon="database" />
             <span>{{ ragStatusText }}</span>
           </span>
         </el-tooltip>
-        <el-button
-          :loading="rebuilding"
-          :disabled="!ragStatus || !ragStatus.enabled"
-          @click="rebuildRag"
-        >
+        <el-button :loading="rebuilding" :disabled="!ragStatus || !ragStatus.enabled" @click="rebuildRag">
           <font-awesome-icon v-if="!rebuilding" icon="sync" class="mr-1" />
           <span>重建知识索引</span>
         </el-button>
@@ -50,7 +34,7 @@
       <font-awesome-icon icon="exclamation-circle" class="warn-icon" />
       <div class="warn-content">
         <strong>AI 助手未启用</strong>
-        <p>{{ status.message || "请在「服务配置 · 大模型」中配置 API Key 后使用" }}</p>
+        <p>{{ status.message || '请在「服务配置 · 大模型」中配置 API Key 后使用' }}</p>
       </div>
     </div>
 
@@ -60,23 +44,13 @@
           <font-awesome-icon icon="wand-magic-sparkles" class="empty-icon" />
           <p>{{ emptyHint }}</p>
           <div class="samples">
-            <button
-              v-for="sample in samples"
-              :key="sample"
-              class="sample-btn"
-              @click="onSample(sample)"
-            >
+            <button v-for="sample in samples" :key="sample" class="sample-btn" @click="onSample(sample)">
               {{ sample }}
             </button>
           </div>
         </div>
 
-        <div
-          v-for="(msg, idx) in messages"
-          :key="idx"
-          class="message"
-          :class="msg.role === 'user' ? 'is-user' : 'is-assistant'"
-        >
+        <div v-for="(msg, idx) in messages" :key="idx" class="message" :class="msg.role === 'user' ? 'is-user' : 'is-assistant'">
           <div class="bubble">
             <template v-if="msg.role === 'user'">
               <div class="user-text">{{ msg.content }}</div>
@@ -85,55 +59,31 @@
             <template v-else>
               <div v-if="msg.loading" class="loading">
                 <font-awesome-icon icon="circle-notch" spin />
-                <span>{{ msg.statusText || "正在思考…" }}</span>
+                <span>{{ msg.statusText || '正在思考…' }}</span>
               </div>
 
               <template v-else>
-                <div
-                  v-if="msg.toolCalls && msg.toolCalls.length"
-                  class="tool-traces"
-                >
+                <div v-if="msg.toolCalls && msg.toolCalls.length" class="tool-traces">
                   <button class="tool-traces-toggle" @click="toggleTools(idx)">
-                    <font-awesome-icon
-                      :icon="toolsExpanded[idx] ? 'caret-down' : 'caret-right'"
-                    />
+                    <font-awesome-icon :icon="toolsExpanded[idx] ? 'caret-down' : 'caret-right'" />
                     <span>工具调用 {{ msg.toolCalls.length }} 次</span>
                   </button>
                   <div v-if="toolsExpanded[idx]" class="tool-trace-list">
-                    <div
-                      v-for="(trace, ti) in msg.toolCalls"
-                      :key="ti"
-                      class="tool-trace"
-                    >
-                      <font-awesome-icon
-                        :icon="trace.success ? 'check-circle' : 'times-circle'"
-                        :class="trace.success ? 'ok' : 'fail'"
-                      />
+                    <div v-for="(trace, ti) in msg.toolCalls" :key="ti" class="tool-trace">
+                      <font-awesome-icon :icon="trace.success ? 'check-circle' : 'times-circle'" :class="trace.success ? 'ok' : 'fail'" />
                       <span class="trace-name">{{ trace.name }}</span>
-                      <span class="trace-desc">{{
-                        formatArgs(trace.arguments)
-                      }}</span>
+                      <span class="trace-desc">{{ formatArgs(trace.arguments) }}</span>
                       <span class="trace-time">{{ trace.elapsedMs }}ms</span>
                     </div>
                   </div>
                 </div>
 
-                <div
-                  v-if="msg.explanation"
-                  class="ai-text"
-                  v-html="renderMarkdown(msg.explanation)"
-                ></div>
+                <div v-if="msg.explanation" class="ai-text" v-html="renderMarkdown(msg.explanation)"></div>
 
                 <div v-if="msg.meta" class="meta">
-                  <span v-if="msg.meta.rounds"
-                    >循环 {{ msg.meta.rounds }} 轮</span
-                  >
-                  <span v-if="msg.meta.toolCalls !== undefined">
-                    工具调用 {{ msg.meta.toolCalls }} 次
-                  </span>
-                  <span v-if="msg.meta.tokens"
-                    >{{ msg.meta.tokens }} tokens</span
-                  >
+                  <span v-if="msg.meta.rounds">循环 {{ msg.meta.rounds }} 轮</span>
+                  <span v-if="msg.meta.toolCalls !== undefined"> 工具调用 {{ msg.meta.toolCalls }} 次 </span>
+                  <span v-if="msg.meta.tokens">{{ msg.meta.tokens }} tokens</span>
                 </div>
               </template>
             </template>
@@ -157,7 +107,7 @@
           :disabled="!input.trim() || generating || !status.available"
           @click="send"
         >
-          <span>{{ generating ? "生成中…" : "发送" }}</span>
+          <span>{{ generating ? '生成中…' : '发送' }}</span>
         </el-button>
       </div>
     </div>
@@ -191,19 +141,19 @@
 
 .header-icon {
   font-size: 24px;
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 
 .title-block h4 {
   margin: 0;
   font-size: 18px;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .subtitle {
   margin: 2px 0 0;
   font-size: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .header-right {
@@ -222,15 +172,15 @@
 }
 
 .ai-badge-success {
-  color: #67c23a;
-  background: #f0f9eb;
-  border: 1px solid #e1f3d8;
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
+  border: 1px solid var(--el-color-success-light-7);
 }
 
 .ai-badge-info {
-  color: #909399;
-  background: #f4f4f5;
-  border: 1px solid #e9e9eb;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--el-border-color-lighter);
 }
 
 .rag-status {
@@ -239,16 +189,16 @@
   gap: 4px;
   padding: 2px 8px;
   font-size: 12px;
-  color: #909399;
-  background: #f4f4f5;
-  border: 1px solid #e9e9eb;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 3px;
   cursor: default;
 }
 
 .rag-status.is-ready {
-  color: #409eff;
-  background: #ecf5ff;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
   border-color: #b3d8ff;
 }
 
@@ -258,10 +208,10 @@
   gap: 10px;
   margin-top: 12px;
   padding: 10px 14px;
-  background: #fdf6ec;
-  border: 1px solid #faecd8;
-  border-radius: 6px;
-  color: #e6a23c;
+  background: var(--el-color-warning-light-9);
+  border: 1px solid var(--el-color-warning-light-7);
+  border-radius: 4px;
+  color: var(--el-color-warning);
   font-size: 13px;
   flex-shrink: 0;
 }
@@ -278,7 +228,7 @@
 
 .warn-content p {
   margin: 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .chat-panel {
@@ -286,8 +236,8 @@
   display: flex;
   flex-direction: column;
   margin-top: 12px;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
   overflow: hidden;
   min-height: 0;
 }
@@ -300,13 +250,13 @@
 
 .empty-state {
   text-align: center;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   padding-top: 60px;
 }
 
 .empty-icon {
   font-size: 36px;
-  color: #a0cfff;
+  color: var(--el-color-primary-light-5);
   margin-bottom: 12px;
 }
 
@@ -326,18 +276,18 @@
 
 .sample-btn {
   padding: 8px 14px;
-  border: 1px solid #e4e7ed;
-  border-radius: 18px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
   background: #fff;
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 13px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .sample-btn:hover {
-  border-color: #409eff;
-  background: #ecf5ff;
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 
 .message {
@@ -351,21 +301,21 @@
 
 .bubble {
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: 4px;
   padding: 10px 12px;
   font-size: 13px;
   line-height: 1.6;
 }
 
 .is-user .bubble {
-  background: #409eff;
+  background: var(--el-color-primary);
   color: #fff;
   max-width: 80%;
 }
 
 .is-assistant .bubble {
-  background: #f5f7fa;
-  color: #303133;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
   width: 100%;
 }
 
@@ -378,7 +328,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .tool-traces {
@@ -390,19 +340,19 @@
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--el-border-color-light);
   border-radius: 4px;
   background: #fff;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .tool-traces-toggle:hover {
-  color: #409eff;
+  color: var(--el-color-primary);
   border-color: #b3d8ff;
-  background: #ecf5ff;
+  background: var(--el-color-primary-light-9);
 }
 
 .tool-trace-list {
@@ -411,7 +361,7 @@
   gap: 4px;
   margin-top: 6px;
   padding: 6px 8px;
-  background: #fafafa;
+  background: var(--el-fill-color-lighter);
   border-radius: 4px;
 }
 
@@ -420,20 +370,20 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .tool-trace .ok {
-  color: #67c23a;
+  color: var(--el-color-success);
 }
 
 .tool-trace .fail {
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 
 .trace-name {
   font-family: monospace;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .trace-desc {
@@ -469,7 +419,7 @@
   margin: 12px 0 8px;
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .ai-text :deep(ul),
@@ -489,10 +439,10 @@
 .ai-text :deep(.md-code) {
   margin: 0 0 8px;
   padding: 10px 12px;
-  background: #f0f2f5;
-  border-radius: 6px;
+  background: var(--el-fill-color);
+  border-radius: 4px;
   overflow-x: auto;
-  font-family: "Menlo", "Monaco", "Courier New", monospace;
+  font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
   font-size: 12px;
   line-height: 1.6;
   white-space: pre;
@@ -507,21 +457,21 @@
 
 .ai-text :deep(.md-table th),
 .ai-text :deep(.md-table td) {
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--el-border-color-light);
   padding: 6px 10px;
   text-align: left;
   vertical-align: top;
 }
 
 .ai-text :deep(.md-table thead th) {
-  background: #f5f7fa;
-  color: #303133;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
   font-weight: 600;
   white-space: nowrap;
 }
 
 .ai-text :deep(.md-table tbody tr:nth-child(even)) {
-  background: #fafafa;
+  background: var(--el-fill-color-lighter);
 }
 
 .meta {
@@ -529,7 +479,7 @@
   gap: 12px;
   margin-top: 8px;
   font-size: 11px;
-  color: #a8abb2;
+  color: var(--el-text-color-placeholder);
 }
 
 .footer {
@@ -537,7 +487,7 @@
   gap: 8px;
   align-items: flex-end;
   padding: 12px 16px;
-  border-top: 1px solid #e4e7ed;
+  border-top: 1px solid var(--el-border-color-light);
   background: #fff;
   flex-shrink: 0;
 }
@@ -545,12 +495,12 @@
 .textarea {
   flex: 1;
   padding: 8px 10px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   font-size: 13px;
   font-family: inherit;
   line-height: 1.5;
-  color: #303133;
+  color: var(--el-text-color-primary);
   background: #fff;
   resize: none;
   outline: none;
@@ -558,12 +508,12 @@
 }
 
 .textarea:focus {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
 }
 
 .textarea:disabled {
-  background: #f5f7fa;
-  color: #c0c4cc;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-placeholder);
   cursor: not-allowed;
 }
 

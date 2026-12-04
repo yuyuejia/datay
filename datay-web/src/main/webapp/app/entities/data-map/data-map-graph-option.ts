@@ -26,18 +26,18 @@ export const DATA_MAP_TYPE_LABELS: Record<string, string> = {
 };
 
 export const DATA_MAP_TYPE_COLORS: Record<string, string> = {
-  DATASOURCE: '#409eff',
-  SCHEMA: '#909399',
-  TABLE: '#67c23a',
-  COLUMN: '#a8c6a0',
-  ETL_TASK: '#b37feb',
-  DATA_SYNC: '#e6a23c',
-  DATA_MODEL: '#2f7de1',
-  MODEL_FIELD: '#9db8e8',
-  METRIC: '#f56c6c',
+  DATASOURCE: '#2563eb',
+  SCHEMA: '#64748b',
+  TABLE: '#16a34a',
+  COLUMN: '#34d399',
+  ETL_TASK: '#8b5cf6',
+  DATA_SYNC: '#d97706',
+  DATA_MODEL: '#0ea5e9',
+  MODEL_FIELD: '#7dd3fc',
+  METRIC: '#dc2626',
   DATASET: '#6366f1',
   DASHBOARD: '#14b8a6',
-  DATA_API: '#0ea5e9',
+  DATA_API: '#0284c7',
   QUALITY_TASK: '#f59e0b',
 };
 
@@ -60,7 +60,7 @@ const TYPE_SIZE: Record<string, number> = {
 export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Record<string, any> {
   const categories = context.categories.map(type => ({
     name: DATA_MAP_TYPE_LABELS[type] || type,
-    itemStyle: { color: DATA_MAP_TYPE_COLORS[type] || '#909399' },
+    itemStyle: { color: DATA_MAP_TYPE_COLORS[type] || '#64748b' },
   }));
   const categoryIndex = new Map(context.categories.map((type, index) => [type, index]));
 
@@ -75,7 +75,7 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
       symbol: 'circle',
       symbolSize: Math.round(size + degreeBoost),
       itemStyle: {
-        color: DATA_MAP_TYPE_COLORS[node.type] || '#909399',
+        color: DATA_MAP_TYPE_COLORS[node.type] || '#64748b',
         borderColor: '#ffffff',
         borderWidth: 1,
         opacity: node.type === 'COLUMN' || node.type === 'MODEL_FIELD' ? 0.72 : 1,
@@ -84,7 +84,7 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
         show: context.showLabels || context.focusMode,
         position: 'right',
         fontSize: 11,
-        color: '#4b5563',
+        color: '#475569',
         formatter: (params: any) => shorten(params.data?.name, 18),
       },
       nodeId: node.id,
@@ -110,7 +110,7 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
       show: false,
       formatter: link.label || link.relation,
       fontSize: 10,
-      color: '#6b7280',
+      color: '#64748b',
     },
   }));
 
@@ -145,7 +145,7 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
         icon: 'circle',
         itemWidth: 9,
         itemHeight: 9,
-        textStyle: { fontSize: 11, color: '#606266' },
+        textStyle: { fontSize: 11, color: '#475569' },
         selectedMode: true,
       },
     ],
@@ -174,7 +174,7 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
         edgeSymbolSize: 5,
         emphasis: {
           focus: 'adjacency',
-          label: { show: true, fontSize: 12, color: '#111827' },
+          label: { show: true, fontSize: 12, color: '#0f172a' },
           lineStyle: { opacity: 0.85, width: 2 },
         },
         blur: {

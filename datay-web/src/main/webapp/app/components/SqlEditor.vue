@@ -346,7 +346,7 @@ onBeforeUnmount(destroyEditor);
   width: 100%;
   overflow: hidden;
   background: #ffffff;
-  border: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  border: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
   border-radius: 4px;
 }
 
@@ -367,8 +367,8 @@ onBeforeUnmount(destroyEditor);
   justify-content: space-between;
   gap: 4px 12px;
   padding: 2px 8px;
-  background: var(--el-fill-color-lighter, #f5f7fa);
-  border-bottom: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  background: var(--el-fill-color-lighter, var(--el-fill-color-light));
+  border-bottom: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
 }
 
 .sql-editor-toolbar-left,
@@ -384,17 +384,17 @@ onBeforeUnmount(destroyEditor);
 }
 
 .sql-editor-counter {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
   font-size: 12px;
 }
 
 .sql-editor-counter.is-limit {
-  color: var(--el-color-warning, #e6a23c);
+  color: var(--el-color-warning);
 }
 
 .sql-editor-tip {
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--el-text-color-placeholder);
   font-size: 12px;
 }
 

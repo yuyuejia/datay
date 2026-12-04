@@ -13,7 +13,7 @@
       <el-input id="tableId" name="tableId" v-model="formData.tableId" placeholder="URL 中 table= 参数的值" required />
     </el-form-item>
     <el-form-item label="单批写入条数">
-      <el-input-number :controls="false"  id="batchSize" name="batchSize" v-model="formData.batchSize" ::min="1" ::max="500" />
+      <el-input-number :controls="false" id="batchSize" name="batchSize" v-model="formData.batchSize" ::min="1" ::max="500" />
     </el-form-item>
     <el-form-item label="记录 ID 字段名">
       <el-input id="recordIdField" name="recordIdField" v-model="formData.recordIdField" placeholder="默认 record_id，存在则更新否则新增" />
@@ -81,12 +81,12 @@ defineExpose({ saveConfig });
 .form-control {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   font-size: 14px;
 }
 .form-control:focus {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   outline: none;
   box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
 }

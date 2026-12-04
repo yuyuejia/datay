@@ -180,9 +180,9 @@ const errorOf = (widget: Widget) =>
 
 .dashboard-canvas-item.is-linked,
 .dashboard-container-cell.is-linked {
-  outline: 2px solid #409eff;
+  outline: 2px solid var(--el-color-primary);
   outline-offset: 2px;
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 .dashboard-canvas.is-screen {
@@ -197,14 +197,14 @@ const errorOf = (widget: Widget) =>
 
 .dashboard-canvas-title {
   margin: 0;
-  color: #303133;
+  color: var(--el-text-color-primary);
   font-size: 20px;
   font-weight: 600;
 }
 
 .dashboard-canvas-desc {
   margin: 6px 0 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 

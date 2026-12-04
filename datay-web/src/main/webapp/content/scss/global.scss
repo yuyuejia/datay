@@ -26,26 +26,27 @@ body {
   font-weight: 400;
   line-height: 1.5;
   text-align: left;
-  color: #212529;
-  background: #e4e5e6;
-  background-color: #fff;
+  color: var(--dy-color-text-primary);
+  background: var(--dy-color-bg-page);
+  background-color: var(--dy-color-bg-page);
 }
 
 a {
-  color: #533f03;
-  font-weight: bold;
+  color: var(--dy-color-brand-600);
+  font-weight: 500;
 }
 
 a:hover {
-  color: #533f03;
+  color: var(--dy-color-brand-700);
   /* make sure browsers use the pointer cursor for anchors, even with no href */
   cursor: pointer;
 }
+
 .dropdown-item:hover,
 .dropdown-item:focus {
-  color: white;
+  color: var(--dy-color-brand-700);
   text-decoration: none;
-  background-color: #373a3c;
+  background-color: var(--dy-color-brand-50);
 }
 
 /* ==========================================================================
@@ -179,8 +180,8 @@ Generic styles
 }
 
 .error {
-  color: white;
-  background-color: red;
+  color: var(--dy-color-slate-0);
+  background-color: var(--dy-color-danger-600);
 }
 
 .pad {
@@ -201,12 +202,12 @@ Generic styles
 }
 
 .readonly {
-  background-color: #eee;
+  background-color: var(--dy-color-slate-100);
   opacity: 1;
 }
 
 .footer {
-  border-top: 1px solid rgba(0, 0, 0, 0.125);
+  border-top: 1px solid var(--dy-color-border);
 }
 
 .hand,
@@ -348,42 +349,42 @@ ui bootstrap tweaks
 .status-badge {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: 5px;
   font-size: 12px;
   font-weight: 500;
 
   &.status-running,
   &.status-starting {
-    background-color: #fff3cd;
-    color: #856404;
+    background-color: var(--dy-color-warning-50);
+    color: var(--dy-color-warning-700);
   }
 
   &.status-success,
   &.status-finished {
-    background-color: #d4edda;
-    color: #155724;
+    background-color: var(--dy-color-success-50);
+    color: var(--dy-color-success-700);
   }
 
   &.status-failed,
   &.status-error {
-    background-color: #f8d7da;
-    color: #721c24;
+    background-color: var(--dy-color-danger-50);
+    color: var(--dy-color-danger-700);
   }
 
   &.status-stopped,
   &.status-killed {
-    background-color: #e2e3e5;
-    color: #383d41;
+    background-color: var(--dy-color-slate-100);
+    color: var(--dy-color-slate-600);
   }
 
   &.status-online {
-    background-color: #d4edda;
-    color: #155724;
+    background-color: var(--dy-color-success-50);
+    color: var(--dy-color-success-700);
   }
 
   &.status-offline {
-    background-color: #e2e3e5;
-    color: #383d41;
+    background-color: var(--dy-color-slate-100);
+    color: var(--dy-color-slate-600);
   }
 }
 
@@ -402,7 +403,7 @@ ui bootstrap tweaks
   font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.4;
-  color: #303133;
+  color: var(--dy-color-text-primary);
   margin: 0 0 1rem;
 }
 
@@ -442,7 +443,7 @@ ui bootstrap tweaks
 }
 
 .list-pagination .jhi-item-count {
-  color: #606266;
+  color: var(--dy-color-text-secondary);
   font-size: 14px;
   line-height: 32px;
 }
@@ -458,12 +459,10 @@ ui bootstrap tweaks
 .el-dropdown__popper.jh-dropdown-menu.el-popper {
   min-width: 168px;
   padding: 0;
-  border: 1px solid #e4e9f2;
-  border-radius: 10px;
-  background: #fff;
-  box-shadow:
-    0 12px 32px rgba(15, 29, 69, 0.14),
-    0 2px 8px rgba(15, 29, 69, 0.06);
+  border: 1px solid var(--dy-color-border);
+  border-radius: 4px;
+  background: var(--dy-color-bg-surface);
+  box-shadow: var(--dy-shadow-dropdown);
 }
 
 .jh-dropdown-menu .el-dropdown-menu {
@@ -475,8 +474,8 @@ ui bootstrap tweaks
   height: 36px;
   margin: 1px 0;
   padding: 0 12px;
-  border-radius: 6px;
-  color: #334155;
+  border-radius: 4px;
+  color: var(--dy-color-text-regular);
   font-size: 13px;
   font-weight: 400;
   line-height: 36px;
@@ -487,13 +486,13 @@ ui bootstrap tweaks
 
 .jh-dropdown-menu .el-dropdown-menu__item:not(.is-disabled):hover,
 .jh-dropdown-menu .el-dropdown-menu__item:not(.is-disabled):focus {
-  background: #eef4ff;
-  color: #1d4ed8;
+  background: var(--dy-color-brand-50);
+  color: var(--dy-color-brand-700);
 }
 
 .jh-dropdown-menu .el-dropdown-menu__item.active {
-  background: #eef4ff;
-  color: #1d4ed8;
+  background: var(--dy-color-brand-50);
+  color: var(--dy-color-brand-700);
   font-weight: 600;
 }
 
@@ -501,18 +500,18 @@ ui bootstrap tweaks
   width: 14px;
   padding: 0;
   margin-right: 8px;
-  color: #64748b;
+  color: var(--dy-color-text-secondary);
   text-align: center;
   transition: color 0.15s ease;
 }
 
 .jh-dropdown-menu .el-dropdown-menu__item:hover .svg-inline--fa {
-  color: #1d4ed8;
+  color: var(--dy-color-brand-700);
 }
 
 .jh-dropdown-menu .el-dropdown-menu__item .text-muted {
   margin-left: 4px;
-  color: #94a3b8 !important;
+  color: var(--dy-color-text-tertiary) !important;
   font-size: 12px;
 }
 
@@ -523,7 +522,7 @@ ui bootstrap tweaks
   justify-content: center;
   width: 14px;
   margin-right: 8px;
-  color: #16a34a;
+  color: var(--dy-color-success-600);
 }
 
 .jh-dropdown-menu .tenant-check .svg-inline--fa {
@@ -532,23 +531,21 @@ ui bootstrap tweaks
 }
 
 .jh-dropdown-menu .el-popper__arrow::before {
-  border-color: #e4e9f2;
-  background: #fff;
+  border-color: var(--dy-color-border);
+  background: var(--dy-color-bg-surface);
 }
 
 /* 顶栏站内信弹层，与下拉菜单保持一致的边框和阴影。 */
 .notification-popover.el-popper {
   padding: 12px 14px;
-  border: 1px solid #e4e9f2;
-  border-radius: 10px;
-  box-shadow:
-    0 12px 32px rgba(15, 29, 69, 0.14),
-    0 2px 8px rgba(15, 29, 69, 0.06);
+  border: 1px solid var(--dy-color-border);
+  border-radius: 4px;
+  box-shadow: var(--dy-shadow-dropdown);
 }
 
 .notification-popover .el-popper__arrow::before {
-  border-color: #e4e9f2;
-  background: #fff;
+  border-color: var(--dy-color-border);
+  background: var(--dy-color-bg-surface);
 }
 
 /* jhipster-needle-scss-add-main JHipster will add new css style */

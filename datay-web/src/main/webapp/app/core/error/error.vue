@@ -10,12 +10,8 @@
       <h2 class="error-title">{{ errorTitle }}</h2>
       <p class="error-desc">{{ errorDescription }}</p>
       <div class="error-actions">
-        <router-link to="/" class="btn btn-primary">
-          <font-awesome-icon icon="home" class="mr-1" />返回首页
-        </router-link>
-        <el-button plain @click="goBack">
-          <font-awesome-icon icon="arrow-left" class="mr-1" />返回上一页
-        </el-button>
+        <router-link to="/" class="btn btn-primary"> <font-awesome-icon icon="home" class="mr-1" />返回首页 </router-link>
+        <el-button plain @click="goBack"> <font-awesome-icon icon="arrow-left" class="mr-1" />返回上一页 </el-button>
       </div>
     </div>
   </div>
@@ -70,12 +66,12 @@
 .error-title {
   margin-bottom: 0.75rem;
   font-weight: 600;
-  color: #212529;
+  color: var(--el-text-color-primary);
 }
 
 .error-desc {
   margin-bottom: 1.75rem;
-  color: #6c757d;
+  color: var(--el-text-color-secondary);
 }
 
 .error-actions {

@@ -87,10 +87,10 @@ const deleteEdge = event => {
   font-size: 11px;
   line-height: 1;
   padding: 2px 6px;
-  border-radius: 8px;
-  background-color: #ecf5ff;
-  color: #409eff;
-  border: 1px solid #d9ecff;
+  border-radius: 4px;
+  background-color: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  border: 1px solid var(--el-color-primary-light-8);
 }
 
 .etl-edge-delete {
@@ -104,8 +104,8 @@ const deleteEdge = event => {
   line-height: 1;
   border-radius: 50%;
   border: 1px solid #fbc4c4;
-  background-color: #fef0f0;
-  color: #f56c6c;
+  background-color: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
@@ -122,15 +122,15 @@ const deleteEdge = event => {
 
 .etl-edge-delete:hover {
   opacity: 1;
-  background-color: #f56c6c;
-  border-color: #f56c6c;
+  background-color: var(--el-color-danger);
+  border-color: var(--el-color-danger);
   color: #fff;
 }
 
 .etl-edge-label.is-empty {
-  background-color: #f5f7fa;
-  color: #c0c4cc;
-  border-color: #ebeef5;
+  background-color: var(--el-fill-color-light);
+  color: var(--el-text-color-placeholder);
+  border-color: var(--el-border-color-lighter);
   opacity: 0.6;
   transition: opacity 0.2s;
 }

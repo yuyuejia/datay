@@ -247,7 +247,7 @@ const rootStyle = computed<Record<string, string>>(() => {
     gridAutoRows: `${metrics.value.rowHeight}px`,
     gap: `${metrics.value.gap}px`,
     // 竖向与横向网格线都按当前缩放反向加粗，缩小时仍保持至少 1 个物理像素。
-    backgroundImage: `linear-gradient(90deg, var(--dashboard-grid-line, rgba(64, 158, 255, 0.24)) ${lineWidth}, transparent ${lineWidth}), linear-gradient(180deg, var(--dashboard-grid-line-secondary, rgba(64, 158, 255, 0.14)) ${lineWidth}, transparent ${lineWidth})`,
+    backgroundImage: `linear-gradient(90deg, var(--dashboard-grid-line, rgba(37, 99, 235, 0.24)) ${lineWidth}, transparent ${lineWidth}), linear-gradient(180deg, var(--dashboard-grid-line-secondary, rgba(37, 99, 235, 0.14)) ${lineWidth}, transparent ${lineWidth})`,
     backgroundSize: `${columnStep} 100%, 100% ${rowStep}`,
     ...themeVars.value,
   };
@@ -547,7 +547,7 @@ function select(widget: Widget) {
   padding: 16px;
   background-color: #fbfcff;
   background-origin: content-box;
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 .designer-canvas.is-nested {
@@ -561,18 +561,18 @@ function select(widget: Widget) {
   height: 100%;
   min-height: 0;
   background-color: transparent;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 .designer-canvas.is-pixel {
   display: block;
   background-color: transparent;
-  background-image: radial-gradient(circle, var(--dashboard-grid-line, rgb(64 158 255 / 18%)) 1px, transparent 1px);
+  background-image: radial-gradient(circle, var(--dashboard-grid-line, rgb(37 99 235 / 18%)) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
 .designer-canvas.is-drag-over {
-  outline: 2px dashed #409eff;
+  outline: 2px dashed var(--el-color-primary);
   outline-offset: -2px;
 }
 
@@ -580,9 +580,9 @@ function select(widget: Widget) {
   position: absolute;
   z-index: 5;
   pointer-events: none;
-  background: rgb(64 158 255 / 8%);
-  border: 2px dashed #409eff;
-  border-radius: 6px;
+  background: rgb(37 99 235 / 8%);
+  border: 2px dashed var(--el-color-primary);
+  border-radius: 4px;
 }
 
 .designer-canvas-item {
@@ -598,14 +598,14 @@ function select(widget: Widget) {
 }
 
 .designer-canvas-item.is-linked {
-  outline: 2px dashed #409eff;
+  outline: 2px dashed var(--el-color-primary);
   outline-offset: 1px;
 }
 
 .designer-canvas-item.is-selected:not(.is-container) {
   /* 高于画布内组件（zIndex ≤ 999），但低于 Element Plus 弹窗（2000+），避免遮挡下钻明细。 */
   z-index: 1000 !important;
-  outline: 2px solid #409eff;
+  outline: 2px solid var(--el-color-primary);
   outline-offset: 1px;
 }
 
@@ -615,9 +615,9 @@ function select(widget: Widget) {
   justify-content: space-between;
   height: 26px;
   padding: 0 6px;
-  background: #ecf5ff;
+  background: var(--el-color-primary-light-9);
   border-radius: 4px 4px 0 0;
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 12px;
   cursor: move;
   touch-action: none;
@@ -635,8 +635,8 @@ function select(widget: Widget) {
   margin-left: 6px;
   padding: 0 4px;
   border-radius: 3px;
-  background: rgb(64 158 255 / 12%);
-  color: #2f7fd1;
+  background: rgb(37 99 235 / 12%);
+  color: var(--el-color-primary-dark-2);
   font-size: 11px;
   line-height: 16px;
 }
@@ -656,7 +656,7 @@ function select(widget: Widget) {
   bottom: 0;
   width: 16px;
   height: 16px;
-  background: linear-gradient(135deg, transparent 45%, #409eff 50%);
+  background: linear-gradient(135deg, transparent 45%, var(--el-color-primary) 50%);
   border-radius: 0 0 4px 0;
   cursor: nwse-resize;
   touch-action: none;

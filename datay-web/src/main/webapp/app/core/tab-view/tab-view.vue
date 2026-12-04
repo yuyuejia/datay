@@ -146,7 +146,7 @@
   align-self: stretch;
   margin-left: 8px;
   padding-left: 10px;
-  border-left: 1px solid #eef0f3;
+  border-left: 1px solid var(--el-border-color-lighter);
 }
 
 .tab-actions-trigger {
@@ -155,7 +155,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: 4px;
   color: #57657a;
   cursor: pointer;
   outline: none;

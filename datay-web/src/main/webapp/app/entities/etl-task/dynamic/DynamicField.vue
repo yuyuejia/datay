@@ -314,6 +314,6 @@ const handleColumnSelected = (selection: any) => {
 
 .dynamic-option-desc {
   margin-left: 8px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 </style>

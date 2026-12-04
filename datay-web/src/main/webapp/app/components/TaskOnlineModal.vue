@@ -315,7 +315,7 @@ defineExpose({ show, hide });
 
 .online-cron-label {
   font-size: 13px;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .online-policy-row {
@@ -334,7 +334,7 @@ defineExpose({ show, hide });
 
 .online-policy-tip {
   font-size: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .online-cron-tip {

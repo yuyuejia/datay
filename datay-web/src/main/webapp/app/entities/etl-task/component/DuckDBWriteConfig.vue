@@ -3,27 +3,35 @@
     <div>
       <!-- 目标表配置 -->
       <el-form-item label="目标表名">
-      <el-input id="table" name="table" v-model="formData.table" placeholder="请输入DuckDB表名" required />
+        <el-input id="table" name="table" v-model="formData.table" placeholder="请输入DuckDB表名" required />
         <small class="form-text text-muted"> 数据将写入到此DuckDB表中，如果表不存在会自动创建 </small>
-    </el-form-item>
+      </el-form-item>
 
       <!-- 写入策略 -->
       <el-form-item label="写入策略">
-      <el-select v-model="formData.model">
-            <el-option v-for="item in writeModeOptions" :key="item.value" :value="item.value" :label="item.name" />
-          </el-select>
+        <el-select v-model="formData.model">
+          <el-option v-for="item in writeModeOptions" :key="item.value" :value="item.value" :label="item.name" />
+        </el-select>
         <small class="form-text text-muted"> 选择数据写入DuckDB的方式 </small>
-    </el-form-item>
+      </el-form-item>
 
       <!-- 批量处理配置 -->
       <el-form-item label="批量处理大小">
-      <el-input-number :controls="false"  id="fetchSize" name="fetchSize" v-model="formData.fetchSize" :min="1000" :max="50000" :step="1000" />
+        <el-input-number
+          :controls="false"
+          id="fetchSize"
+          name="fetchSize"
+          v-model="formData.fetchSize"
+          :min="1000"
+          :max="50000"
+          :step="1000"
+        />
         <small class="form-text text-muted"> 每次批量写入DuckDB的记录数，默认值：5000 </small>
-    </el-form-item>
+      </el-form-item>
 
       <!-- 高级配置 -->
       <el-form-item label="表存在时的处理">
-      <el-collapse>
+        <el-collapse>
           <el-collapse-item title="高级配置">
             <!-- 表创建选项 -->
             <div class="form-group">
@@ -33,12 +41,11 @@
 
             <!-- 表存在处理 -->
             <div class="form-group" v-if="formData.autoCreateTable">
-              
               <el-select v-model="formData.tableExistsAction">
-            <el-option value="skip" label="跳过（不创建）" />
-            <el-option value="drop" label="删除并重建" />
-            <el-option value="append" label="追加数据" />
-          </el-select>
+                <el-option value="skip" label="跳过（不创建）" />
+                <el-option value="drop" label="删除并重建" />
+                <el-option value="append" label="追加数据" />
+              </el-select>
               <small class="form-text text-muted"> 当目标表已存在时的处理方式 </small>
             </div>
 
@@ -51,12 +58,20 @@
             <!-- 内存限制 -->
             <div class="form-group" v-if="formData.optimizePerformance">
               <label for="memoryLimit">内存限制(MB)</label>
-              <el-input-number :controls="false"  id="memoryLimit" name="memoryLimit" v-model="formData.memoryLimit" :min="0" :max="8192" :step="128" />
+              <el-input-number
+                :controls="false"
+                id="memoryLimit"
+                name="memoryLimit"
+                v-model="formData.memoryLimit"
+                :min="0"
+                :max="8192"
+                :step="128"
+              />
               <small class="form-text text-muted"> 设置DuckDB写入操作的内存限制，0表示使用默认值 </small>
             </div>
           </el-collapse-item>
         </el-collapse>
-    </el-form-item>
+      </el-form-item>
     </div>
 
     <!-- 操作按钮 -->
@@ -245,19 +260,19 @@ defineExpose({ saveConfig });
 .form-control {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   font-size: 14px;
 }
 
 .form-control:focus {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   outline: none;
   box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
 }
 
 .form-text {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-top: 4px;
 }
@@ -268,7 +283,7 @@ defineExpose({ saveConfig });
 }
 
 .el-collapse {
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
 }
 

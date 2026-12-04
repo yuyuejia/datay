@@ -165,14 +165,14 @@ const formatCell = (value: number | null | undefined, format?: WidgetFormat): st
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: var(--dashboard-text-secondary, #909399);
+  color: var(--dashboard-text-secondary, var(--el-text-color-secondary));
   font-size: 13px;
 }
 
 .pivot-widget-scroll {
   overflow: auto;
   height: 100%;
-  border: 1px solid var(--dashboard-border, #ebeef5);
+  border: 1px solid var(--dashboard-border, var(--el-border-color-lighter));
   border-radius: 4px;
 }
 
@@ -180,7 +180,7 @@ const formatCell = (value: number | null | undefined, format?: WidgetFormat): st
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  color: var(--dashboard-text, #303133);
+  color: var(--dashboard-text, var(--el-text-color-primary));
   font-size: 12px;
   white-space: nowrap;
 }
@@ -188,25 +188,25 @@ const formatCell = (value: number | null | undefined, format?: WidgetFormat): st
 .pivot-widget-table th,
 .pivot-widget-table td {
   padding: 8px 10px;
-  border-right: 1px solid var(--dashboard-border, #ebeef5);
-  border-bottom: 1px solid var(--dashboard-border, #ebeef5);
+  border-right: 1px solid var(--dashboard-border, var(--el-border-color-lighter));
+  border-bottom: 1px solid var(--dashboard-border, var(--el-border-color-lighter));
 }
 
 .pivot-widget-table thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  color: var(--dashboard-text-secondary, #606266);
+  color: var(--dashboard-text-secondary, var(--el-text-color-regular));
   font-weight: 600;
   text-align: left;
-  background: var(--dashboard-surface-muted, #f5f7fa);
+  background: var(--dashboard-surface-muted, var(--el-fill-color-light));
 }
 
 .pivot-widget-table tbody th {
   position: sticky;
   left: 0;
   z-index: 1;
-  color: var(--dashboard-text, #303133);
+  color: var(--dashboard-text, var(--el-text-color-primary));
   font-weight: 500;
   text-align: left;
   background: var(--dashboard-surface, #fff);
@@ -224,7 +224,7 @@ const formatCell = (value: number | null | undefined, format?: WidgetFormat): st
 
 .pivot-widget-table tbody tr:hover td,
 .pivot-widget-table tbody tr:hover th {
-  background: var(--dashboard-row-hover, #f5f7fa);
+  background: var(--dashboard-row-hover, var(--el-fill-color-light));
 }
 
 .pivot-widget-table th:last-child,

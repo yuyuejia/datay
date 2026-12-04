@@ -1294,7 +1294,7 @@ const cancelTask = () => {
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  border-bottom: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
   background: var(--el-bg-color, #fff);
   flex-shrink: 0;
 }
@@ -1309,26 +1309,26 @@ const cancelTask = () => {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   text-decoration: none;
   cursor: pointer;
   font-size: 14px;
 }
 
 .back-link:hover {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
 }
 
 .header-title {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
 }
 
 .task-name {
   font-weight: normal;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   font-size: 14px;
 }
 
@@ -1350,7 +1350,7 @@ const cancelTask = () => {
 
 .field-label {
   font-size: 13px;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   white-space: nowrap;
   font-weight: 500;
   height: 28px;
@@ -1367,17 +1367,17 @@ const cancelTask = () => {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--el-color-primary, #409eff);
-  background-color: var(--el-color-light-9, #ecf5ff);
-  border-color: var(--el-color-light-5, #d9ecff);
+  color: var(--el-color-primary);
+  background-color: var(--el-color-light-9, var(--el-color-primary-light-9));
+  border-color: var(--el-color-light-5, var(--el-color-primary-light-8));
   transition:
     background-color 0.2s,
     border-color 0.2s;
 }
 
 .cron-display:hover {
-  background-color: var(--el-color-light-7, #d9ecff);
-  border-color: var(--el-color-primary, #409eff);
+  background-color: var(--el-color-light-7, var(--el-color-primary-light-8));
+  border-color: var(--el-color-primary);
 }
 
 .header-actions {
@@ -1399,9 +1399,9 @@ const cancelTask = () => {
 
 .sidebar {
   width: 240px;
-  background-color: #f5f7fa;
+  background-color: var(--el-fill-color-light);
   padding: 12px;
-  border-right: 1px solid #e4e7ed;
+  border-right: 1px solid var(--el-border-color-light);
   overflow-y: auto;
 }
 
@@ -1414,30 +1414,30 @@ const cancelTask = () => {
   height: 30px;
   padding: 0 8px;
   font-size: 13px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   outline: none;
   box-sizing: border-box;
 }
 
 .sidebar-search .search-input:focus {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
 }
 
 .sidebar-empty {
   padding: 12px 8px;
   font-size: 13px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   text-align: center;
 }
 
 .sidebar-title {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
   margin-bottom: 10px;
   padding-bottom: 6px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--el-border-color-light);
 }
 
 .sidebar-tree {
@@ -1447,8 +1447,8 @@ const cancelTask = () => {
 }
 
 .sidebar-group {
-  border: 1px solid #e4e7ed;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
   background-color: #fff;
   overflow: hidden;
 }
@@ -1458,7 +1458,7 @@ const cancelTask = () => {
   align-items: center;
   padding: 6px 10px;
   cursor: pointer;
-  background-color: #f0f2f5;
+  background-color: var(--el-fill-color);
   user-select: none;
   transition: background-color 0.2s;
 }
@@ -1471,7 +1471,7 @@ const cancelTask = () => {
   display: inline-block;
   width: 14px;
   font-size: 10px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   transition: transform 0.2s;
 }
 
@@ -1483,15 +1483,15 @@ const cancelTask = () => {
   flex: 1;
   font-size: 13px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .sidebar-group-count {
   font-size: 11px;
-  color: #909399;
-  background-color: #dcdfe6;
+  color: var(--el-text-color-secondary);
+  background-color: var(--el-border-color);
   padding: 1px 6px;
-  border-radius: 10px;
+  border-radius: 4px;
 }
 
 .sidebar-group-items {
@@ -1503,19 +1503,19 @@ const cancelTask = () => {
 
 .draggable-component {
   background-color: #fff;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   padding: 5px 8px;
   cursor: grab;
   border-radius: 4px;
   font-size: 13px;
-  color: #303133;
+  color: var(--el-text-color-primary);
   transition:
     border-color 0.2s,
     box-shadow 0.2s;
 }
 
 .draggable-component:hover {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   box-shadow: 0 2px 8px rgba(64, 158, 255, 0.15);
 }
 
@@ -1538,7 +1538,7 @@ const cancelTask = () => {
 .cron-preview {
   margin-top: 12px;
   padding: 8px 12px;
-  background-color: #f5f7fa;
+  background-color: var(--el-fill-color-light);
   border-radius: 4px;
   font-size: 13px;
   display: flex;
@@ -1547,11 +1547,11 @@ const cancelTask = () => {
 }
 
 .cron-preview-label {
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .cron-preview-value {
-  color: #409eff;
+  color: var(--el-color-primary);
   font-family: Menlo, Monaco, Consolas, monospace;
 }
 
@@ -1559,7 +1559,7 @@ const cancelTask = () => {
   flex: 1;
   min-width: 260px;
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
 .config-modal-body {
@@ -1577,14 +1577,14 @@ const cancelTask = () => {
   display: flex;
   align-items: center;
   gap: 4px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  border-bottom: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
   margin-bottom: 12px;
 }
 
 .config-tab-item {
   padding: 6px 16px;
   font-size: 14px;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   cursor: pointer;
   border-bottom: 2px solid transparent;
   transition:
@@ -1593,12 +1593,12 @@ const cancelTask = () => {
 }
 
 .config-tab-item:hover {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
 }
 
 .config-tab-item.active {
-  color: var(--el-color-primary, #409eff);
-  border-bottom-color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
+  border-bottom-color: var(--el-color-primary);
   font-weight: 600;
 }
 
@@ -1609,7 +1609,7 @@ const cancelTask = () => {
 .parallelism-form .form-text {
   display: block;
   margin-top: 4px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1631,12 +1631,12 @@ const cancelTask = () => {
 
 .debug-tab-status {
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   margin-bottom: 10px;
 }
 
 .debug-preview-running {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
 }
 
 .debug-preview-error {
@@ -1659,24 +1659,24 @@ const cancelTask = () => {
   justify-content: space-between;
   font-size: 12px;
   font-weight: 600;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   margin-bottom: 4px;
 }
 
 .debug-preview-count {
   font-weight: normal;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
 .debug-preview-section-label {
   font-size: 11px;
   font-weight: 600;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   margin: 6px 0 4px;
 }
 
 .debug-preview-attr-list {
-  border: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  border: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
   border-radius: 4px;
   padding: 4px 8px;
   margin-bottom: 6px;
@@ -1695,13 +1695,13 @@ const cancelTask = () => {
 .debug-preview-attr-key {
   flex-shrink: 0;
   width: 140px;
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
   word-break: break-all;
 }
 
 .debug-preview-attr-value {
   flex: 1;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   word-break: break-all;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1713,7 +1713,7 @@ const cancelTask = () => {
 .debug-preview-table-wrap {
   max-height: 220px;
   overflow: auto;
-  border: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  border: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
   border-radius: 4px;
 }
 
@@ -1735,12 +1735,12 @@ const cancelTask = () => {
 
 .debug-preview-meta-label {
   flex-shrink: 0;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
 .debug-preview-meta-table {
-  color: var(--el-color-primary, #409eff);
-  background-color: #f5f7fa;
+  color: var(--el-color-primary);
+  background-color: var(--el-fill-color-light);
   padding: 1px 6px;
   border-radius: 3px;
   font-family: 'Courier New', monospace;
@@ -1749,7 +1749,7 @@ const cancelTask = () => {
 .debug-preview-col-type {
   display: block;
   font-weight: normal;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 10px;
   margin-top: 1px;
 }
@@ -1763,8 +1763,8 @@ const cancelTask = () => {
 
 .debug-preview-table th,
 .debug-preview-table td {
-  border-right: 1px solid var(--el-border-color-lighter, #e4e7ed);
-  border-bottom: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  border-right: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
+  border-bottom: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
   padding: 4px 8px;
   text-align: left;
   max-width: 260px;
@@ -1775,16 +1775,16 @@ const cancelTask = () => {
 .debug-preview-table th {
   position: sticky;
   top: 0;
-  background-color: #f5f7fa;
-  color: var(--el-text-color-primary, #303133);
+  background-color: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
   z-index: 1;
 }
 
 .debug-preview-empty {
   padding: 8px;
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
-  background-color: #fafafa;
+  color: var(--el-text-color-secondary);
+  background-color: var(--el-fill-color-lighter);
   border-radius: 4px;
 }
 </style>

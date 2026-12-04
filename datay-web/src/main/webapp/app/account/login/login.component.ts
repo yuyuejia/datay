@@ -8,6 +8,9 @@ export default defineComponent({
     'login-form': LoginForm,
   },
   setup() {
-    return {};
+    return {
+      logoUrl: '/content/images/logo.svg',
+      year: new Date().getFullYear(),
+    };
   },
 });

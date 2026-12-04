@@ -444,7 +444,7 @@
 
 .page-subtitle {
   margin: 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
@@ -457,8 +457,8 @@
 
 .summary-card {
   border: none;
-  border-radius: 10px;
-  background: #f7f8fa;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
 }
 
 .summary-card :deep(.el-card__body) {
@@ -466,7 +466,7 @@
 }
 
 .summary-label {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   margin-bottom: 6px;
 }
@@ -478,15 +478,15 @@
 }
 
 .firing-card .summary-value {
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 
 .acknowledged-card .summary-value {
-  color: #e6a23c;
+  color: var(--el-color-warning);
 }
 
 .resolved-card .summary-value {
-  color: #67c23a;
+  color: var(--el-color-success);
 }
 
 .toolbar {
@@ -503,7 +503,7 @@
 
 .hint-text,
 .form-tip {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -514,7 +514,7 @@
 
 .form-hint {
   margin-left: 10px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 
@@ -532,13 +532,13 @@
   gap: 6px;
   min-height: 32px;
   padding: 4px 8px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   background: #fff;
 }
 
 .recipient-selected-empty {
-  color: #c0c4cc;
+  color: var(--el-text-color-placeholder);
   font-size: 13px;
   line-height: 24px;
 }
@@ -557,7 +557,7 @@
 
 .recipient-section-title {
   margin-bottom: 8px;
-  color: #303133;
+  color: var(--el-text-color-primary);
   font-weight: 600;
 }
 
@@ -582,13 +582,13 @@
 
 .recipient-selected-count {
   margin-right: auto;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
 .sub-text {
   margin-top: 3px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 
@@ -620,15 +620,15 @@
 .detail-section-title {
   margin: 18px 0 8px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .alert-content {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 6px;
-  background: #f5f7fa;
-  color: #606266;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
   font-family: inherit;
   font-size: 13px;
   line-height: 1.7;
@@ -638,7 +638,7 @@
 
 .empty-hint {
   padding: 12px 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 

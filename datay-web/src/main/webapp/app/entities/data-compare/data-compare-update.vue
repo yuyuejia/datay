@@ -211,7 +211,7 @@
   gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--el-border-color-light);
 }
 
 .page-title h3 {
@@ -222,7 +222,7 @@
 
 .page-subtitle {
   margin: 6px 0 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
@@ -238,7 +238,7 @@
 
 .form-section + .form-section {
   padding-top: 24px;
-  border-top: 1px solid #f0f2f5;
+  border-top: 1px solid var(--el-fill-color);
 }
 
 .section-header {
@@ -253,22 +253,22 @@
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .section-hint {
   margin: 4px 0 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
 .selected-count {
   margin-left: 8px;
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 
 .form-tip {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.5;
   margin-top: 4px;
@@ -299,12 +299,12 @@
 
 .expand-config {
   padding: 8px 20px 0;
-  background: #fafafa;
+  background: var(--el-fill-color-lighter);
 }
 
 .empty-hint {
   padding: 28px 0;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 

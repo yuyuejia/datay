@@ -99,7 +99,7 @@
 .settings-menu {
   width: 200px;
   flex-shrink: 0;
-  border-right: 1px solid #ebeef5;
+  border-right: 1px solid var(--el-border-color-lighter);
 }
 
 .settings-content {
@@ -114,7 +114,7 @@
 
 .group-header p {
   margin: 0 0 20px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
@@ -128,7 +128,7 @@
 
 .field-hint {
   margin-top: 4px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.4;
 }

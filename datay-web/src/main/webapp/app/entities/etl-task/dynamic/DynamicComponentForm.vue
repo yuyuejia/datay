@@ -321,8 +321,8 @@ defineExpose({ saveConfig, validate });
 .dynamic-group-title {
   margin: 8px 0 16px;
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #ebeef5);
-  color: var(--el-text-color-primary, #303133);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  color: var(--el-text-color-primary);
   font-size: 14px;
   font-weight: 600;
 }
@@ -332,7 +332,7 @@ defineExpose({ saveConfig, validate });
 }
 
 .form-text {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-top: 4px;
   line-height: 1.4;

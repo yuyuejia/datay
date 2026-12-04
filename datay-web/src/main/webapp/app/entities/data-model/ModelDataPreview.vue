@@ -126,9 +126,9 @@ watch(
 .preview-table-name {
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace;
   font-size: 13px;
-  color: #303133;
-  background: #f5f7fa;
-  border: 1px solid #e4e7ed;
+  color: var(--el-text-color-primary);
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-light);
   border-radius: 3px;
   padding: 2px 8px;
   word-break: break-all;
@@ -137,7 +137,7 @@ watch(
 .preview-datasource,
 .preview-status {
   font-size: 13px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .preview-actions {

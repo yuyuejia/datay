@@ -170,7 +170,7 @@ const formatCell = (value: any, format?: WidgetFormat): string => {
 }
 
 .data-table-page-info {
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 12px;
 }
 </style>

@@ -2,17 +2,17 @@
   <el-form name="editForm" label-position="top">
     <!-- 手写模式 -->
     <template v-if="editorMode === 'manual'">
-    <!-- Java脚本代码输入区域 -->
-    <el-form-item label="Java脚本代码">
-      <el-input
-        type="textarea"
-        class="script-code-input"
-        id="scriptCode"
-        name="scriptCode"
-        v-model="formData.scriptCode"
-        :rows="15"
-        :maxlength="10000"
-        :placeholder='`请输入Java脚本代码，例如：
+      <!-- Java脚本代码输入区域 -->
+      <el-form-item label="Java脚本代码">
+        <el-input
+          type="textarea"
+          class="script-code-input"
+          id="scriptCode"
+          name="scriptCode"
+          v-model="formData.scriptCode"
+          :rows="15"
+          :maxlength="10000"
+          :placeholder="`请输入Java脚本代码，例如：
 import com.data.job.FlowFile;
 import com.data.job.component.javascript.ScriptContext.LogFunction;
 import com.alibaba.fastjson2.JSONArray;
@@ -21,34 +21,34 @@ import java.util.Map;
 
 public class UserScript {
     public FlowFile process(FlowFile flowFile, Map<String, Object> context) {
-        LogFunction log = (LogFunction) context.get("log");
+        LogFunction log = (LogFunction) context.get(&quot;log&quot;);
         // 处理 FlowFile 中的 JSON 数组数据
         if (flowFile.getJsonArray() != null) {
             JSONArray records = flowFile.getJsonArray();
             JSONArray result = new JSONArray();
             for (Object item : records) {
                 JSONObject record = (JSONObject) item;
-                record.put("processed", true);
+                record.put(&quot;processed&quot;, true);
                 result.add(record);
             }
             flowFile.setJsonArray(result);
             // 新增字段后同步表元数据，确保下游组件能识别
-            flowFile.upsertColumnMeta("processed", "BOOLEAN");
-            log.info("JSON数组处理完成，输出 " + result.size() + " 条");
+            flowFile.upsertColumnMeta(&quot;processed&quot;, &quot;BOOLEAN&quot;);
+            log.info(&quot;JSON数组处理完成，输出 &quot; + result.size() + &quot; 条&quot;);
         }
         return flowFile;
     }
-}`'
-      />
-      <small class="form-text text-muted"> 支持Java语法，可以包含自定义的数据处理逻辑 </small>
-    </el-form-item>
+}`"
+        />
+        <small class="form-text text-muted"> 支持Java语法，可以包含自定义的数据处理逻辑 </small>
+      </el-form-item>
 
-    <!-- 操作按钮 -->
-    <div class="form-actions">
-      <el-button type="info" @click="loadDefaultTemplate">加载默认模板</el-button>
-      <el-button type="warning" @click="validateScript">验证语法</el-button>
-      <el-button type="primary" @click="enterAssistant">AI 助手</el-button>
-    </div>
+      <!-- 操作按钮 -->
+      <div class="form-actions">
+        <el-button type="info" @click="loadDefaultTemplate">加载默认模板</el-button>
+        <el-button type="warning" @click="validateScript">验证语法</el-button>
+        <el-button type="primary" @click="enterAssistant">AI 助手</el-button>
+      </div>
     </template>
 
     <!-- AI 助手模式 -->
@@ -59,7 +59,13 @@ public class UserScript {
         <el-button class="ai-assistant-back" text size="small" @click="exitAssistant">返回手写模式</el-button>
       </div>
 
-      <el-alert v-if="statusLoaded && !aiAvailable" :title="statusMessage || 'AI 助手未配置，请联系管理员'" type="warning" :closable="false" show-icon />
+      <el-alert
+        v-if="statusLoaded && !aiAvailable"
+        :title="statusMessage || 'AI 助手未配置，请联系管理员'"
+        type="warning"
+        :closable="false"
+        show-icon
+      />
 
       <template v-else>
         <div v-if="samples.length" class="ai-samples">
@@ -78,7 +84,13 @@ public class UserScript {
           <span v-else-if="upstreamLoaded" class="form-text text-muted">暂无上游调试数据，本次生成不携带</span>
         </div>
 
-        <el-input type="textarea" v-model="requirement" :rows="3" placeholder="例如：给 JSON 数组的每条记录增加 processed 标记和处理时间戳，时间戳用当前毫秒值" @keydown.enter.exact.prevent="generateCode" />
+        <el-input
+          type="textarea"
+          v-model="requirement"
+          :rows="3"
+          placeholder="例如：给 JSON 数组的每条记录增加 processed 标记和处理时间戳，时间戳用当前毫秒值"
+          @keydown.enter.exact.prevent="generateCode"
+        />
 
         <div class="ai-assistant-actions">
           <el-button type="primary" size="small" :loading="generating" @click="generateCode">生成代码</el-button>
@@ -295,7 +307,7 @@ const loadAssistantStatus = async () => {
     statusMessage.value = status.message || '';
     if (status.available) {
       const assistants = await aiService.listAssistants();
-      const current = assistants.find((item) => item.id === ASSISTANT_ID);
+      const current = assistants.find(item => item.id === ASSISTANT_ID);
       samples.value = current?.samplePrompts || [];
     }
   } catch (error) {
@@ -306,12 +318,12 @@ const loadAssistantStatus = async () => {
   }
 };
 
-const applySample = (sample) => {
+const applySample = sample => {
   requirement.value = sample;
 };
 
 // 去掉回复中的 Java 代码块，说明区只保留文字，避免与代码预览重复
-const cleanExplanation = (text) => {
+const cleanExplanation = text => {
   if (!text) return '';
   return text.replace(/```(?:java|Java|JAVA)?[\s\S]*?```/g, '').trim();
 };
@@ -389,20 +401,20 @@ defineExpose({ saveConfig });
 .form-control {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   font-size: 14px;
   font-family: 'Courier New', monospace;
 }
 
 .form-control:focus {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   outline: none;
   box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
 }
 
 .form-text {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-top: 4px;
 }
@@ -422,9 +434,9 @@ defineExpose({ saveConfig });
 .ai-assistant {
   margin-top: 16px;
   padding: 12px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
-  background-color: #fafafa;
+  background-color: var(--el-fill-color-lighter);
 }
 
 .ai-assistant-header {
@@ -436,7 +448,7 @@ defineExpose({ saveConfig });
 
 .ai-assistant-title {
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .ai-assistant-back {
@@ -468,7 +480,7 @@ defineExpose({ saveConfig });
 }
 
 .text-danger {
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 
 .ai-assistant-actions {
@@ -480,7 +492,7 @@ defineExpose({ saveConfig });
 .ai-explanation {
   margin-top: 12px;
   font-size: 13px;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .ai-explanation-title {
@@ -499,7 +511,7 @@ defineExpose({ saveConfig });
 
 .ai-code-preview {
   background-color: #f5f5f5;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
   padding: 10px;
   margin: 0;

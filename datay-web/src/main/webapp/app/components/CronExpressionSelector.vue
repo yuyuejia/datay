@@ -729,7 +729,7 @@ const cancelSelection = () => {
 .preset-group-title {
   font-size: 13px;
   font-weight: 600;
-  color: #606266;
+  color: var(--el-text-color-regular);
   margin-bottom: 8px;
 }
 
@@ -743,8 +743,8 @@ const cancelSelection = () => {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  border: 1px solid #dcdfe6;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
   background: #fff;
   padding: 6px 10px;
   cursor: pointer;
@@ -752,13 +752,13 @@ const cancelSelection = () => {
 }
 
 .preset-item:hover {
-  border-color: var(--el-color-primary, #409eff);
-  color: var(--el-color-primary, #409eff);
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
 }
 
 .preset-item.active {
-  border-color: var(--el-color-primary, #409eff);
-  background: var(--el-color-primary-light-9, #ecf5ff);
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 
 .preset-item-label {
@@ -767,7 +767,7 @@ const cancelSelection = () => {
 
 .preset-item-value {
   font-size: 11px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   margin-top: 2px;
 }
 
@@ -781,13 +781,13 @@ const cancelSelection = () => {
   flex: 0 0 auto;
   width: 64px;
   font-size: 13px;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .cron-tab-header {
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--el-border-color-light);
   margin-bottom: 12px;
 }
 
@@ -797,17 +797,17 @@ const cancelSelection = () => {
   border-bottom: 2px solid transparent;
   padding: 6px 14px;
   font-size: 14px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   cursor: pointer;
 }
 
 .cron-tab-btn:hover {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
 }
 
 .cron-tab-btn.active {
-  color: var(--el-color-primary, #409eff);
-  border-bottom-color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
+  border-bottom-color: var(--el-color-primary);
 }
 
 .field-tabs {
@@ -821,7 +821,7 @@ const cancelSelection = () => {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border-right: 1px solid #e4e7ed;
+  border-right: 1px solid var(--el-border-color-light);
   padding-right: 8px;
 }
 
@@ -831,19 +831,19 @@ const cancelSelection = () => {
   border-radius: 4px;
   padding: 6px 16px;
   font-size: 13px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   text-align: left;
   cursor: pointer;
 }
 
 .field-tab-btn:hover {
-  color: var(--el-color-primary, #409eff);
-  background: #f5f7fa;
+  color: var(--el-color-primary);
+  background: var(--el-fill-color-light);
 }
 
 .field-tab-btn.active {
-  color: var(--el-color-primary, #409eff);
-  background: var(--el-color-primary-light-5, #d9ecff);
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-5, var(--el-color-primary-light-8));
 }
 
 .field-tab-body {
@@ -864,23 +864,23 @@ const cancelSelection = () => {
 
 .type-btn {
   background: #fff;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   padding: 4px 12px;
   font-size: 13px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   cursor: pointer;
 }
 
 .type-btn:hover {
-  color: var(--el-color-primary, #409eff);
-  border-color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
 }
 
 .type-btn.active {
   color: #fff;
-  border-color: var(--el-color-primary, #409eff);
-  background: var(--el-color-primary, #409eff);
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
 }
 
 .field-detail {
@@ -905,7 +905,7 @@ const cancelSelection = () => {
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   cursor: pointer;
   margin: 0;
 }
@@ -916,7 +916,7 @@ const cancelSelection = () => {
 
 .detail-text {
   font-size: 13px;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .detail-select {
@@ -926,8 +926,8 @@ const cancelSelection = () => {
 .cron-result {
   margin-top: 16px;
   padding: 12px;
-  background: #f5f7fa;
-  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  border-radius: 4px;
 }
 
 .cron-result-row {
@@ -943,22 +943,22 @@ const cancelSelection = () => {
 .cron-result-label {
   flex: 0 0 auto;
   font-size: 13px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .cron-result-value {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
   font-size: 14px;
   font-weight: 600;
 }
 
 .cron-result-desc {
   font-size: 13px;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .cron-result-error {
   font-size: 12px;
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 </style>

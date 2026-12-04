@@ -314,12 +314,12 @@ onMounted(async () => {
   width: 28px;
   height: 32px;
   padding: 0;
-  color: var(--dashboard-filter-text, #606266);
+  color: var(--dashboard-filter-text, var(--el-text-color-regular));
   cursor: pointer;
   background: var(--dashboard-filter-bg, rgb(255 255 255 / 82%));
   border: 1px solid var(--dashboard-border, rgb(0 0 0 / 8%));
   border-right: none;
-  border-radius: 8px 0 0 8px;
+  border-radius: 4px 0 0 4px;
   opacity: 0.65;
   transition:
     opacity 0.15s ease,
@@ -363,7 +363,7 @@ onMounted(async () => {
 }
 
 .dashboard-viewer-title {
-  color: var(--dashboard-text, #303133);
+  color: var(--dashboard-text, var(--el-text-color-primary));
   font-size: 18px;
   font-weight: 600;
 }

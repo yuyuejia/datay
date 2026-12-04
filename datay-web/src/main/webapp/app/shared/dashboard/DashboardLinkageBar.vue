@@ -41,31 +41,31 @@ const emit = defineEmits<{ clear: [] }>();
 }
 
 .dashboard-linkage-source {
-  color: #409eff;
+  color: var(--el-color-primary);
   font-weight: 600;
 }
 
 .dashboard-linkage-condition {
   overflow: hidden;
-  color: #303133;
+  color: var(--el-text-color-primary);
   text-overflow: ellipsis;
 }
 
 .dashboard-linkage-count {
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .dashboard-linkage-clear {
   padding: 2px 8px;
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 12px;
   cursor: pointer;
-  background: #ecf5ff;
+  background: var(--el-color-primary-light-9);
   border: none;
   border-radius: 999px;
 }
 
 .dashboard-linkage-clear:hover {
-  background: #d9ecff;
+  background: var(--el-color-primary-light-8);
 }
 </style>

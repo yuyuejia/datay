@@ -190,7 +190,7 @@
 
 .api-code {
   font-size: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .header-actions {
@@ -208,13 +208,13 @@
 
 .kpi-card {
   background: #fff;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
   padding: 18px 20px;
 }
 
 .kpi-label {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   margin-bottom: 8px;
 }
@@ -222,22 +222,22 @@
 .kpi-value {
   font-size: 28px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .kpi-value.success {
-  color: #67c23a;
+  color: var(--el-color-success);
 }
 
 .kpi-value.danger {
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 
 .chart-card,
 .log-card {
   background: #fff;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
   padding: 16px 20px;
 }
 
@@ -275,12 +275,12 @@
 
 .http-status {
   margin-left: 6px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 
 .error-text {
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 
 .detail-pre {
@@ -293,7 +293,7 @@
 }
 
 .error-pre {
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 
 .ml-2 {

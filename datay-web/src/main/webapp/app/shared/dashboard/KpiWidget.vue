@@ -128,7 +128,7 @@ const valueStyle = computed(() => ({ ...resolved.value.valueStyle, ...ruleStyle.
   gap: 6px;
   min-width: 0;
   overflow: hidden;
-  color: var(--dashboard-kpi-caption, #909399);
+  color: var(--dashboard-kpi-caption, var(--el-text-color-secondary));
   font-size: 13px;
   line-height: 1.2;
 }
@@ -158,7 +158,7 @@ const valueStyle = computed(() => ({ ...resolved.value.valueStyle, ...ruleStyle.
 
 .kpi-widget-value {
   overflow: hidden;
-  color: var(--dashboard-kpi-value, #303133);
+  color: var(--dashboard-kpi-value, var(--el-text-color-primary));
   font-size: 32px;
   font-weight: 600;
   line-height: 1.1;
@@ -168,7 +168,7 @@ const valueStyle = computed(() => ({ ...resolved.value.valueStyle, ...ruleStyle.
 
 .kpi-widget-unit {
   flex: 0 0 auto;
-  color: var(--dashboard-kpi-caption, #909399);
+  color: var(--dashboard-kpi-caption, var(--el-text-color-secondary));
   font-size: 14px;
   white-space: nowrap;
 }

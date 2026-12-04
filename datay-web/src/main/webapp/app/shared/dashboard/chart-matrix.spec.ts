@@ -375,8 +375,8 @@ describe('chart configuration matrix', () => {
 
     expect(option.series[0].data).toEqual([0, 70, 70]);
     expect(option.series[1].data.map((item: any) => item.value)).toEqual([100, 30, 50]);
-    expect(option.series[1].data[1].itemStyle.color).toBe('#f56c6c');
-    expect(option.series[1].data[2].itemStyle.color).toBe('#67c23a');
+    expect(option.series[1].data[1].itemStyle.color).toBe('#dc2626');
+    expect(option.series[1].data[2].itemStyle.color).toBe('#16a34a');
   });
 
   it('桑基图与关系图生成节点和连线', () => {

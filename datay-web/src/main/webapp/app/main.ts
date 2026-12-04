@@ -3,6 +3,7 @@ import { createPinia, storeToRefs } from 'pinia';
 import ElementPlus from 'element-plus';
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
 import 'element-plus/dist/index.css';
+import '../content/scss/theme.scss';
 
 import App from './app.vue';
 import router from './router';

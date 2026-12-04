@@ -310,7 +310,7 @@
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: 4px;
   filter: drop-shadow(0 4px 10px rgba(47, 125, 246, 0.35));
 }
 

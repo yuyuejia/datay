@@ -232,7 +232,7 @@ const formatValue = (value: unknown) => {
 .data-map-detail-name {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -251,7 +251,7 @@ const formatValue = (value: unknown) => {
 }
 
 .data-map-detail-primary-key {
-  color: #e6a23c;
+  color: var(--el-color-warning);
 }
 
 .data-map-detail-relations {
@@ -265,18 +265,18 @@ const formatValue = (value: unknown) => {
   align-items: center;
   gap: 8px;
   padding: 8px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   cursor: pointer;
 }
 
 .data-map-detail-relation:hover {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   background: #f0f7ff;
 }
 
 .data-map-detail-relation-label {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   flex: 0 0 auto;
 }
@@ -287,11 +287,11 @@ const formatValue = (value: unknown) => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .data-map-detail-relation-type {
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 11px;
   margin-right: 4px;
 }

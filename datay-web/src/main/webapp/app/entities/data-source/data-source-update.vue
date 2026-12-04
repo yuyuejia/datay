@@ -11,9 +11,17 @@
             <el-input name="description" id="data-source-description" data-cy="description" v-model="v$.description.$model" />
           </el-form-item>
           <el-form-item label="Type">
-            <el-select name="type" id="data-source-type" data-cy="type" v-model="dataSource.type" @change="onTypeChange" :disabled="!!dataSource.id" placeholder="请选择数据库类型">
-            <el-option v-for="dbType in dbTypes" :key="dbType.name" :value="dbType.name" :label="dbType.displayName" />
-          </el-select>
+            <el-select
+              name="type"
+              id="data-source-type"
+              data-cy="type"
+              v-model="dataSource.type"
+              @change="onTypeChange"
+              :disabled="!!dataSource.id"
+              placeholder="请选择数据库类型"
+            >
+              <el-option v-for="dbType in dbTypes" :key="dbType.name" :value="dbType.name" :label="dbType.displayName" />
+            </el-select>
           </el-form-item>
           <el-form-item v-if="showDriverUpload" label="JDBC 驱动">
             <div class="driver-upload-row">
@@ -56,29 +64,47 @@
             <small class="text-muted d-block">简易模式自动生成 JDBC URL，自定义模式手动填写 JDBC URL</small>
           </el-form-item>
           <el-form-item v-if="showFileField" label="文件路径">
-            <el-input name="filePath" id="data-source-file-path" data-cy="filePath" placeholder="留空表示内存数据库，例如 /data/analytics.duckdb" v-model="filePath" @input="updateUrl" />
+            <el-input
+              name="filePath"
+              id="data-source-file-path"
+              data-cy="filePath"
+              placeholder="留空表示内存数据库，例如 /data/analytics.duckdb"
+              v-model="filePath"
+              @input="updateUrl"
+            />
             <small class="text-muted">无需填写主机、端口、用户名和密码</small>
           </el-form-item>
           <el-form-item label="Url">
-            <el-input name="url" id="data-source-url" data-cy="url" v-model="dataSource.url" :disabled="hasConnectionModes || urlMode === 'simple'" />
+            <el-input
+              name="url"
+              id="data-source-url"
+              data-cy="url"
+              v-model="dataSource.url"
+              :disabled="hasConnectionModes || urlMode === 'simple'"
+            />
           </el-form-item>
           <div class="form-row" v-if="showNetworkFields">
             <el-form-item class="col-md-8" :label="hostLabel">
-            <el-input name="hostname" id="data-source-hostname" data-cy="hostname" v-model="dataSource.hostname" @input="updateUrl" />
-          </el-form-item>
+              <el-input name="hostname" id="data-source-hostname" data-cy="hostname" v-model="dataSource.hostname" @input="updateUrl" />
+            </el-form-item>
             <el-form-item class="col-md-4" label="端口">
-            <el-input name="port" id="data-source-port" data-cy="port" v-model="dataSource.port" @input="updateUrl" />
-          </el-form-item>
+              <el-input name="port" id="data-source-port" data-cy="port" v-model="dataSource.port" @input="updateUrl" />
+            </el-form-item>
           </div>
           <template v-if="formConfig.databaseEnabled && urlMode === 'simple'">
             <el-form-item v-if="hasIdentifierTypes" label="连接标识类型">
-            <el-select name="oracleIdentifierType" id="data-source-oracle-identifier-type" v-model="oracleIdentifierType" @change="onOracleIdentifierTypeChange">
-              <el-option v-for="idType in identifierTypes" :key="idType.value" :value="idType.value" :label="idType.label" />
-            </el-select>
-          </el-form-item>
+              <el-select
+                name="oracleIdentifierType"
+                id="data-source-oracle-identifier-type"
+                v-model="oracleIdentifierType"
+                @change="onOracleIdentifierTypeChange"
+              >
+                <el-option v-for="idType in identifierTypes" :key="idType.value" :value="idType.value" :label="idType.label" />
+              </el-select>
+            </el-form-item>
             <el-form-item :label="databaseLabel">
-            <el-input name="database" id="data-source-database" data-cy="database" v-model="dataSource.database" @input="updateUrl" />
-          </el-form-item>
+              <el-input name="database" id="data-source-database" data-cy="database" v-model="dataSource.database" @input="updateUrl" />
+            </el-form-item>
           </template>
           <el-form-item v-if="requiresCredentials" label="Username">
             <el-input
@@ -114,9 +140,21 @@
               <div v-if="extraParamRows.length === 0" class="extra-params-empty">暂无扩展参数</div>
               <div v-for="(row, index) in extraParamRows" :key="index" class="extra-param-row">
                 <div class="extra-param-main">
-                  <el-input class="extra-param-key" v-model="row.key" placeholder="参数名" :readonly="!!effectiveExtraParamsTemplate.find(t => t.key === row.key)" />
+                  <el-input
+                    class="extra-param-key"
+                    v-model="row.key"
+                    placeholder="参数名"
+                    :readonly="!!effectiveExtraParamsTemplate.find(t => t.key === row.key)"
+                  />
                   <el-input class="extra-param-value" v-model="row.value" :placeholder="row.label || '参数值'" />
-                  <el-button class="extra-param-remove" type="danger" plain @click="removeExtraParam(index)" :disabled="!!row.required" title="删除参数">
+                  <el-button
+                    class="extra-param-remove"
+                    type="danger"
+                    plain
+                    @click="removeExtraParam(index)"
+                    :disabled="!!row.required"
+                    title="删除参数"
+                  >
                     <font-awesome-icon icon="trash"></font-awesome-icon>
                   </el-button>
                 </div>
@@ -132,10 +170,22 @@
           <el-button id="cancel-save" data-cy="entityCreateCancelButton" @click="previousState()">
             <font-awesome-icon icon="ban"></font-awesome-icon>&nbsp;<span>取消</span>
           </el-button>
-          <el-button type="primary" native-type="submit" id="save-entity" data-cy="entityCreateSaveButton" :disabled="v$.$invalid || isSaving">
+          <el-button
+            type="primary"
+            native-type="submit"
+            id="save-entity"
+            data-cy="entityCreateSaveButton"
+            :disabled="v$.$invalid || isSaving"
+          >
             <font-awesome-icon icon="save"></font-awesome-icon>&nbsp;<span>保存</span>
           </el-button>
-          <el-button type="info" id="test-connection" data-cy="testConnectionButton" @click="testConnection" :disabled="testConnectionDisabled">
+          <el-button
+            type="info"
+            id="test-connection"
+            data-cy="testConnectionButton"
+            @click="testConnection"
+            :disabled="testConnectionDisabled"
+          >
             <font-awesome-icon icon="plug"></font-awesome-icon>&nbsp;
             <span v-if="isTestingConnection">测试中...</span>
             <span v-else>测试连接</span>
@@ -149,8 +199,8 @@
 <style scoped>
 .connection-mode-option {
   flex: 1;
-  border: 2px solid #e9ecef;
-  border-radius: 6px;
+  border: 2px solid var(--el-border-color-light);
+  border-radius: 4px;
   padding: 8px 12px;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -158,17 +208,17 @@
 }
 
 .connection-mode-option:hover {
-  border-color: #007bff;
+  border-color: var(--el-color-primary);
 }
 
 .connection-mode-option.selected {
-  border-color: #007bff;
+  border-color: var(--el-color-primary);
   background-color: #e7f1ff;
 }
 
 .connection-mode-label {
   font-weight: 600;
-  color: #212529;
+  color: var(--el-text-color-primary);
 }
 
 .driver-upload-row {
@@ -194,15 +244,15 @@
 .extra-params-empty {
   font-size: 12px;
   line-height: 32px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .extra-param-row {
   padding: 8px 10px;
   margin-bottom: 8px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
-  background-color: #fafafa;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  background-color: var(--el-fill-color-lighter);
 }
 
 .extra-param-main {
@@ -221,11 +271,11 @@
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.5;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .extra-param-required {
   margin-right: 6px;
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 </style>

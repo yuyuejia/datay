@@ -320,7 +320,7 @@ onBeforeUnmount(() => {
 .dv-tag-remove {
   margin-left: 4px;
   padding: 0;
-  color: #409eff;
+  color: var(--el-color-primary);
   background: none;
   border: none;
   cursor: pointer;
@@ -338,7 +338,7 @@ onBeforeUnmount(() => {
 
 .dv-empty {
   padding: 8px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   text-align: center;
 }
@@ -356,13 +356,13 @@ onBeforeUnmount(() => {
 }
 
 .dv-option-selected {
-  color: #409eff;
+  color: var(--el-color-primary);
   background: #f5f9ff;
 }
 
 .dv-option-create {
-  color: #409eff;
-  border-bottom: 1px dashed #e4e7ed;
+  color: var(--el-color-primary);
+  border-bottom: 1px dashed var(--el-border-color-light);
 }
 
 .dv-check {
@@ -381,8 +381,8 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 4px 8px;
-  border-top: 1px solid #e9ecef;
-  background: #fafafa;
+  border-top: 1px solid var(--el-border-color-light);
+  background: var(--el-fill-color-lighter);
   font-size: 12px;
 }
 
@@ -401,6 +401,6 @@ onBeforeUnmount(() => {
 
 .dv-total {
   margin-left: auto;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 </style>

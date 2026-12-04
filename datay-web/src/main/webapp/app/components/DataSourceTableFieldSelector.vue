@@ -60,19 +60,15 @@
             <el-table-column width="56" align="center">
               <template #header>选择</template>
               <template #default="{ row }">
-                <el-checkbox
-                  v-if="props.multiple"
-                  :model-value="isFieldSelected(row)"
-                  @click.stop
-                  @change="val => toggleField(row, val)"
-                />
+                <el-checkbox v-if="props.multiple" :model-value="isFieldSelected(row)" @click.stop @change="val => toggleField(row, val)" />
                 <el-radio
                   v-else
                   :model-value="isFieldSelected(row) ? row.name : null"
                   :value="row.name"
                   @click.stop
                   @change="() => selectSingleField(row)"
-                ><span /></el-radio>
+                  ><span
+                /></el-radio>
               </template>
             </el-table-column>
             <el-table-column prop="name" label="字段名" min-width="200" show-overflow-tooltip />
@@ -132,7 +128,8 @@ const fetchFields = async () => {
 
       // 当字段数据加载完成后，设置已选中的字段
       if (props.multiple) {
-        selectedFieldObjects.value = props.selectedFields?.filter(selected => fields.value.some(field => field.name === selected.name)) || [];
+        selectedFieldObjects.value =
+          props.selectedFields?.filter(selected => fields.value.some(field => field.name === selected.name)) || [];
       } else if (props.selectedField) {
         const field = fields.value.find(f => f.name === props.selectedField);
         if (field) {
@@ -245,7 +242,7 @@ const removeField = (field: any) => {
   gap: 4px;
   min-height: 32px;
   padding: 3px 4px 3px 8px;
-  border: 1px solid var(--el-border-color, #dcdfe6);
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   background: var(--el-fill-color-blank, #fff);
   cursor: pointer;
@@ -253,11 +250,11 @@ const removeField = (field: any) => {
 }
 
 .field-multi-input:hover {
-  border-color: var(--el-border-color-hover, #c0c4cc);
+  border-color: var(--el-border-color-hover, var(--el-text-color-placeholder));
 }
 
 .field-multi-placeholder {
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--el-text-color-placeholder);
   font-size: 14px;
   line-height: 24px;
 }
@@ -268,17 +265,17 @@ const removeField = (field: any) => {
   flex: none;
   height: auto;
   border: 0;
-  border-left: 1px solid var(--el-border-color, #dcdfe6);
+  border-left: 1px solid var(--el-border-color);
   border-radius: 0 3px 3px 0;
-  background: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-text-color-regular, #606266);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
 }
 
 .field-multi-input-btn:hover,
 .field-multi-input-btn:focus {
-  border-color: var(--el-border-color, #dcdfe6);
-  background: var(--el-fill-color, #f0f2f5);
-  color: var(--el-color-primary, #409eff);
+  border-color: var(--el-border-color);
+  background: var(--el-fill-color);
+  color: var(--el-color-primary);
 }
 
 .field-selector-body {
@@ -294,7 +291,7 @@ const removeField = (field: any) => {
   justify-content: center;
   gap: 8px;
   padding: 40px 0;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
@@ -316,7 +313,7 @@ const removeField = (field: any) => {
 }
 
 .field-selector-selected {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -338,15 +335,15 @@ const removeField = (field: any) => {
 }
 
 .field-selector-table :deep(.el-table__body tr.is-selected > td.el-table__cell) {
-  background-color: var(--el-color-primary-light-9, #ecf5ff);
+  background-color: var(--el-color-primary-light-9);
 }
 
 .field-type {
   display: inline-block;
   padding: 0 6px;
   border-radius: 3px;
-  background-color: var(--el-fill-color, #f0f2f5);
-  color: var(--el-text-color-secondary, #909399);
+  background-color: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 18px;
 }

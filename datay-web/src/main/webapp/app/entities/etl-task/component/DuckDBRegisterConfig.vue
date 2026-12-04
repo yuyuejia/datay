@@ -3,20 +3,20 @@
     <div>
       <!-- 数据源选择 -->
       <el-form-item label="数据源">
-      <DataSourceSelector
+        <DataSourceSelector
           type="source"
           :datasourceId="formData.sourceId"
           :schema="formData.schema"
           @selected="handleDataSourceSelected"
         />
         <small class="form-text text-muted"> 选择要注册到DuckDB的外部数据源 </small>
-    </el-form-item>
+      </el-form-item>
 
       <!-- 数据源别名 -->
       <el-form-item label="数据源别名">
-      <el-input id="alias" name="alias" v-model="formData.alias" placeholder="请输入数据源在DuckDB中的别名" required />
+        <el-input id="alias" name="alias" v-model="formData.alias" placeholder="请输入数据源在DuckDB中的别名" required />
         <small class="form-text text-muted"> 数据源在DuckDB中的别名，用于后续SQL查询中引用 </small>
-    </el-form-item>
+      </el-form-item>
     </div>
 
     <!-- 操作按钮 -->
@@ -226,7 +226,7 @@ defineExpose({ saveConfig });
   background-color: #f8f9fa;
   padding: 15px;
   border-radius: 4px;
-  border-left: 4px solid #007bff;
+  border-left: 4px solid var(--el-color-primary);
 }
 
 .data-source-info p {
@@ -235,6 +235,6 @@ defineExpose({ saveConfig });
 
 .form-text {
   font-size: 12px;
-  color: #6c757d;
+  color: var(--el-text-color-secondary);
 }
 </style>

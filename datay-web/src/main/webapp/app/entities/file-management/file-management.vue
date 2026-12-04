@@ -21,12 +21,9 @@
         </span>
         <template v-else>
           <span class="crumb-sep">/</span>
-          <a
-            v-if="index < breadcrumbs.length - 1"
-            class="crumb-link"
-            href="javascript:void(0)"
-            @click="navigateTo(crumb.path)"
-          >{{ crumb.name }}</a>
+          <a v-if="index < breadcrumbs.length - 1" class="crumb-link" href="javascript:void(0)" @click="navigateTo(crumb.path)">{{
+            crumb.name
+          }}</a>
           <span v-else class="crumb-current">{{ crumb.name }}</span>
         </template>
       </template>
@@ -45,11 +42,7 @@
       <el-table :data="files" style="width: 100%">
         <el-table-column label="名称" min-width="300">
           <template #default="scope">
-            <div
-              class="d-flex align-items-center"
-              :class="{ 'clickable': scope.row.isDirectory }"
-              @click="clickItem(scope.row)"
-            >
+            <div class="d-flex align-items-center" :class="{ clickable: scope.row.isDirectory }" @click="clickItem(scope.row)">
               <font-awesome-icon
                 :icon="getFileIcon(scope.row)"
                 :class="scope.row.isDirectory ? 'text-warning' : 'text-muted'"
@@ -74,29 +67,9 @@
         <el-table-column label="操作" width="140" fixed="right">
           <template #default="scope">
             <div class="btn-group">
-              <el-button
-                v-if="!scope.row.isDirectory"
-                @click="handleDownload(scope.row)"
-                size="small"
-                type="primary"
-              >
-                下载
-              </el-button>
-              <el-button
-                v-if="scope.row.isDirectory"
-                @click="navigateTo(scope.row.path)"
-                size="small"
-                type="primary"
-              >
-                进入
-              </el-button>
-              <el-button
-                @click="handleDelete(scope.row)"
-                size="small"
-                type="danger"
-              >
-                删除
-              </el-button>
+              <el-button v-if="!scope.row.isDirectory" @click="handleDownload(scope.row)" size="small" type="primary"> 下载 </el-button>
+              <el-button v-if="scope.row.isDirectory" @click="navigateTo(scope.row.path)" size="small" type="primary"> 进入 </el-button>
+              <el-button @click="handleDelete(scope.row)" size="small" type="danger"> 删除 </el-button>
             </div>
           </template>
         </el-table-column>
@@ -107,25 +80,18 @@
       <div class="modal-body">
         <div class="mb-3">
           <label class="form-label">当前路径</label>
-          <el-input :value="currentPath || '(根目录)'" disabled/>
+          <el-input :value="currentPath || '(根目录)'" disabled />
         </div>
         <div class="mb-3">
           <label class="form-label">选择文件</label>
-          <el-upload
-            :auto-upload="false"
-            :limit="1"
-            :on-change="onFileChange"
-            :on-remove="onFileRemove"
-          >
+          <el-upload :auto-upload="false" :limit="1" :on-change="onFileChange" :on-remove="onFileRemove">
             <el-button>浏览</el-button>
           </el-upload>
         </div>
       </div>
       <template #modal-footer>
         <el-button @click="showUploadModal = false">取消</el-button>
-        <el-button type="primary" :disabled="!selectedFile" @click="handleUpload">
-          确认上传
-        </el-button>
+        <el-button type="primary" :disabled="!selectedFile" @click="handleUpload"> 确认上传 </el-button>
       </template>
     </app-modal>
 
@@ -133,24 +99,24 @@
       <div class="modal-body">
         <div class="mb-3">
           <label class="form-label">当前路径</label>
-          <el-input :value="currentPath || '(根目录)'" disabled/>
+          <el-input :value="currentPath || '(根目录)'" disabled />
         </div>
         <div class="mb-3">
           <label class="form-label">目录名称</label>
-          <el-input v-model="newDirName" placeholder="请输入目录名称" @keyup.enter="handleMkdir" clearable/>
+          <el-input v-model="newDirName" placeholder="请输入目录名称" @keyup.enter="handleMkdir" clearable />
         </div>
       </div>
       <template #modal-footer>
         <el-button @click="showMkdirModal = false">取消</el-button>
-        <el-button type="primary" :disabled="!newDirName.trim()" @click="handleMkdir">
-          确认创建
-        </el-button>
+        <el-button type="primary" :disabled="!newDirName.trim()" @click="handleMkdir"> 确认创建 </el-button>
       </template>
     </app-modal>
 
     <app-modal v-model="showDeleteDialog" title="确认删除" size="md">
       <div class="modal-body">
-        <p>确定要删除 {{ pendingDeleteFile?.isDirectory ? '目录' : '文件' }} <strong>"{{ pendingDeleteFile?.name }}"</strong> 吗？</p>
+        <p>
+          确定要删除 {{ pendingDeleteFile?.isDirectory ? '目录' : '文件' }} <strong>"{{ pendingDeleteFile?.name }}"</strong> 吗？
+        </p>
         <p v-if="pendingDeleteFile?.isDirectory" class="text-muted mb-0">目录内所有内容将被一并删除</p>
       </div>
       <template #modal-footer>
@@ -173,7 +139,7 @@
   background: transparent;
   padding: 4px 0;
   font-size: 0.9rem;
-  color: #6c757d;
+  color: var(--el-text-color-secondary);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -181,32 +147,36 @@
 }
 .crumb-home {
   cursor: pointer;
-  color: #6c757d;
+  color: var(--el-text-color-secondary);
   padding: 2px 4px;
   border-radius: 4px;
-  transition: color 0.15s, background-color 0.15s;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
 }
 .crumb-home:hover {
   color: #0d6efd;
-  background-color: #e9ecef;
+  background-color: var(--el-border-color-light);
 }
 .crumb-sep {
   color: #adb5bd;
 }
 .crumb-link {
-  color: #6c757d;
+  color: var(--el-text-color-secondary);
   text-decoration: none;
   padding: 2px 4px;
   border-radius: 4px;
-  transition: color 0.15s, background-color 0.15s;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
 }
 .crumb-link:hover {
   color: #0d6efd;
-  background-color: #e9ecef;
+  background-color: var(--el-border-color-light);
   text-decoration: none;
 }
 .crumb-current {
-  color: #212529;
+  color: var(--el-text-color-primary);
   font-weight: 500;
 }
 </style>

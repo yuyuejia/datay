@@ -16,13 +16,13 @@
       <el-input id="viewId" name="viewId" v-model="formData.viewId" placeholder="URL 中 view= 参数的值" />
     </el-form-item>
     <el-form-item label="单页拉取条数">
-      <el-input-number :controls="false"  id="pageSize" name="pageSize" v-model="formData.pageSize" ::min="1" ::max="500" />
+      <el-input-number :controls="false" id="pageSize" name="pageSize" v-model="formData.pageSize" ::min="1" ::max="500" />
     </el-form-item>
     <el-form-item label="同步模式">
       <el-select id="incrColumn" name="incrColumn" v-model="formData.incrColumn" placeholder="全量同步">
-            <el-option value="last_modified_time" label="增量同步（按最后更新时间）" />
-            <el-option value="created_time" label="增量同步（按创建时间）" />
-          </el-select>
+        <el-option value="last_modified_time" label="增量同步（按最后更新时间）" />
+        <el-option value="created_time" label="增量同步（按创建时间）" />
+      </el-select>
     </el-form-item>
   </el-form>
 </template>
@@ -84,12 +84,12 @@ defineExpose({ saveConfig });
 .form-control {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   font-size: 14px;
 }
 .form-control:focus {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   outline: none;
   box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
 }

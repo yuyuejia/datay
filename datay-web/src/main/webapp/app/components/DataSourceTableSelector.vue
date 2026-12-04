@@ -297,7 +297,7 @@ const clearSingleSelection = () => {
   gap: 4px;
   min-height: 32px;
   padding: 3px 4px 3px 8px;
-  border: 1px solid var(--el-border-color, #dcdfe6);
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   background: var(--el-fill-color-blank, #fff);
   cursor: pointer;
@@ -305,7 +305,7 @@ const clearSingleSelection = () => {
 }
 
 .table-multi-input:hover {
-  border-color: var(--el-border-color-hover, #c0c4cc);
+  border-color: var(--el-border-color-hover, var(--el-text-color-placeholder));
 }
 
 .table-multi-input .el-tag {
@@ -313,7 +313,7 @@ const clearSingleSelection = () => {
 }
 
 .table-multi-placeholder {
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--el-text-color-placeholder);
   font-size: 14px;
   line-height: 24px;
 }
@@ -324,17 +324,17 @@ const clearSingleSelection = () => {
   flex: none;
   height: auto;
   border: 0;
-  border-left: 1px solid var(--el-border-color, #dcdfe6);
+  border-left: 1px solid var(--el-border-color);
   border-radius: 0 3px 3px 0;
-  background: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-text-color-regular, #606266);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
 }
 
 .table-multi-input-btn:hover,
 .table-multi-input-btn:focus {
-  border-color: var(--el-border-color, #dcdfe6);
-  background: var(--el-fill-color, #f0f2f5);
-  color: var(--el-color-primary, #409eff);
+  border-color: var(--el-border-color);
+  background: var(--el-fill-color);
+  color: var(--el-color-primary);
 }
 
 .table-selector-body {
@@ -355,7 +355,7 @@ const clearSingleSelection = () => {
 }
 
 .table-selector-selected {
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -377,7 +377,7 @@ const clearSingleSelection = () => {
 }
 
 .table-selector-hint {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   text-align: center;
 }

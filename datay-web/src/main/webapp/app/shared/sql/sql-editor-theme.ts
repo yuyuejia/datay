@@ -18,49 +18,49 @@ export const sqlEditorLightTheme: Extension = [
   EditorView.theme(
     {
       '&': {
-        color: '#303133',
+        color: '#0f172a',
         backgroundColor: '#ffffff',
         fontSize: '13px',
       },
       '.cm-content': {
-        caretColor: '#409eff',
+        caretColor: '#2563eb',
         fontFamily: "'Menlo', 'Monaco', 'Courier New', monospace",
       },
       '.cm-cursor, .cm-dropCursor': {
-        borderLeftColor: '#409eff',
+        borderLeftColor: '#2563eb',
       },
       '.cm-content::selection': {
-        backgroundColor: '#a0cfff',
-        color: '#1f2937',
+        backgroundColor: '#bfd6fe',
+        color: '#0f172a',
       },
       '.cm-content ::selection': {
-        backgroundColor: '#a0cfff',
-        color: '#1f2937',
+        backgroundColor: '#bfd6fe',
+        color: '#0f172a',
       },
       '.cm-gutters': {
-        backgroundColor: '#f5f7fa',
-        color: '#a8abb2',
+        backgroundColor: '#f8fafc',
+        color: '#94a3b8',
         border: 'none',
-        borderRight: '1px solid #e4e7ed',
+        borderRight: '1px solid #e6ebf3',
       },
       '.cm-activeLine': {
-        backgroundColor: '#f5f7fa',
+        backgroundColor: '#f8fafc',
       },
       '.cm-activeLineGutter': {
-        backgroundColor: '#eef1f6',
-        color: '#606266',
+        backgroundColor: '#eef2f7',
+        color: '#475569',
       },
       '.cm-foldPlaceholder': {
-        backgroundColor: '#eef1f6',
-        border: '1px solid #dcdfe6',
-        color: '#909399',
+        backgroundColor: '#eef2f7',
+        border: '1px solid #e6ebf3',
+        color: '#64748b',
       },
       '.cm-scroller': {
         fontFamily: "'Menlo', 'Monaco', 'Courier New', monospace",
         lineHeight: '1.5',
       },
       '.cm-tooltip': {
-        border: '1px solid #e4e7ed',
+        border: '1px solid #e6ebf3',
         backgroundColor: '#ffffff',
       },
     },

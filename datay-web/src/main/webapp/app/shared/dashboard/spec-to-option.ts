@@ -1020,7 +1020,7 @@ export function buildEchartsOption(
       baseData.push(Math.min(before, after));
       valueData.push({
         value: Math.abs(value),
-        itemStyle: { color: value >= 0 ? '#67c23a' : '#f56c6c' },
+        itemStyle: { color: value >= 0 ? '#16a34a' : '#dc2626' },
       });
       cumulative = after;
     }

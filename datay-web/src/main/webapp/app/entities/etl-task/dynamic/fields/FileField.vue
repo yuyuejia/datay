@@ -139,7 +139,7 @@ const formatSize = (size: number) => {
 }
 
 .file-picker-path {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   word-break: break-all;
 }
@@ -149,7 +149,7 @@ const formatSize = (size: number) => {
   align-items: center;
   justify-content: center;
   height: 420px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   gap: 8px;
 }
 
@@ -160,11 +160,11 @@ const formatSize = (size: number) => {
 }
 
 .file-picker-icon {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
 }
 
 .file-clear {
   cursor: pointer;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 </style>

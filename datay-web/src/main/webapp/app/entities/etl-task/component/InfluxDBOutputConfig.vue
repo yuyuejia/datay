@@ -78,7 +78,7 @@ defineExpose({ saveConfig });
 
 <style scoped>
 .form-text {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-top: 4px;
 }

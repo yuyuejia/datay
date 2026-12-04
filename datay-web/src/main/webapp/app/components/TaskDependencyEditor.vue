@@ -124,7 +124,7 @@ const updateDependency = (index: number, patch: Partial<ITaskDependencyFormItem>
 .task-dependency-editor {
   margin-top: 20px;
   padding-top: 16px;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 
 .task-dependency-header {
@@ -137,15 +137,15 @@ const updateDependency = (index: number, patch: Partial<ITaskDependencyFormItem>
 .task-dependency-tip {
   margin: 8px 0 12px;
   font-size: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .task-dependency-loading,
 .task-dependency-empty {
   padding: 12px;
   border-radius: 4px;
-  background: #f5f7fa;
-  color: #909399;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 
@@ -168,7 +168,7 @@ const updateDependency = (index: number, patch: Partial<ITaskDependencyFormItem>
 
 .task-dependency-unit {
   font-size: 13px;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .task-dependency-option-name {
@@ -177,6 +177,6 @@ const updateDependency = (index: number, patch: Partial<ITaskDependencyFormItem>
 
 .task-dependency-option-meta {
   font-size: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 </style>

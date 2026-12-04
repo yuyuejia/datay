@@ -342,7 +342,7 @@
 .tree-panel {
   width: 280px;
   min-width: 240px;
-  border-right: 1px solid #e4e7ed;
+  border-right: 1px solid var(--el-border-color-light);
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -350,7 +350,7 @@
 
 .tree-header {
   padding: 10px 12px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--el-border-color-light);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -381,17 +381,17 @@
   margin-bottom: 4px;
   border-radius: 4px;
   font-size: 14px;
-  color: #303133;
+  color: var(--el-text-color-primary);
   cursor: pointer;
 }
 
 .tree-shortcut:hover {
-  background: #f5f7fa;
+  background: var(--el-fill-color-light);
 }
 
 .tree-shortcut.active {
-  background: #ecf5ff;
-  color: #409eff;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 
 .custom-tree-node {
@@ -408,7 +408,7 @@
 }
 
 .folder-icon {
-  color: #e6a23c;
+  color: var(--el-color-warning);
 }
 
 .tree-node-actions {

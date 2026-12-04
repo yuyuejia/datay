@@ -296,8 +296,8 @@ const formatTime = (value?: string) => {
   gap: 4px;
   margin-bottom: 18px;
   padding: 12px 14px;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
   background: #f8fafc;
 }
 
@@ -310,7 +310,7 @@ const formatTime = (value?: string) => {
 }
 
 .source-icon {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 
 .source-url {
@@ -323,7 +323,7 @@ const formatTime = (value?: string) => {
 
 .form-tip {
   margin-top: 4px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -331,21 +331,21 @@ const formatTime = (value?: string) => {
 .form-tip code {
   padding: 1px 4px;
   border-radius: 3px;
-  background: #f2f3f5;
-  color: #409eff;
+  background: var(--el-fill-color);
+  color: var(--el-color-primary);
 }
 
 .last-run-card,
 .empty-run {
   margin-top: 18px;
   padding: 12px 14px;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
   background: #fff;
 }
 
 .empty-run {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   text-align: center;
 }
@@ -366,25 +366,25 @@ const formatTime = (value?: string) => {
 
 .last-run-title {
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .last-run-meta {
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 13px;
 }
 
 .meta-label {
   margin-right: 4px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .last-run-message {
   margin-top: 8px;
   padding: 8px 10px;
-  border-radius: 6px;
-  background: #f5f7fa;
-  color: #606266;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
   font-size: 12px;
   white-space: pre-wrap;
 }

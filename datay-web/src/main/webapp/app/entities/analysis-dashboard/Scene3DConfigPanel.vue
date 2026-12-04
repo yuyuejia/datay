@@ -236,7 +236,7 @@ function removePoi(index: number): void {
 }
 
 .scene3d-config-hint {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -255,7 +255,7 @@ function removePoi(index: number): void {
 
 .scene3d-config label {
   margin-top: 4px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 12px;
 }
 
@@ -284,7 +284,7 @@ function removePoi(index: number): void {
   align-items: center;
   justify-content: space-between;
   margin-top: 4px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 12px;
 }
 
@@ -313,9 +313,9 @@ function removePoi(index: number): void {
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  background: #f7f9fc;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
 }
 
 .scene3d-poi-head {

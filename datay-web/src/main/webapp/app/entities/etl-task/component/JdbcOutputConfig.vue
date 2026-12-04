@@ -1,12 +1,7 @@
 <template>
   <el-form name="editForm" label-position="top">
     <el-form-item label="目标数据源">
-      <DataSourceSelector
-        type="target"
-        :datasourceId="formData.sourceId"
-        :schema="formData.schema"
-        @selected="handleDataSourceSelected"
-      />
+      <DataSourceSelector type="target" :datasourceId="formData.sourceId" :schema="formData.schema" @selected="handleDataSourceSelected" />
     </el-form-item>
     <el-form-item label="目标表名">
       <el-input id="table" name="table" v-model="formData.table" placeholder="请输入目标表名" required />
@@ -16,10 +11,10 @@
     </el-form-item>
     <el-form-item label="写入模式">
       <el-select v-model="formData.model">
-            <el-option value="append" label="追加写入 (append)" />
-            <el-option value="overwrite" label="覆盖写入 (overwrite)" />
-            <el-option value="update" label="更新写入 (update)" />
-          </el-select>
+        <el-option value="append" label="追加写入 (append)" />
+        <el-option value="overwrite" label="覆盖写入 (overwrite)" />
+        <el-option value="update" label="更新写入 (update)" />
+      </el-select>
       <small class="form-text text-muted"> append: 追加数据; overwrite: 清空后写入; update: 根据主键更新 </small>
     </el-form-item>
     <el-form-item label="字段映射">
@@ -68,7 +63,7 @@ const addMapping = () => {
   formData.header_map.push({ source: '', target: '' });
 };
 
-const removeMapping = (index) => {
+const removeMapping = index => {
   formData.header_map.splice(index, 1);
 };
 
@@ -94,17 +89,17 @@ defineExpose({ saveConfig });
 .form-control {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   font-size: 14px;
 }
 .form-control:focus {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   outline: none;
   box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
 }
 .form-text {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-top: 4px;
 }
@@ -113,10 +108,10 @@ defineExpose({ saveConfig });
   text-align: right;
 }
 .mapping-container {
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
   padding: 12px;
-  background-color: #fafafa;
+  background-color: var(--el-fill-color-lighter);
 }
 .mapping-row {
   display: flex;
@@ -128,20 +123,20 @@ defineExpose({ saveConfig });
   flex: 1;
 }
 .mapping-arrow {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-weight: bold;
 }
 .btn-remove {
   padding: 4px 10px;
-  border: 1px solid #f56c6c;
+  border: 1px solid var(--el-color-danger);
   background: #fff;
-  color: #f56c6c;
+  color: var(--el-color-danger);
   border-radius: 4px;
   cursor: pointer;
   font-size: 12px;
 }
 .btn-remove:hover {
-  background: #f56c6c;
+  background: var(--el-color-danger);
   color: #fff;
 }
 </style>

@@ -18,24 +18,24 @@
 /* 看板大屏主题变量：只作用于带有 dashboard-theme-* 的看板容器，不影响编辑页面。 */
 .dashboard-theme-light {
   --dashboard-surface: #fff;
-  --dashboard-surface-muted: #f5f7fa;
-  --dashboard-background: #f5f7fa;
-  --dashboard-text: #303133;
-  --dashboard-text-secondary: #909399;
-  --dashboard-text-placeholder: #c0c4cc;
-  --dashboard-border: #f0f0f0;
-  --dashboard-border-strong: #e4e7ed;
+  --dashboard-surface-muted: var(--el-fill-color-light);
+  --dashboard-background: var(--el-fill-color-light);
+  --dashboard-text: var(--el-text-color-primary);
+  --dashboard-text-secondary: var(--el-text-color-secondary);
+  --dashboard-text-placeholder: var(--el-text-color-placeholder);
+  --dashboard-border: var(--el-border-color-lighter);
+  --dashboard-border-strong: var(--el-border-color-light);
   --dashboard-shadow: 0 1px 4px rgb(0 0 0 / 8%);
   --dashboard-filter-bg: #fff;
-  --dashboard-filter-text: #606266;
-  --dashboard-filter-separator: #909399;
+  --dashboard-filter-text: var(--el-text-color-regular);
+  --dashboard-filter-separator: var(--el-text-color-secondary);
   --dashboard-letterbox: #e9edf3;
-  --dashboard-grid-line: rgb(64 158 255 / 24%);
-  --dashboard-grid-line-secondary: rgb(64 158 255 / 14%);
-  --dashboard-kpi-value: #303133;
-  --dashboard-kpi-caption: #909399;
-  --dashboard-error-bg: #fef0f0;
-  --dashboard-error-text: #f56c6c;
+  --dashboard-grid-line: rgb(37 99 235 / 24%);
+  --dashboard-grid-line-secondary: rgb(37 99 235 / 14%);
+  --dashboard-kpi-value: var(--el-text-color-primary);
+  --dashboard-kpi-caption: var(--el-text-color-secondary);
+  --dashboard-error-bg: var(--el-color-danger-light-9);
+  --dashboard-error-text: var(--el-color-danger);
 }
 
 .dashboard-theme-dark {

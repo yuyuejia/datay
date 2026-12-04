@@ -57,7 +57,7 @@ describe('chart-style', () => {
     expect(option.series[0].itemStyle).toMatchObject({ color: '#00ff00' });
   });
 
-  it('未配置主题序列色时回落到内置科技色板', () => {
+  it('未配置主题序列色时回落到内置主题色板', () => {
     const option = baseOption();
     applyChartStyle(option, {
       chartType: 'bar',
@@ -66,8 +66,8 @@ describe('chart-style', () => {
       dark: true,
     });
 
-    expect(option.color).toContain('#2fa8ff');
-    expect((option.series[0].itemStyle as any).color.colorStops[0].color).toBe('#2fa8ff');
+    expect(option.color).toContain('#2563eb');
+    expect((option.series[0].itemStyle as any).color.colorStops[0].color).toBe('#2563eb');
   });
 
   it('简约风默认不渐变、不发光', () => {

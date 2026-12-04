@@ -1,30 +1,23 @@
 <script setup>
-import { computed, markRaw, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import { Background } from "@vue-flow/background";
-import { Controls } from "@vue-flow/controls";
-import { MiniMap } from "@vue-flow/minimap";
-import { MarkerType, VueFlow, useVueFlow } from "@vue-flow/core";
-import { ElMessageBox } from "element-plus";
-import { useAlertService } from "@/shared/alert/alert.service";
-import DagJobService from "./dag-job.service";
-import ETLTaskDirectoryService from "@/entities/etl-task/etl-task-directory.service";
-import JobNode from "./dag-job-node.vue";
+import { computed, markRaw, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { Background } from '@vue-flow/background';
+import { Controls } from '@vue-flow/controls';
+import { MiniMap } from '@vue-flow/minimap';
+import { MarkerType, VueFlow, useVueFlow } from '@vue-flow/core';
+import { ElMessageBox } from 'element-plus';
+import { useAlertService } from '@/shared/alert/alert.service';
+import DagJobService from './dag-job.service';
+import ETLTaskDirectoryService from '@/entities/etl-task/etl-task-directory.service';
+import JobNode from './dag-job-node.vue';
 
-import "@vue-flow/core/dist/style.css";
-import "@vue-flow/core/dist/theme-default.css";
-import "@vue-flow/controls/dist/style.css";
-import "@vue-flow/minimap/dist/style.css";
-import "@vue-flow/node-resizer/dist/style.css";
+import '@vue-flow/core/dist/style.css';
+import '@vue-flow/core/dist/theme-default.css';
+import '@vue-flow/controls/dist/style.css';
+import '@vue-flow/minimap/dist/style.css';
+import '@vue-flow/node-resizer/dist/style.css';
 
-const {
-  onInit,
-  onConnect,
-  onNodeDoubleClick,
-  addEdges,
-  addNodes,
-  removeNodes,
-} = useVueFlow();
+const { onInit, onConnect, onNodeDoubleClick, addEdges, addNodes, removeNodes } = useVueFlow();
 
 const dagJobService = new DagJobService();
 const etlTaskDirectoryService = new ETLTaskDirectoryService();
@@ -35,55 +28,37 @@ const router = useRouter();
 
 const isEditMode = computed(() => !!route.params.jobId);
 
-const dagJob = ref({ jobName: "", cron: "" });
+const dagJob = ref({ jobName: '', cron: '' });
 const nodes = ref([]);
 const edges = ref([]);
 const vueFlowInstance = ref(null);
 const candidates = ref([]);
-const searchKeyword = ref("");
+const searchKeyword = ref('');
 const isCandidateLoading = ref(false);
 const taskDirectories = ref([]);
 
 const nodeTypes = { job: markRaw(JobNode) };
 
-const typeOrder = [
-  "DAG",
-  "ETL",
-  "DATASET",
-  "SQL",
-  "DATA_QUALITY",
-  "SHELL",
-  "SPARK",
-  "FLINK",
-  "DEMO",
-];
+const typeOrder = ['DAG', 'ETL', 'DATASET', 'SQL', 'DATA_QUALITY', 'SHELL', 'SPARK', 'FLINK', 'DEMO'];
 const typeLabels = {
-  DAG: "任务编排",
-  ETL: "批量任务",
-  DATASET: "数据集任务",
-  SQL: "SQL 任务",
-  DATA_QUALITY: "质检任务",
-  SHELL: "Shell 脚本任务",
-  SPARK: "Spark 任务",
-  FLINK: "Flink 任务",
-  DEMO: "演示任务",
+  DAG: '任务编排',
+  ETL: '批量任务',
+  DATASET: '数据集任务',
+  SQL: 'SQL 任务',
+  DATA_QUALITY: '质检任务',
+  SHELL: 'Shell 脚本任务',
+  SPARK: 'Spark 任务',
+  FLINK: 'Flink 任务',
+  DEMO: '演示任务',
 };
 
-const jobTypeLabel = (type) =>
-  typeLabels[type] || (type ? `${type} 任务` : "-");
+const jobTypeLabel = type => typeLabels[type] || (type ? `${type} 任务` : '-');
 
-const isOnlineJob = (job) =>
-  String(job?.status || "").toUpperCase() === "ONLINE";
+const isOnlineJob = job => String(job?.status || '').toUpperCase() === 'ONLINE';
 
-const currentJobId = computed(() =>
-  route.params.jobId ? String(route.params.jobId) : null,
-);
+const currentJobId = computed(() => (route.params.jobId ? String(route.params.jobId) : null));
 
-const availableCandidates = computed(() =>
-  candidates.value.filter(
-    (job) => !currentJobId.value || String(job.id) !== currentJobId.value,
-  ),
-);
+const availableCandidates = computed(() => candidates.value.filter(job => !currentJobId.value || String(job.id) !== currentJobId.value));
 
 const candidateMap = computed(() => {
   const map = {};
@@ -99,14 +74,14 @@ const groupedCandidates = computed(() => {
   for (const job of availableCandidates.value) {
     if (
       keyword &&
-      !String(job.jobName || "")
+      !String(job.jobName || '')
         .toLowerCase()
         .includes(keyword) &&
       !String(job.id).toLowerCase().includes(keyword)
     ) {
       continue;
     }
-    const g = job.type || "OTHER";
+    const g = job.type || 'OTHER';
     if (!map[g]) {
       map[g] = [];
     }
@@ -120,7 +95,7 @@ const groupedCandidates = computed(() => {
     if (ib === -1) return -1;
     return ia - ib;
   });
-  return sortedGroups.map((group) => ({
+  return sortedGroups.map(group => ({
     type: group,
     label: jobTypeLabel(group),
     jobs: map[group],
@@ -133,7 +108,7 @@ const loadCandidates = async () => {
     const data = await dagJobService.retrieveCandidates();
     candidates.value = data || [];
   } catch (error) {
-    console.error("获取可选任务失败", error);
+    console.error('获取可选任务失败', error);
     alertService.showHttpError(error.response);
   } finally {
     isCandidateLoading.value = false;
@@ -142,7 +117,7 @@ const loadCandidates = async () => {
 
 const buildNodeFromJob = (job, position, layout) => ({
   id: String(job.id),
-  type: "job",
+  type: 'job',
   position: position || {
     x: Math.round(Math.random() * 400),
     y: Math.round(Math.random() * 300),
@@ -150,55 +125,47 @@ const buildNodeFromJob = (job, position, layout) => ({
   data: {
     jobId: String(job.id),
     label: layout && layout.label ? layout.label : job.jobName,
-    jobType: job.type || "JOB",
-    status: job.status || "OFFLINE",
-    cron: job.cron || "",
+    jobType: job.type || 'JOB',
+    status: job.status || 'OFFLINE',
+    cron: job.cron || '',
     onDelete: deleteNode,
   },
 });
 
-const parseContextToGraph = (jobContext) => {
+const parseContextToGraph = jobContext => {
   if (!jobContext) {
     return;
   }
   let flow = null;
   try {
-    flow = typeof jobContext === "string" ? JSON.parse(jobContext) : jobContext;
+    flow = typeof jobContext === 'string' ? JSON.parse(jobContext) : jobContext;
   } catch (error) {
-    console.error("解析编排内容失败", error);
-    alertService.showError("编排内容解析失败，可能已被其他方式修改");
+    console.error('解析编排内容失败', error);
+    alertService.showError('编排内容解析失败，可能已被其他方式修改');
     return;
   }
   const layoutMap = {};
   for (const item of flow.nodeLayout || []) {
     layoutMap[String(item.jobId)] = item;
   }
-  const nodeList = (flow.jobs || []).map((jobRef) => {
+  const nodeList = (flow.jobs || []).map(jobRef => {
     const layout = layoutMap[String(jobRef.id)];
     const candidate = candidateMap.value[String(jobRef.id)] || {
       id: jobRef.id,
     };
     const proxy = { ...candidate, id: jobRef.id };
-    return buildNodeFromJob(
-      proxy,
-      layout
-        ? { x: Number(layout.xAxis) || 0, y: Number(layout.yAxis) || 0 }
-        : null,
-      layout,
-    );
+    return buildNodeFromJob(proxy, layout ? { x: Number(layout.xAxis) || 0, y: Number(layout.yAxis) || 0 } : null, layout);
   });
   const edgeList = (flow.jobDepends || [])
-    .map((dep) => ({
+    .map(dep => ({
       id: `${dep.parentJobCode}->${dep.childJobCode}`,
       source: String(dep.parentJobCode),
       target: String(dep.childJobCode),
       markerEnd: { type: MarkerType.ArrowClosed },
     }))
     .filter(
-      (edge) =>
-        nodeList.some((node) => node.id === edge.source) &&
-        nodeList.some((node) => node.id === edge.target) &&
-        edge.source !== edge.target,
+      edge =>
+        nodeList.some(node => node.id === edge.source) && nodeList.some(node => node.id === edge.target) && edge.source !== edge.target,
     );
   nodes.value = nodeList;
   edges.value = edgeList;
@@ -207,7 +174,7 @@ const parseContextToGraph = (jobContext) => {
 const directoryTreeOptions = computed(() => {
   const byParent = new Map();
   taskDirectories.value.forEach(directory => {
-    const parentId = directory.parentId || "";
+    const parentId = directory.parentId || '';
     if (!byParent.has(parentId)) {
       byParent.set(parentId, []);
     }
@@ -216,32 +183,32 @@ const directoryTreeOptions = computed(() => {
   const build = parentId =>
     (byParent.get(parentId) || [])
       .slice()
-      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || String(a.name || "").localeCompare(String(b.name || "")))
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || String(a.name || '').localeCompare(String(b.name || '')))
       .map(directory => {
         const children = build(directory.id);
         return {
           id: directory.id,
-          label: directory.name || "",
+          label: directory.name || '',
           children: children.length ? children : undefined,
         };
       });
-  return build("");
+  return build('');
 });
 
 const loadTaskDirectories = async () => {
   try {
-    const res = await etlTaskDirectoryService.retrieve("DAG");
+    const res = await etlTaskDirectoryService.retrieve('DAG');
     taskDirectories.value = res.data || [];
   } catch (error) {
-    console.error("获取编排目录失败", error);
+    console.error('获取编排目录失败', error);
   }
 };
 
 const loadDagJob = async () => {
   if (!route.params.jobId) {
     dagJob.value = {
-      jobName: "",
-      cron: "",
+      jobName: '',
+      cron: '',
       directoryId: route.query.directoryId ? String(route.query.directoryId) : null,
     };
     nodes.value = [];
@@ -253,7 +220,7 @@ const loadDagJob = async () => {
     dagJob.value = res;
     parseContextToGraph(res.jobContext);
   } catch (error) {
-    console.error("获取编排任务失败", error);
+    console.error('获取编排任务失败', error);
     alertService.showHttpError(error.response);
   }
 };
@@ -274,23 +241,23 @@ watch(
   },
 );
 
-onInit((instance) => {
+onInit(instance => {
   vueFlowInstance.value = instance;
 });
 
 const onDragStart = (event, job) => {
-  event.dataTransfer.setData("text/plain", JSON.stringify(job));
-  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData('text/plain', JSON.stringify(job));
+  event.dataTransfer.effectAllowed = 'move';
 };
 
-const onDragOver = (event) => {
+const onDragOver = event => {
   event.preventDefault();
-  event.dataTransfer.dropEffect = "move";
+  event.dataTransfer.dropEffect = 'move';
 };
 
-const onDrop = async (event) => {
+const onDrop = async event => {
   event.preventDefault();
-  const jobJson = event.dataTransfer.getData("text/plain");
+  const jobJson = event.dataTransfer.getData('text/plain');
   if (!jobJson) {
     return;
   }
@@ -298,10 +265,10 @@ const onDrop = async (event) => {
   try {
     job = JSON.parse(jobJson);
   } catch (error) {
-    console.error("拖拽数据解析失败", error);
+    console.error('拖拽数据解析失败', error);
     return;
   }
-  if (nodes.value.some((node) => node.id === String(job.id))) {
+  if (nodes.value.some(node => node.id === String(job.id))) {
     alertService.showError(`任务「${job.jobName}」已在画布中`);
     return;
   }
@@ -309,11 +276,11 @@ const onDrop = async (event) => {
     try {
       await ElMessageBox.confirm(
         `任务「${job.jobName}」已经上线，加入任务编排后会与原有调度重复执行（同一任务可能被执行两次）。是否仍要加入？`,
-        "任务已上线",
+        '任务已上线',
         {
-          type: "warning",
-          confirmButtonText: "仍要加入",
-          cancelButtonText: "取消",
+          type: 'warning',
+          confirmButtonText: '仍要加入',
+          cancelButtonText: '取消',
         },
       );
     } catch {
@@ -321,10 +288,7 @@ const onDrop = async (event) => {
     }
   }
   let position = { x: 0, y: 0 };
-  if (
-    vueFlowInstance.value &&
-    typeof vueFlowInstance.value.screenToFlowCoordinate === "function"
-  ) {
+  if (vueFlowInstance.value && typeof vueFlowInstance.value.screenToFlowCoordinate === 'function') {
     position = vueFlowInstance.value.screenToFlowCoordinate({
       x: event.clientX,
       y: event.clientY,
@@ -350,9 +314,7 @@ const hasCycle = (nodeList, edgeList) => {
     adj[edge.source].push(edge.target);
     indegree[edge.target]++;
   }
-  const queue = nodeList
-    .filter((node) => indegree[node.id] === 0)
-    .map((node) => node.id);
+  const queue = nodeList.filter(node => indegree[node.id] === 0).map(node => node.id);
   let visited = 0;
   while (queue.length) {
     const current = queue.shift();
@@ -367,29 +329,17 @@ const hasCycle = (nodeList, edgeList) => {
   return visited < nodeList.length;
 };
 
-onConnect((connection) => {
-  if (
-    !connection.source ||
-    !connection.target ||
-    connection.source === connection.target
-  ) {
+onConnect(connection => {
+  if (!connection.source || !connection.target || connection.source === connection.target) {
     return;
   }
-  if (
-    edges.value.some(
-      (edge) =>
-        edge.source === connection.source && edge.target === connection.target,
-    )
-  ) {
-    alertService.showError("该依赖关系已存在");
+  if (edges.value.some(edge => edge.source === connection.source && edge.target === connection.target)) {
+    alertService.showError('该依赖关系已存在');
     return;
   }
-  const tentative = [
-    ...edges.value,
-    { source: connection.source, target: connection.target },
-  ];
+  const tentative = [...edges.value, { source: connection.source, target: connection.target }];
   if (hasCycle(nodes.value, tentative)) {
-    alertService.showError("连线会形成环，DAG 不允许存在循环依赖");
+    alertService.showError('连线会形成环，DAG 不允许存在循环依赖');
     return;
   }
   addEdges({
@@ -399,11 +349,11 @@ onConnect((connection) => {
   });
 });
 
-const deleteNode = (nodeId) => {
+const deleteNode = nodeId => {
   removeNodes([nodeId]);
 };
 
-onNodeDoubleClick((event) => {
+onNodeDoubleClick(event => {
   showJobDetail(event.node);
 });
 
@@ -411,7 +361,7 @@ const detailEntity = ref(null);
 const detailJob = ref(null);
 const isDetailLoading = ref(false);
 
-const showJobDetail = async (node) => {
+const showJobDetail = async node => {
   const jobId = node.data && node.data.jobId;
   if (!jobId) {
     return;
@@ -422,7 +372,7 @@ const showJobDetail = async (node) => {
     const res = await dagJobService.find(jobId);
     detailJob.value = res;
   } catch (error) {
-    console.error("获取任务详情失败", error);
+    console.error('获取任务详情失败', error);
     alertService.showHttpError(error.response);
   } finally {
     isDetailLoading.value = false;
@@ -440,20 +390,20 @@ const openNestedDagDesign = () => {
     return;
   }
   const target = router.resolve({
-    name: "DagJobDesign",
+    name: 'DagJobDesign',
     params: { jobId: detailJob.value.id },
   });
-  window.open(target.href, "_blank", "noopener");
+  window.open(target.href, '_blank', 'noopener');
 };
 
 const buildJobContext = () => {
-  const jobs = nodes.value.map((node) => ({ id: String(node.id) }));
-  const jobDepends = edges.value.map((edge) => ({
+  const jobs = nodes.value.map(node => ({ id: String(node.id) }));
+  const jobDepends = edges.value.map(edge => ({
     parentJobCode: String(edge.source),
     childJobCode: String(edge.target),
     lastInterval: 0,
   }));
-  const nodeLayout = nodes.value.map((node) => ({
+  const nodeLayout = nodes.value.map(node => ({
     jobId: String(node.id),
     label: node.data.label,
     xAxis: node.position.x,
@@ -464,15 +414,15 @@ const buildJobContext = () => {
 
 const saveDagJob = async () => {
   if (!dagJob.value.jobName || !dagJob.value.jobName.trim()) {
-    alertService.showError("请输入编排名称");
+    alertService.showError('请输入编排名称');
     return;
   }
   if (nodes.value.length === 0) {
-    alertService.showError("请至少拖入一个任务节点");
+    alertService.showError('请至少拖入一个任务节点');
     return;
   }
   if (hasCycle(nodes.value, edges.value)) {
-    alertService.showError("当前流程存在环，DAG 不允许循环依赖");
+    alertService.showError('当前流程存在环，DAG 不允许循环依赖');
     return;
   }
   const jobContext = buildJobContext();
@@ -481,36 +431,35 @@ const saveDagJob = async () => {
       const entity = {
         ...dagJob.value,
         jobName: dagJob.value.jobName.trim(),
-        cron: dagJob.value.cron || "",
-        type: "DAG",
+        cron: dagJob.value.cron || '',
+        type: 'DAG',
         directoryId: dagJob.value.directoryId || null,
         jobContext,
         updateTime: new Date(),
       };
       await dagJobService.update(entity);
-      alertService.showSuccess("编排保存成功");
+      alertService.showSuccess('编排保存成功');
     } else {
       const entity = {
         jobName: dagJob.value.jobName.trim(),
-        jobGroup: "datafusion",
-        type: "DAG",
-        cron: dagJob.value.cron || "",
-        status: "OFFLINE",
+        jobGroup: 'datafusion',
+        type: 'DAG',
+        cron: dagJob.value.cron || '',
+        status: 'OFFLINE',
         directoryId: dagJob.value.directoryId || null,
         jobContext,
         createTime: new Date(),
         updateTime: new Date(),
       };
       const res = await dagJobService.create(entity);
-      alertService.showSuccess("编排创建成功");
-      router.push({ name: "DagJobDesign", params: { jobId: res.id } });
+      alertService.showSuccess('编排创建成功');
+      router.push({ name: 'DagJobDesign', params: { jobId: res.id } });
     }
   } catch (error) {
-    console.error("保存编排失败", error);
+    console.error('保存编排失败', error);
     alertService.showHttpError(error.response);
   }
 };
-
 </script>
 
 <template>
@@ -526,12 +475,7 @@ const saveDagJob = async () => {
       <div class="header-form">
         <div class="form-item">
           <label class="field-label">编排名称</label>
-          <input
-            type="text"
-            class="form-control"
-            v-model="dagJob.jobName"
-            placeholder="请输入编排名称"
-          />
+          <input type="text" class="form-control" v-model="dagJob.jobName" placeholder="请输入编排名称" />
         </div>
         <div class="form-item">
           <label class="field-label">所属目录</label>
@@ -549,9 +493,7 @@ const saveDagJob = async () => {
         </div>
       </div>
       <div class="header-actions">
-        <span class="design-tip"
-          >从左侧拖入任务或其他编排并连线即构成依赖（A → B 表示 A 完成后执行 B）</span
-        >
+        <span class="design-tip">从左侧拖入任务或其他编排并连线即构成依赖（A → B 表示 A 完成后执行 B）</span>
         <el-button type="primary" @click="saveDagJob">
           <font-awesome-icon icon="save" class="mr-1" />
           <span>保存</span>
@@ -561,30 +503,17 @@ const saveDagJob = async () => {
     <div class="main-container">
       <div class="sidebar">
         <div class="sidebar-search">
-          <input
-            type="text"
-            class="search-input"
-            v-model="searchKeyword"
-            placeholder="搜索任务 / 编排名称或 ID"
-          />
+          <input type="text" class="search-input" v-model="searchKeyword" placeholder="搜索任务 / 编排名称或 ID" />
         </div>
         <div v-if="isCandidateLoading" class="text-center text-muted p-2">
           <font-awesome-icon icon="spinner" spin></font-awesome-icon>
           <span>加载任务...</span>
         </div>
         <div v-else-if="groupedCandidates.length === 0" class="sidebar-empty">
-          {{
-            searchKeyword
-              ? "无匹配任务"
-              : "暂无可编排任务，请先创建任务或任务编排"
-          }}
+          {{ searchKeyword ? '无匹配任务' : '暂无可编排任务，请先创建任务或任务编排' }}
         </div>
         <div v-else class="sidebar-tree">
-          <div
-            v-for="group in groupedCandidates"
-            :key="group.type"
-            class="sidebar-group"
-          >
+          <div v-for="group in groupedCandidates" :key="group.type" class="sidebar-group">
             <div class="sidebar-group-header">
               <span class="sidebar-group-name">{{ group.label }}</span>
               <span class="sidebar-group-count">{{ group.jobs.length }}</span>
@@ -599,12 +528,7 @@ const saveDagJob = async () => {
                 @dragstart="onDragStart($event, job)"
               >
                 <span class="draggable-name">{{ job.jobName }}</span>
-                <span
-                  v-if="isOnlineJob(job)"
-                  class="online-badge"
-                  title="该任务已上线，加入编排后会与原有调度重复执行"
-                  >已上线</span
-                >
+                <span v-if="isOnlineJob(job)" class="online-badge" title="该任务已上线，加入编排后会与原有调度重复执行">已上线</span>
               </div>
             </div>
           </div>
@@ -626,9 +550,7 @@ const saveDagJob = async () => {
           <MiniMap />
           <Controls />
         </VueFlow>
-        <div v-if="nodes.length === 0" class="canvas-empty-tip">
-          从左侧拖拽任务或任务编排到此处，拖拽节点间连线设置执行依赖
-        </div>
+        <div v-if="nodes.length === 0" class="canvas-empty-tip">从左侧拖拽任务或任务编排到此处，拖拽节点间连线设置执行依赖</div>
       </div>
     </div>
 
@@ -643,39 +565,22 @@ const saveDagJob = async () => {
         </div>
         <template v-else-if="detailJob">
           <el-descriptions :column="2" border size="small">
-            <el-descriptions-item label="ID">{{
-              detailJob.id
-            }}</el-descriptions-item>
-            <el-descriptions-item label="类型">{{
-              jobTypeLabel(detailJob.type)
-            }}</el-descriptions-item>
-            <el-descriptions-item label="状态">{{
-              detailJob.status || "OFFLINE"
-            }}</el-descriptions-item>
-            <el-descriptions-item label="Cron">{{
-              detailJob.cron || "未设置"
-            }}</el-descriptions-item>
+            <el-descriptions-item label="ID">{{ detailJob.id }}</el-descriptions-item>
+            <el-descriptions-item label="类型">{{ jobTypeLabel(detailJob.type) }}</el-descriptions-item>
+            <el-descriptions-item label="状态">{{ detailJob.status || 'OFFLINE' }}</el-descriptions-item>
+            <el-descriptions-item label="Cron">{{ detailJob.cron || '未设置' }}</el-descriptions-item>
           </el-descriptions>
           <div class="detail-context">
             <label class="detail-context-label">任务配置：</label>
-            <pre class="detail-context-pre">{{
-              detailJob.jobContext || "无"
-            }}</pre>
+            <pre class="detail-context-pre">{{ detailJob.jobContext || '无' }}</pre>
           </div>
         </template>
       </div>
       <template #modal-footer>
-        <el-button
-          v-if="detailJob && detailJob.type === 'DAG'"
-          type="primary"
-          plain
-          @click="openNestedDagDesign"
-        >
+        <el-button v-if="detailJob && detailJob.type === 'DAG'" type="primary" plain @click="openNestedDagDesign">
           打开子编排设计
         </el-button>
-        <el-button @click="closeDetail">
-          关闭
-        </el-button>
+        <el-button @click="closeDetail"> 关闭 </el-button>
       </template>
     </app-modal>
   </div>
@@ -694,7 +599,7 @@ const saveDagJob = async () => {
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  border-bottom: 1px solid var(--el-border-color-lighter, var(--el-border-color-light));
   background: var(--el-bg-color, #fff);
   flex-shrink: 0;
   gap: 12px;
@@ -710,21 +615,21 @@ const saveDagJob = async () => {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   text-decoration: none;
   cursor: pointer;
   font-size: 14px;
 }
 
 .back-link:hover {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
 }
 
 .header-title {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
   white-space: nowrap;
 }
 
@@ -745,7 +650,7 @@ const saveDagJob = async () => {
 
 .field-label {
   font-size: 13px;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   white-space: nowrap;
   font-weight: 500;
   height: 28px;
@@ -759,9 +664,9 @@ const saveDagJob = async () => {
   padding: 0 8px;
   font-size: 13px;
   line-height: 28px;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   background-color: var(--el-bg-color, #fff);
-  border: 1px solid var(--el-border-color, #dcdfe6);
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   outline: none;
   transition: border-color 0.2s;
@@ -769,7 +674,7 @@ const saveDagJob = async () => {
 }
 
 .form-control:focus {
-  border-color: var(--el-color-primary, #409eff);
+  border-color: var(--el-color-primary);
 }
 
 .cron-display {
@@ -777,14 +682,14 @@ const saveDagJob = async () => {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--el-color-primary, #409eff);
-  background-color: var(--el-color-light-9, #ecf5ff);
-  border-color: var(--el-color-light-5, #d9ecff);
+  color: var(--el-color-primary);
+  background-color: var(--el-color-light-9, var(--el-color-primary-light-9));
+  border-color: var(--el-color-light-5, var(--el-color-primary-light-8));
 }
 
 .cron-display:hover {
-  background-color: var(--el-color-light-7, #d9ecff);
-  border-color: var(--el-color-primary, #409eff);
+  background-color: var(--el-color-light-7, var(--el-color-primary-light-8));
+  border-color: var(--el-color-primary);
 }
 
 .header-actions {
@@ -795,7 +700,7 @@ const saveDagJob = async () => {
 
 .design-tip {
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   white-space: nowrap;
 }
 
@@ -812,9 +717,9 @@ const saveDagJob = async () => {
 
 .sidebar {
   width: 260px;
-  background-color: #f5f7fa;
+  background-color: var(--el-fill-color-light);
   padding: 12px;
-  border-right: 1px solid #e4e7ed;
+  border-right: 1px solid var(--el-border-color-light);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -826,20 +731,20 @@ const saveDagJob = async () => {
   height: 30px;
   padding: 0 8px;
   font-size: 13px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   outline: none;
   box-sizing: border-box;
 }
 
 .sidebar-search .search-input:focus {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
 }
 
 .sidebar-empty {
   padding: 16px 8px;
   font-size: 13px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   text-align: center;
 }
 
@@ -850,8 +755,8 @@ const saveDagJob = async () => {
 }
 
 .sidebar-group {
-  border: 1px solid #e4e7ed;
-  border-radius: 6px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
   background-color: #fff;
   overflow: hidden;
 }
@@ -861,22 +766,22 @@ const saveDagJob = async () => {
   align-items: center;
   justify-content: space-between;
   padding: 6px 10px;
-  background-color: #f0f2f5;
+  background-color: var(--el-fill-color);
   user-select: none;
 }
 
 .sidebar-group-name {
   font-size: 13px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .sidebar-group-count {
   font-size: 11px;
-  color: #909399;
-  background-color: #dcdfe6;
+  color: var(--el-text-color-secondary);
+  background-color: var(--el-border-color);
   padding: 1px 6px;
-  border-radius: 10px;
+  border-radius: 4px;
 }
 
 .sidebar-group-items {
@@ -891,12 +796,12 @@ const saveDagJob = async () => {
   align-items: center;
   justify-content: space-between;
   background-color: #fff;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   padding: 5px 8px;
   cursor: grab;
   border-radius: 4px;
   font-size: 13px;
-  color: #303133;
+  color: var(--el-text-color-primary);
   white-space: nowrap;
   overflow: hidden;
   transition:
@@ -905,7 +810,7 @@ const saveDagJob = async () => {
 }
 
 .draggable-component:hover {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   box-shadow: 0 2px 8px rgba(64, 158, 255, 0.15);
 }
 
@@ -921,10 +826,10 @@ const saveDagJob = async () => {
   padding: 0 5px;
   font-size: 10px;
   line-height: 16px;
-  color: #e6a23c;
-  background-color: #fdf6ec;
-  border: 1px solid #faecd8;
-  border-radius: 8px;
+  color: var(--el-color-warning);
+  background-color: var(--el-color-warning-light-9);
+  border: 1px solid var(--el-color-warning-light-7);
+  border-radius: 4px;
 }
 
 .canvas-container {
@@ -943,20 +848,20 @@ const saveDagJob = async () => {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  color: #c0c4cc;
+  color: var(--el-text-color-placeholder);
   font-size: 14px;
   pointer-events: none;
   user-select: none;
   background: rgba(255, 255, 255, 0.7);
   padding: 12px 20px;
-  border-radius: 6px;
-  border: 1px dashed #dcdfe6;
+  border-radius: 4px;
+  border: 1px dashed var(--el-border-color);
 }
 
 .cron-preview {
   margin-top: 12px;
   padding: 8px 12px;
-  background-color: #f5f7fa;
+  background-color: var(--el-fill-color-light);
   border-radius: 4px;
   font-size: 13px;
   display: flex;
@@ -965,11 +870,11 @@ const saveDagJob = async () => {
 }
 
 .cron-preview-label {
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .cron-preview-value {
-  color: #409eff;
+  color: var(--el-color-primary);
   font-family: Menlo, Monaco, Consolas, monospace;
 }
 
@@ -979,7 +884,7 @@ const saveDagJob = async () => {
 
 .detail-context-label {
   font-size: 13px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-weight: 500;
 }
 
@@ -987,8 +892,8 @@ const saveDagJob = async () => {
   margin-top: 6px;
   max-height: 260px;
   overflow: auto;
-  background-color: #f5f7fa;
-  border: 1px solid #e4e7ed;
+  background-color: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-light);
   border-radius: 4px;
   padding: 10px;
   font-size: 12px;

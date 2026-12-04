@@ -116,7 +116,7 @@ const facetTypes = computed<DataMapFacet[]>(() => props.result?.facets?.types ||
 
 const typeLabel = (type: string) => props.typeLabels?.[type] || DATA_MAP_TYPE_LABELS[type] || type;
 
-const typeColor = (type: string) => DATA_MAP_TYPE_COLORS[type] || '#909399';
+const typeColor = (type: string) => DATA_MAP_TYPE_COLORS[type] || '#64748b';
 
 const toggleType = (type: string) => {
   const next = props.selectedTypes.includes(type) ? props.selectedTypes.filter(item => item !== type) : [...props.selectedTypes, type];
@@ -141,9 +141,9 @@ const clearTypes = () => emit('types-change', []);
 .data-map-search-indexing {
   margin-bottom: 10px;
   padding: 8px 10px;
-  border-radius: 6px;
-  background: #f4f4f5;
-  color: #606266;
+  border-radius: 4px;
+  background: var(--el-fill-color-lighter);
+  color: var(--el-text-color-regular);
   font-size: 12px;
 }
 
@@ -156,7 +156,7 @@ const clearTypes = () => emit('types-change', []);
 }
 
 .data-map-search-facets-label {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 
@@ -170,13 +170,13 @@ const clearTypes = () => emit('types-change', []);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   margin-bottom: 8px;
 }
 
 .data-map-search-filtered {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 
 .data-map-search-results {
@@ -188,8 +188,8 @@ const clearTypes = () => emit('types-change', []);
 
 .data-map-search-result {
   padding: 10px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   margin-bottom: 8px;
   cursor: pointer;
   transition:
@@ -199,7 +199,7 @@ const clearTypes = () => emit('types-change', []);
 
 .data-map-search-result:hover,
 .data-map-search-result.active {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   background: #f0f7ff;
 }
 
@@ -217,11 +217,11 @@ const clearTypes = () => emit('types-change', []);
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .data-map-search-result-code {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 
@@ -231,7 +231,7 @@ const clearTypes = () => emit('types-change', []);
 
 .data-map-search-result-qualified {
   margin-top: 4px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -240,7 +240,7 @@ const clearTypes = () => emit('types-change', []);
 
 .data-map-search-result-desc {
   margin-top: 4px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -253,7 +253,7 @@ const clearTypes = () => emit('types-change', []);
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 6px;
-  color: #a8abb2;
+  color: var(--el-text-color-placeholder);
   font-size: 11px;
 }
 

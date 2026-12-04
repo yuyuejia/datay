@@ -254,12 +254,12 @@
   margin: 0;
   font-size: 20px;
   font-weight: 600;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .page-subtitle {
   font-size: 13px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .page-header-actions {
@@ -272,7 +272,7 @@
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--el-border-color-light);
   border-radius: 4px;
   overflow: hidden;
   background: #fff;
@@ -282,7 +282,7 @@
   position: relative;
   width: 300px;
   min-width: 240px;
-  border-right: 1px solid #e4e7ed;
+  border-right: 1px solid var(--el-border-color-light);
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -298,9 +298,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   background: #fff;
-  color: #606266;
+  color: var(--el-text-color-regular);
   cursor: pointer;
   transition:
     color 0.2s,
@@ -310,25 +310,25 @@
 .tree-floating-collapse {
   right: 0;
   border-right: none;
-  border-radius: 6px 0 0 6px;
+  border-radius: 4px 0 0 4px;
   box-shadow: -2px 0 8px rgb(0 0 0 / 10%);
 }
 
 .tree-floating-expand {
   left: 0;
   border-left: none;
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 4px 4px 0;
   box-shadow: 2px 0 8px rgb(0 0 0 / 10%);
 }
 
 .tree-floating-toggle:hover {
-  color: #409eff;
-  background: #ecf5ff;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 
 .tree-header {
   padding: 10px 12px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--el-border-color-light);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -347,7 +347,7 @@
 
 .tree-search {
   padding: 8px 12px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--el-border-color-light);
 }
 
 .tree-body {
@@ -385,11 +385,11 @@
 }
 
 .folder-icon {
-  color: #e6a23c;
+  color: var(--el-color-warning);
 }
 
 .task-icon {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 
 .status-dot {
@@ -400,11 +400,11 @@
 }
 
 .status-dot.status-online {
-  background: #1f9d55;
+  background: var(--el-color-success);
 }
 
 .status-dot.status-offline {
-  background: #c0c4cc;
+  background: var(--el-text-color-placeholder);
 }
 
 .status-dot.status-running {
@@ -455,14 +455,14 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   padding: 24px;
   text-align: center;
 }
 
 .empty-icon {
   font-size: 48px;
-  color: #c0c4cc;
+  color: var(--el-text-color-placeholder);
 }
 
 .empty-state p {

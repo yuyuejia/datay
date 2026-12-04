@@ -327,10 +327,10 @@
 .config-label {
   display: inline-block;
   width: 20px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 .config-keys {
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 .result-summary {
   margin-bottom: 16px;
@@ -364,11 +364,11 @@
   flex-wrap: wrap;
   padding: 10px 14px;
   margin-bottom: 12px;
-  color: #606266;
+  color: var(--el-text-color-regular);
   font-size: 13px;
-  background: #f7f8fa;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
 }
 .meta-item {
   display: inline-flex;
@@ -377,7 +377,7 @@
   min-width: 0;
 }
 .meta-label {
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 .compare-summary-grid {
   display: grid;
@@ -387,9 +387,9 @@
 }
 .summary-card {
   padding: 14px 16px;
-  background: #f7f8fa;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
@@ -400,11 +400,11 @@
 }
 .summary-label {
   margin-bottom: 6px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 .summary-value {
-  color: #303133;
+  color: var(--el-text-color-primary);
   font-size: 22px;
   font-weight: 600;
   line-height: 1.2;
@@ -425,7 +425,7 @@
 }
 .detail-table-name {
   margin-left: 8px;
-  color: #409eff;
+  color: var(--el-color-primary);
   font-weight: 400;
 }
 .detail-section-title {
@@ -441,9 +441,9 @@
 .detail-empty {
   padding: 24px;
   text-align: center;
-  color: #909399;
-  border: 1px dashed #dcdfe6;
-  border-radius: 6px;
+  color: var(--el-text-color-secondary);
+  border: 1px dashed var(--el-border-color);
+  border-radius: 4px;
 }
 .instance-id {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -456,7 +456,7 @@
   background: #0b1020;
   color: #e5e7eb;
   padding: 12px;
-  border-radius: 6px;
+  border-radius: 4px;
   white-space: pre-wrap;
   word-break: break-all;
   font-size: 12px;

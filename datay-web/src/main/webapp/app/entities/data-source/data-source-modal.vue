@@ -2,19 +2,8 @@
   <app-modal v-model="showModal" :title="modalTitle" size="lg" :close-on-backdrop="false" @hidden="handleHidden">
     <div class="modal-body">
       <div v-if="mode === 'create' && currentStep === 1" ref="browserRef" class="db-type-browser">
-        <el-tabs
-          v-model="selectedCategory"
-          tab-position="left"
-          class="db-type-tabs"
-          @tab-change="onCategoryChange"
-        >
-          <el-tab-pane
-            v-for="category in dbTypeCategories"
-            :key="category.value"
-            :label="category.label"
-            :name="category.value"
-            lazy
-          >
+        <el-tabs v-model="selectedCategory" tab-position="left" class="db-type-tabs" @tab-change="onCategoryChange">
+          <el-tab-pane v-for="category in dbTypeCategories" :key="category.value" :label="category.label" :name="category.value" lazy>
             <div class="db-type-pane-header">
               <span class="db-type-pane-title">{{ category.label }}</span>
               <span class="db-type-filter-count">共 {{ dbTypesForCategory(category.value).length }} 种</span>
@@ -44,8 +33,8 @@
         <el-form name="editForm" label-width="110px" @submit.prevent="save()">
           <div>
             <el-form-item label="名称">
-            <el-input name="name" id="data-source-name" data-cy="name" v-model="dataSource.name" />
-          </el-form-item>
+              <el-input name="name" id="data-source-name" data-cy="name" v-model="dataSource.name" />
+            </el-form-item>
             <el-form-item label="描述">
               <el-input
                 name="description"
@@ -60,31 +49,39 @@
               />
             </el-form-item>
             <el-form-item label="类型">
-            <el-select name="type" id="data-source-type" data-cy="type" v-model="dataSource.type" @change="onTypeChange" disabled placeholder="请选择数据库类型">
-            <el-option v-for="dbType in dbTypes" :key="dbType.name" :value="dbType.name" :label="dbType.displayName" />
-          </el-select>
-          </el-form-item>
-            <el-form-item v-if="showDriverUpload" label="JDBC 驱动">
-            <div class="driver-upload-row">
-              <el-tag v-if="driverInstalled" type="success" size="small">已安装</el-tag>
-              <el-tag v-else type="warning" size="small">未安装</el-tag>
-              <span class="driver-name text-muted">{{ driverDisplayName }}</span>
-              <el-upload
-                ref="driverUploadRef"
-                :auto-upload="false"
-                :multiple="true"
-                :limit="10"
-                accept=".jar"
-                :show-file-list="false"
-                :on-change="onDriverFilesSelected"
-                :on-exceed="onDriverFilesExceed"
+              <el-select
+                name="type"
+                id="data-source-type"
+                data-cy="type"
+                v-model="dataSource.type"
+                @change="onTypeChange"
+                disabled
+                placeholder="请选择数据库类型"
               >
-                <el-button type="primary" plain size="small" :loading="isUploadingDriver">选择并上传</el-button>
-              </el-upload>
-            </div>
-          </el-form-item>
+                <el-option v-for="dbType in dbTypes" :key="dbType.name" :value="dbType.name" :label="dbType.displayName" />
+              </el-select>
+            </el-form-item>
+            <el-form-item v-if="showDriverUpload" label="JDBC 驱动">
+              <div class="driver-upload-row">
+                <el-tag v-if="driverInstalled" type="success" size="small">已安装</el-tag>
+                <el-tag v-else type="warning" size="small">未安装</el-tag>
+                <span class="driver-name text-muted">{{ driverDisplayName }}</span>
+                <el-upload
+                  ref="driverUploadRef"
+                  :auto-upload="false"
+                  :multiple="true"
+                  :limit="10"
+                  accept=".jar"
+                  :show-file-list="false"
+                  :on-change="onDriverFilesSelected"
+                  :on-exceed="onDriverFilesExceed"
+                >
+                  <el-button type="primary" plain size="small" :loading="isUploadingDriver">选择并上传</el-button>
+                </el-upload>
+              </div>
+            </el-form-item>
             <el-form-item v-if="showConnectionModeSelector" label="连接方式">
-            <div class="d-flex gap-3">
+              <div class="d-flex gap-3">
                 <div
                   v-for="mode in formConfig.connectionModes"
                   :key="mode.value"
@@ -96,61 +93,79 @@
                   <small v-if="mode.description" class="text-muted d-block">{{ mode.description }}</small>
                 </div>
               </div>
-          </el-form-item>
+            </el-form-item>
             <el-form-item v-if="formConfig.network" label="连接方式">
-            <el-radio-group v-model="urlMode" @change="onUrlModeChange">
-              <el-radio-button value="simple">简易模式</el-radio-button>
-              <el-radio-button value="custom">自定义模式</el-radio-button>
-            </el-radio-group>
-            <small class="text-muted d-block">简易模式自动生成 JDBC URL，自定义模式手动填写 JDBC URL</small>
-          </el-form-item>
+              <el-radio-group v-model="urlMode" @change="onUrlModeChange">
+                <el-radio-button value="simple">简易模式</el-radio-button>
+                <el-radio-button value="custom">自定义模式</el-radio-button>
+              </el-radio-group>
+              <small class="text-muted d-block">简易模式自动生成 JDBC URL，自定义模式手动填写 JDBC URL</small>
+            </el-form-item>
             <el-form-item v-if="showFileField" label="文件路径">
-            <el-input name="filePath" id="data-source-file-path" data-cy="filePath" placeholder="留空表示内存数据库，例如 /data/analytics.duckdb" v-model="filePath" @input="updateUrl" />
+              <el-input
+                name="filePath"
+                id="data-source-file-path"
+                data-cy="filePath"
+                placeholder="留空表示内存数据库，例如 /data/analytics.duckdb"
+                v-model="filePath"
+                @input="updateUrl"
+              />
               <small class="text-muted">无需填写主机、端口、用户名和密码</small>
-          </el-form-item>
+            </el-form-item>
             <el-form-item label="URL">
-            <el-input name="url" id="data-source-url" data-cy="url" v-model="dataSource.url" :disabled="hasConnectionModes || urlMode === 'simple'" />
-          </el-form-item>
+              <el-input
+                name="url"
+                id="data-source-url"
+                data-cy="url"
+                v-model="dataSource.url"
+                :disabled="hasConnectionModes || urlMode === 'simple'"
+              />
+            </el-form-item>
             <div class="form-row" v-if="showNetworkFields">
               <el-form-item class="col-md-8" :label="hostLabel">
-            <el-input name="hostname" id="data-source-hostname" data-cy="hostname" v-model="dataSource.hostname" @input="updateUrl" />
-          </el-form-item>
+                <el-input name="hostname" id="data-source-hostname" data-cy="hostname" v-model="dataSource.hostname" @input="updateUrl" />
+              </el-form-item>
               <el-form-item class="col-md-4" label="端口">
-            <el-input name="port" id="data-source-port" data-cy="port" v-model="dataSource.port" @input="updateUrl" />
-          </el-form-item>
+                <el-input name="port" id="data-source-port" data-cy="port" v-model="dataSource.port" @input="updateUrl" />
+              </el-form-item>
             </div>
             <template v-if="formConfig.databaseEnabled && urlMode === 'simple'">
               <el-form-item v-if="hasIdentifierTypes" label="连接标识类型">
-            <el-select name="oracleIdentifierType" id="data-source-oracle-identifier-type" v-model="oracleIdentifierType" @change="onOracleIdentifierTypeChange">
-              <el-option v-for="idType in identifierTypes" :key="idType.value" :value="idType.value" :label="idType.label" />
-            </el-select>
-          </el-form-item>
+                <el-select
+                  name="oracleIdentifierType"
+                  id="data-source-oracle-identifier-type"
+                  v-model="oracleIdentifierType"
+                  @change="onOracleIdentifierTypeChange"
+                >
+                  <el-option v-for="idType in identifierTypes" :key="idType.value" :value="idType.value" :label="idType.label" />
+                </el-select>
+              </el-form-item>
               <el-form-item :label="databaseLabel">
-            <el-input name="database" id="data-source-database" data-cy="database" v-model="dataSource.database" @input="updateUrl" />
-          </el-form-item>
+                <el-input name="database" id="data-source-database" data-cy="database" v-model="dataSource.database" @input="updateUrl" />
+              </el-form-item>
             </template>
             <el-form-item v-if="requiresCredentials" label="用户名">
-            <el-input
-              name="datay-ds-account"
-              autocomplete="off"
-              id="data-source-username"
-              data-cy="username"
-              v-model="dataSource.username"
-            />
-          </el-form-item>
+              <el-input
+                name="datay-ds-account"
+                autocomplete="off"
+                id="data-source-username"
+                data-cy="username"
+                v-model="dataSource.username"
+              />
+            </el-form-item>
             <el-form-item v-if="requiresCredentials" label="密码">
-            <el-input
-              type="password"
-              name="datay-ds-secret"
-              autocomplete="new-password"
-              id="data-source-password"
-              data-cy="password"
-              v-model="dataSource.password"
-            />
-          </el-form-item>
+              <el-input
+                type="password"
+                name="datay-ds-secret"
+                autocomplete="new-password"
+                id="data-source-password"
+                data-cy="password"
+                v-model="dataSource.password"
+              />
+            </el-form-item>
             <el-form-item v-if="formConfig.schemaEnabled" label="默认Schema">
-            <el-input name="schemaName" id="data-source-schemaName" data-cy="schemaName" v-model="dataSource.schemaName" />
-          </el-form-item>
+              <el-input name="schemaName" id="data-source-schemaName" data-cy="schemaName" v-model="dataSource.schemaName" />
+            </el-form-item>
             <el-collapse v-if="effectiveExtraParamsTemplate.length > 0 || extraParamRows.length > 0" class="extra-params-collapse">
               <el-collapse-item title="扩展参数" name="extraParams">
                 <div class="extra-params-toolbar">
@@ -161,9 +176,21 @@
                 <div v-if="extraParamRows.length === 0" class="extra-params-empty">暂无扩展参数</div>
                 <div v-for="(row, index) in extraParamRows" :key="index" class="extra-param-row">
                   <div class="extra-param-main">
-                    <el-input class="extra-param-key" v-model="row.key" placeholder="参数名" :readonly="!!effectiveExtraParamsTemplate.find(t => t.key === row.key)" />
+                    <el-input
+                      class="extra-param-key"
+                      v-model="row.key"
+                      placeholder="参数名"
+                      :readonly="!!effectiveExtraParamsTemplate.find(t => t.key === row.key)"
+                    />
                     <el-input class="extra-param-value" v-model="row.value" :placeholder="row.label || '参数值'" />
-                    <el-button class="extra-param-remove" type="danger" plain @click="removeExtraParam(index)" :disabled="!!row.required" title="删除参数">
+                    <el-button
+                      class="extra-param-remove"
+                      type="danger"
+                      plain
+                      @click="removeExtraParam(index)"
+                      :disabled="!!row.required"
+                      title="删除参数"
+                    >
                       <font-awesome-icon icon="trash"></font-awesome-icon>
                     </el-button>
                   </div>
@@ -183,16 +210,21 @@
         <el-button v-if="mode === 'create' && currentStep === 2" @click="goToStep(1)">
           <font-awesome-icon icon="arrow-left"></font-awesome-icon>&nbsp;<span>上一步</span>
         </el-button>
-        <el-button @click="closeModal()">
-          <font-awesome-icon icon="ban"></font-awesome-icon>&nbsp;<span>取消</span>
-        </el-button>
+        <el-button @click="closeModal()"> <font-awesome-icon icon="ban"></font-awesome-icon>&nbsp;<span>取消</span> </el-button>
         <el-button type="primary" v-if="mode === 'create' && currentStep === 1" :disabled="!selectedTypeName" @click="goToStep(2)">
           <span>下一步</span>&nbsp;<font-awesome-icon icon="arrow-right"></font-awesome-icon>
         </el-button>
         <el-button type="primary" v-else id="save-entity" data-cy="entityCreateSaveButton" :disabled="isSaving" @click="save()">
           <font-awesome-icon icon="save"></font-awesome-icon>&nbsp;<span>保存</span>
         </el-button>
-        <el-button type="info" v-if="mode === 'edit' || (mode === 'create' && currentStep === 2)" id="test-connection" data-cy="testConnectionButton" @click="testConnection" :disabled="testConnectionDisabled">
+        <el-button
+          type="info"
+          v-if="mode === 'edit' || (mode === 'create' && currentStep === 2)"
+          id="test-connection"
+          data-cy="testConnectionButton"
+          @click="testConnection"
+          :disabled="testConnectionDisabled"
+        >
           <font-awesome-icon icon="plug"></font-awesome-icon>&nbsp;
           <span v-if="isTestingConnection">测试中...</span>
           <span v-else>测试连接</span>
@@ -238,19 +270,21 @@
   box-sizing: border-box;
   margin-bottom: 6px;
   padding: 0 20px;
-  border-radius: 8px;
+  border-radius: 4px;
   font-size: 14px;
   color: #495057;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
 }
 
 .db-type-tabs :deep(.el-tabs__item:hover) {
-  background-color: #f5f7fa;
+  background-color: var(--el-fill-color-light);
 }
 
 .db-type-tabs :deep(.el-tabs__item.is-active) {
   background-color: #e7f1ff;
-  color: #007bff;
+  color: var(--el-color-primary);
   font-weight: 600;
 }
 
@@ -284,12 +318,12 @@
 .db-type-pane-title {
   font-size: 14px;
   font-weight: 600;
-  color: #212529;
+  color: var(--el-text-color-primary);
 }
 
 .db-type-filter-count {
   font-size: 12px;
-  color: #6c757d;
+  color: var(--el-text-color-secondary);
 }
 
 .db-type-grid {
@@ -300,8 +334,8 @@
 }
 
 .db-type-card {
-  border: 2px solid #e9ecef;
-  border-radius: 6px;
+  border: 2px solid var(--el-border-color-light);
+  border-radius: 4px;
   padding: 10px 8px;
   text-align: center;
   cursor: pointer;
@@ -310,13 +344,13 @@
 }
 
 .db-type-card:hover {
-  border-color: #007bff;
+  border-color: var(--el-color-primary);
   transform: translateY(-2px);
   box-shadow: 0 2px 8px rgba(0, 123, 255, 0.15);
 }
 
 .db-type-card.selected {
-  border-color: #007bff;
+  border-color: var(--el-color-primary);
   background-color: #e7f1ff;
 }
 
@@ -326,7 +360,7 @@
   justify-content: center;
   height: 36px;
   margin-bottom: 4px;
-  color: #007bff;
+  color: var(--el-color-primary);
   font-size: 24px;
 }
 
@@ -339,13 +373,13 @@
 .db-type-name {
   font-size: 13px;
   font-weight: 600;
-  color: #212529;
+  color: var(--el-text-color-primary);
   margin-bottom: 2px;
 }
 
 .db-type-desc {
   font-size: 11px;
-  color: #6c757d;
+  color: var(--el-text-color-secondary);
 }
 
 .selected-type-img {
@@ -356,13 +390,13 @@
 
 .selected-type-icon {
   font-size: 28px;
-  color: #007bff;
+  color: var(--el-color-primary);
 }
 
 .connection-mode-option {
   flex: 1;
-  border: 2px solid #e9ecef;
-  border-radius: 6px;
+  border: 2px solid var(--el-border-color-light);
+  border-radius: 4px;
   padding: 8px 12px;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -370,17 +404,17 @@
 }
 
 .connection-mode-option:hover {
-  border-color: #007bff;
+  border-color: var(--el-color-primary);
 }
 
 .connection-mode-option.selected {
-  border-color: #007bff;
+  border-color: var(--el-color-primary);
   background-color: #e7f1ff;
 }
 
 .connection-mode-label {
   font-weight: 600;
-  color: #212529;
+  color: var(--el-text-color-primary);
 }
 
 .driver-upload-row {
@@ -406,15 +440,15 @@
 .extra-params-empty {
   font-size: 12px;
   line-height: 32px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .extra-param-row {
   padding: 8px 10px;
   margin-bottom: 8px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
-  background-color: #fafafa;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  background-color: var(--el-fill-color-lighter);
 }
 
 .extra-param-main {
@@ -433,11 +467,11 @@
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.5;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .extra-param-required {
   margin-right: 6px;
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 </style>

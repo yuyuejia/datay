@@ -1,0 +1,2193 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DataY Color System · 色系规范 1.0</title>
+    <style>
+      :root {
+        --brand-50: #eff5ff;
+        --brand-100: #dbe8fe;
+        --brand-200: #bfd6fe;
+        --brand-300: #93bbfd;
+        --brand-400: #609afa;
+        --brand-500: #3b82f6;
+        --brand-600: #2563eb;
+        --brand-700: #1d4ed8;
+        --brand-800: #1e40af;
+        --brand-900: #1e3a8a;
+        --brand-950: #172554;
+
+        --navy-50: #f2f6fc;
+        --navy-100: #e4ecf7;
+        --navy-200: #c7d8ec;
+        --navy-300: #9db9da;
+        --navy-400: #6e91ba;
+        --navy-500: #4b7099;
+        --navy-600: #31547b;
+        --navy-700: #1f3d60;
+        --navy-800: #12305a;
+        --navy-900: #0f2548;
+        --navy-950: #081529;
+
+        --sky-50: #f0f9ff;
+        --sky-100: #e0f2fe;
+        --sky-200: #bae6fd;
+        --sky-300: #8ec5ff;
+        --sky-400: #5bb6f8;
+        --sky-500: #38bdf8;
+        --sky-600: #0ea5e9;
+        --sky-700: #0284c7;
+        --sky-800: #075985;
+        --sky-900: #0c4a6e;
+
+        --slate-0: #ffffff;
+        --slate-25: #fbfcfe;
+        --slate-50: #f8fafc;
+        --slate-100: #f4f7fb;
+        --slate-150: #eef2f7;
+        --slate-200: #e6ebf3;
+        --slate-300: #cbd5e1;
+        --slate-400: #94a3b8;
+        --slate-500: #64748b;
+        --slate-600: #475569;
+        --slate-700: #334155;
+        --slate-800: #1e293b;
+        --slate-900: #0f172a;
+
+        --success-50: #ecfdf3;
+        --success-100: #d1fadf;
+        --success-600: #16a34a;
+        --success-700: #15803d;
+        --warning-50: #fffbeb;
+        --warning-100: #fef3c7;
+        --warning-600: #d97706;
+        --warning-700: #b45309;
+        --danger-50: #fef2f2;
+        --danger-100: #fee2e2;
+        --danger-600: #dc2626;
+        --danger-700: #b91c1c;
+        --info-50: #f0f9ff;
+        --info-100: #e0f2fe;
+        --info-600: #0284c7;
+        --info-700: #0369a1;
+
+        --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC',
+          'Microsoft YaHei', sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background: var(--slate-100);
+        color: var(--slate-900);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: var(--brand-600);
+      }
+
+      .page {
+        max-width: 1240px;
+        margin: 0 auto;
+        padding: 28px 24px 56px;
+      }
+
+      /* ==========================================================================
+         Hero
+         ========================================================================== */
+      .hero {
+        position: relative;
+        overflow: hidden;
+        padding: 40px 44px 34px;
+        border-radius: 4px;
+        color: #fff;
+        background:
+          radial-gradient(900px 560px at 92% 112%, rgba(59, 130, 246, 0.36), transparent 62%),
+          radial-gradient(640px 480px at 4% -8%, rgba(59, 130, 246, 0.22), transparent 60%),
+          linear-gradient(145deg, #081529 0%, #0f2548 55%, #123366 100%);
+        box-shadow: 0 24px 60px rgba(15, 29, 69, 0.18);
+      }
+
+      .hero::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(rgba(148, 197, 255, 0.055) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(148, 197, 255, 0.055) 1px, transparent 1px);
+        background-size: 48px 48px;
+        -webkit-mask-image: radial-gradient(ellipse 85% 75% at 28% 30%, #000 10%, transparent 78%);
+        mask-image: radial-gradient(ellipse 85% 75% at 28% 30%, #000 10%, transparent 78%);
+        pointer-events: none;
+      }
+
+      .hero > * {
+        position: relative;
+        z-index: 1;
+      }
+
+      .hero-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+
+      .hero-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .hero-brand img {
+        display: block;
+        width: 44px;
+        height: 44px;
+        border-radius: 4px;
+        filter: drop-shadow(0 6px 16px rgba(37, 99, 235, 0.35));
+      }
+
+      .hero-brand-name {
+        color: #fff;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        line-height: 1.2;
+      }
+
+      .hero-brand-name span {
+        color: var(--sky-300);
+      }
+
+      .hero-brand-sub {
+        margin-top: 3px;
+        color: rgba(210, 226, 255, 0.5);
+        font-size: 9px;
+        letter-spacing: 0.18em;
+      }
+
+      .hero-version {
+        padding: 7px 11px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+        color: rgba(210, 226, 255, 0.66);
+        font-family: var(--font-mono);
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        white-space: nowrap;
+      }
+
+      .hero h1 {
+        margin: 32px 0 0;
+        color: #fff;
+        font-size: 36px;
+        font-weight: 600;
+        line-height: 1.3;
+        letter-spacing: 0.6px;
+      }
+
+      .hero-desc {
+        max-width: 780px;
+        margin: 12px 0 0;
+        color: rgba(210, 226, 255, 0.66);
+        font-size: 14px;
+        line-height: 1.9;
+      }
+
+      .hero-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 22px;
+      }
+
+      .chip {
+        padding: 5px 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.06);
+        color: rgba(226, 238, 255, 0.8);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+      }
+
+      .hero-ratio {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 28px;
+        color: rgba(210, 226, 255, 0.5);
+        font-size: 10.5px;
+      }
+
+      .ratio-bar {
+        display: flex;
+        width: 320px;
+        max-width: 100%;
+        height: 7px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .ratio-bar i {
+        display: block;
+        height: 100%;
+      }
+
+      .ratio-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .ratio-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .ratio-legend b {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+      }
+
+      /* ==========================================================================
+         Sections
+         ========================================================================== */
+      .section {
+        margin-top: 30px;
+      }
+
+      .section-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        margin-bottom: 14px;
+      }
+
+      .section-index {
+        margin-top: 2px;
+        padding: 4px 7px;
+        border: 1px solid var(--brand-100);
+        border-radius: 4px;
+        background: var(--brand-50);
+        color: var(--brand-600);
+        font-family: var(--font-mono);
+        font-size: 10px;
+      }
+
+      .section-head h2 {
+        margin: 0;
+        color: var(--slate-900);
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: 0.2px;
+      }
+
+      .section-head p {
+        margin: 4px 0 0;
+        color: var(--slate-500);
+        font-size: 12.5px;
+        line-height: 1.6;
+      }
+
+      .panel {
+        padding: 22px;
+        border: 1px solid var(--slate-200);
+        border-radius: 4px;
+        background: var(--slate-0);
+        box-shadow: 0 8px 24px rgba(16, 24, 40, 0.04);
+      }
+
+      .panel + .panel {
+        margin-top: 14px;
+      }
+
+      /* ==========================================================================
+         Scales
+         ========================================================================== */
+      .scale {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+        gap: 8px;
+      }
+
+      .swatch-color {
+        position: relative;
+        height: 68px;
+        border: 1px solid rgba(15, 23, 42, 0.06);
+        border-radius: 4px;
+      }
+
+      .swatch.is-primary .swatch-color {
+        outline: 2px solid var(--slate-900);
+        outline-offset: 2px;
+      }
+
+      .swatch-tag {
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        padding: 2px 4px;
+        border-radius: 2px;
+        font-size: 8px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+      }
+
+      .swatch-name {
+        margin-top: 7px;
+        color: var(--slate-600);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+      }
+
+      .swatch-hex {
+        margin-top: 1px;
+        color: var(--slate-400);
+        font-family: var(--font-mono);
+        font-size: 10px;
+      }
+
+      .scale-notes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 18px;
+        padding-top: 16px;
+        border-top: 1px solid var(--slate-150);
+      }
+
+      .note-chip {
+        padding: 5px 8px;
+        border: 1px solid var(--slate-150);
+        border-radius: 4px;
+        background: var(--slate-50);
+        color: var(--slate-600);
+        font-size: 10.5px;
+      }
+
+      .note-chip strong {
+        color: var(--slate-800);
+        font-weight: 600;
+      }
+
+      /* ==========================================================================
+         Semantic
+         ========================================================================== */
+      .semantic-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .semantic-card {
+        overflow: hidden;
+        border: 1px solid var(--tone-border);
+        border-radius: 4px;
+        background: var(--slate-0);
+      }
+
+      .semantic-preview {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 18px;
+        border-bottom: 1px solid var(--tone-border);
+        background: var(--tone-bg);
+      }
+
+      .semantic-name {
+        color: var(--tone-text);
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .semantic-badge {
+        padding: 4px 8px;
+        border: 1px solid var(--tone-border);
+        border-radius: 2px;
+        background: var(--slate-0);
+        color: var(--tone-text);
+        font-size: 10.5px;
+        font-weight: 500;
+      }
+
+      .semantic-body {
+        display: grid;
+        gap: 6px;
+        padding: 12px 14px;
+        color: var(--slate-500);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+      }
+
+      .semantic-body b {
+        color: var(--slate-700);
+        font-weight: 500;
+      }
+
+      /* ==========================================================================
+         Data visualization
+         ========================================================================== */
+      .viz-palette {
+        display: grid;
+        grid-template-columns: repeat(10, minmax(0, 1fr));
+        gap: 6px;
+      }
+
+      .viz-swatch {
+        min-width: 0;
+      }
+
+      .viz-color {
+        display: block;
+        height: 46px;
+        border-radius: 4px;
+        border: 1px solid rgba(15, 23, 42, 0.06);
+      }
+
+      .viz-name,
+      .viz-hex {
+        display: block;
+        overflow: hidden;
+        font-family: var(--font-mono);
+        font-size: 9px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .viz-name {
+        margin-top: 6px;
+        color: var(--slate-500);
+      }
+
+      .viz-hex {
+        margin-top: 1px;
+        color: var(--slate-400);
+      }
+
+      .viz-dark {
+        display: grid;
+        grid-template-columns: repeat(10, minmax(0, 1fr));
+        gap: 6px;
+        margin-top: 14px;
+        padding: 14px;
+        border-radius: 4px;
+        background: var(--navy-950);
+      }
+
+      .viz-dark .viz-name {
+        color: rgba(210, 226, 255, 0.7);
+      }
+
+      .viz-dark .viz-hex {
+        color: rgba(210, 226, 255, 0.45);
+      }
+
+      .viz-grid {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 14px;
+        margin-top: 16px;
+      }
+
+      .viz-card {
+        padding: 16px;
+        border: 1px solid var(--slate-150);
+        border-radius: 4px;
+        background: var(--slate-25);
+      }
+
+      .bars {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-around;
+        gap: 14px;
+        height: 150px;
+        padding: 0 8px;
+        border-bottom: 1px solid var(--slate-200);
+        background: repeating-linear-gradient(to top, transparent 0 36px, var(--slate-150) 36px 37px);
+      }
+
+      .bar-wrap {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        height: 100%;
+      }
+
+      .bar {
+        width: 34px;
+        max-width: 100%;
+        border-radius: 4px 4px 0 0;
+      }
+
+      .bar-label {
+        margin-top: 7px;
+        color: var(--slate-400);
+        font-family: var(--font-mono);
+        font-size: 9px;
+      }
+
+      .donut-wrap {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 150px;
+      }
+
+      .donut {
+        position: relative;
+        display: grid;
+        width: 132px;
+        height: 132px;
+        border-radius: 50%;
+        background: conic-gradient(#2563eb 0 38%, #0ea5e9 38% 62%, #14b8a6 62% 82%, #22c55e 82% 100%);
+        place-items: center;
+      }
+
+      .donut::before {
+        content: '';
+        position: absolute;
+        width: 88px;
+        height: 88px;
+        border-radius: 50%;
+        background: var(--slate-0);
+      }
+
+      .donut span {
+        position: relative;
+        z-index: 1;
+        color: var(--slate-900);
+        font-size: 21px;
+        font-weight: 700;
+      }
+
+      .donut small {
+        display: block;
+        margin-top: 2px;
+        color: var(--slate-400);
+        font-size: 9px;
+        font-weight: 400;
+        text-align: center;
+      }
+
+      .viz-legend {
+        display: grid;
+        gap: 6px;
+        margin-top: 14px;
+      }
+
+      .viz-legend span {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--slate-600);
+        font-size: 10.5px;
+      }
+
+      .viz-legend i {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+      }
+
+      /* ==========================================================================
+         Gradients & shadows
+         ========================================================================== */
+      .gradient-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .gradient-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 132px;
+        padding: 14px;
+        border-radius: 4px;
+        color: #fff;
+      }
+
+      .gradient-card strong {
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .gradient-card span {
+        overflow: hidden;
+        color: rgba(255, 255, 255, 0.62);
+        font-family: var(--font-mono);
+        font-size: 9px;
+        line-height: 1.5;
+        text-overflow: ellipsis;
+      }
+
+      .shadow-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      .shadow-card {
+        padding: 18px;
+        border: 1px solid var(--slate-150);
+        border-radius: 4px;
+        background: var(--slate-0);
+        color: var(--slate-500);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        line-height: 1.6;
+      }
+
+      .shadow-card b {
+        display: block;
+        margin-bottom: 4px;
+        color: var(--slate-800);
+        font-family: var(--font-sans);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      /* ==========================================================================
+         Component demos
+         ========================================================================== */
+      .component-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .span-2 {
+        grid-column: span 2;
+      }
+
+      .demo-label {
+        margin: 0 0 10px;
+        color: var(--slate-400);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .demo-nav {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        height: 62px;
+        padding: 0 16px;
+        overflow-x: auto;
+        border-radius: 4px;
+        background:
+          radial-gradient(700px 100px at 10% -40%, rgba(92, 145, 255, 0.22), transparent 62%),
+          linear-gradient(100deg, #09162d 0%, #102248 52%, #132b59 100%);
+      }
+
+      .demo-nav-brand {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 8px;
+        padding-right: 18px;
+        border-right: 1px solid rgba(255, 255, 255, 0.1);
+        color: #fff;
+        font-size: 17px;
+        font-weight: 700;
+      }
+
+      .demo-nav-brand img {
+        width: 28px;
+        height: 28px;
+        border-radius: 4px;
+      }
+
+      .demo-nav-brand span span,
+      .demo-nav-brand .y {
+        color: var(--sky-300);
+      }
+
+      .demo-nav-links {
+        display: flex;
+        flex: 1;
+        gap: 2px;
+        min-width: 0;
+        color: rgba(224, 235, 255, 0.72);
+        font-size: 12px;
+      }
+
+      .demo-nav-link {
+        position: relative;
+        display: flex;
+        flex: none;
+        align-items: center;
+        padding: 0 10px;
+        height: 62px;
+      }
+
+      .demo-nav-link.active {
+        background: rgba(91, 157, 255, 0.14);
+        color: #fff;
+      }
+
+      .demo-nav-link.active::after {
+        content: '';
+        position: absolute;
+        right: 10px;
+        bottom: 0;
+        left: 10px;
+        height: 2px;
+        background: linear-gradient(90deg, #5b9dff, #8ec5ff);
+      }
+
+      .demo-nav-util {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 9px;
+        color: rgba(224, 235, 255, 0.72);
+        font-size: 11.5px;
+      }
+
+      .demo-bell {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.06);
+      }
+
+      .demo-bell svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      .demo-avatar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #3b82f6, #7cb6ff);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .demo-tabs {
+        display: flex;
+        align-items: stretch;
+        height: 40px;
+        padding: 0 10px;
+        overflow-x: auto;
+        border: 1px solid var(--slate-200);
+        border-radius: 4px;
+        background: var(--slate-0);
+        color: #57657a;
+        font-size: 12.5px;
+      }
+
+      .demo-tab {
+        position: relative;
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        gap: 6px;
+        padding: 0 12px;
+      }
+
+      .demo-tab.active {
+        color: var(--brand-700);
+        font-weight: 600;
+      }
+
+      .demo-tab.active::after {
+        content: '';
+        position: absolute;
+        right: 10px;
+        bottom: 0;
+        left: 10px;
+        height: 2px;
+        border-radius: 2px 2px 0 0;
+        background: var(--brand-600);
+      }
+
+      .demo-tab-x {
+        color: var(--slate-400);
+        font-size: 10px;
+      }
+
+      .demo-form {
+        max-width: 350px;
+        margin: 0 auto;
+      }
+
+      .demo-form label {
+        display: block;
+        margin: 0 0 6px;
+        color: var(--slate-700);
+        font-size: 11.5px;
+        font-weight: 500;
+      }
+
+      .demo-input {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 42px;
+        margin-bottom: 13px;
+        padding: 0 12px;
+        border-radius: 4px;
+        background: var(--slate-50);
+        box-shadow: 0 0 0 1px var(--slate-300) inset;
+        color: var(--slate-900);
+        font-size: 12.5px;
+      }
+
+      .demo-input.focus {
+        background: #fff;
+        box-shadow:
+          0 0 0 1px var(--brand-600) inset,
+          0 0 0 3px rgba(37, 99, 235, 0.12);
+      }
+
+      .demo-input svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        color: var(--slate-400);
+      }
+
+      .demo-input.focus svg {
+        color: var(--brand-600);
+      }
+
+      .demo-form-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 2px 0 14px;
+        color: var(--slate-500);
+        font-size: 11px;
+      }
+
+      .demo-check {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--slate-500);
+        font-size: 11px;
+      }
+
+      .demo-check i {
+        display: inline-block;
+        width: 13px;
+        height: 13px;
+        border: 1px solid var(--slate-300);
+        border-radius: 2px;
+        background: #fff;
+      }
+
+      .demo-form-row a {
+        color: var(--brand-600);
+        font-weight: 500;
+        text-decoration: none;
+      }
+
+      .demo-btn {
+        height: 42px;
+        border: 0;
+        border-radius: 4px;
+        background: linear-gradient(135deg, var(--brand-700), var(--brand-600));
+        box-shadow: 0 10px 24px rgba(29, 78, 216, 0.24);
+        color: #fff;
+        font-family: var(--font-sans);
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+        width: 100%;
+      }
+
+      .demo-links {
+        margin-top: 14px;
+        color: var(--slate-400);
+        font-size: 11px;
+        text-align: center;
+      }
+
+      .demo-links a {
+        margin-left: 3px;
+        color: var(--brand-600);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .demo-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        font-size: 11.5px;
+        font-weight: 500;
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, var(--brand-700), var(--brand-600));
+        color: #fff;
+        box-shadow: 0 6px 14px rgba(29, 78, 216, 0.2);
+      }
+
+      .btn-secondary {
+        border-color: var(--brand-100);
+        background: var(--brand-50);
+        color: var(--brand-700);
+      }
+
+      .btn-ghost {
+        background: transparent;
+        color: var(--brand-600);
+      }
+
+      .btn-danger {
+        background: var(--danger-600);
+        color: #fff;
+      }
+
+      .btn-disabled {
+        border-color: var(--slate-200);
+        background: var(--slate-100);
+        color: var(--slate-400);
+      }
+
+      .status-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin: 12px 0;
+      }
+
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border: 1px solid transparent;
+        border-radius: 2px;
+        font-size: 10.5px;
+        font-weight: 500;
+      }
+
+      .status::before {
+        content: '';
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+
+      .status-success {
+        border-color: var(--success-100);
+        background: var(--success-50);
+        color: var(--success-700);
+      }
+
+      .status-warning {
+        border-color: var(--warning-100);
+        background: var(--warning-50);
+        color: var(--warning-700);
+      }
+
+      .status-danger {
+        border-color: var(--danger-100);
+        background: var(--danger-50);
+        color: var(--danger-700);
+      }
+
+      .status-info {
+        border-color: var(--info-100);
+        background: var(--info-50);
+        color: var(--info-700);
+      }
+
+      .status-neutral {
+        border-color: var(--slate-200);
+        background: var(--slate-100);
+        color: var(--slate-600);
+      }
+
+      .demo-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11.5px;
+      }
+
+      .demo-table th {
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--slate-200);
+        background: var(--slate-50);
+        color: var(--slate-500);
+        font-weight: 500;
+        text-align: left;
+      }
+
+      .demo-table td {
+        padding: 10px;
+        border-bottom: 1px solid var(--slate-150);
+        color: var(--slate-700);
+      }
+
+      .demo-table tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .demo-table .muted {
+        color: var(--slate-400);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+      }
+
+      .demo-alerts {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .demo-alert {
+        padding: 9px 11px;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        font-size: 10.5px;
+        line-height: 1.5;
+      }
+
+      .demo-alert strong {
+        display: block;
+        margin-bottom: 2px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .demo-alert-success {
+        border-color: var(--success-100);
+        background: var(--success-50);
+        color: var(--success-700);
+      }
+
+      .demo-alert-warning {
+        border-color: var(--warning-100);
+        background: var(--warning-50);
+        color: var(--warning-700);
+      }
+
+      .demo-alert-danger {
+        border-color: var(--danger-100);
+        background: var(--danger-50);
+        color: var(--danger-700);
+      }
+
+      .demo-alert-info {
+        border-color: var(--info-100);
+        background: var(--info-50);
+        color: var(--info-700);
+      }
+
+      /* ==========================================================================
+         Usage & contrast
+         ========================================================================== */
+      .usage-grid {
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 24px;
+      }
+
+      .usage-ratio-bar {
+        display: flex;
+        height: 10px;
+        overflow: hidden;
+        border-radius: 999px;
+      }
+
+      .usage-ratio-bar i {
+        display: block;
+        height: 100%;
+      }
+
+      .usage-legend {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 14px;
+        margin-top: 14px;
+      }
+
+      .usage-legend span {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--slate-600);
+        font-size: 11px;
+      }
+
+      .usage-legend b {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+      }
+
+      .usage-legend em {
+        margin-left: 2px;
+        color: var(--slate-400);
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-style: normal;
+      }
+
+      .rules {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .rules li {
+        position: relative;
+        padding: 0 0 12px 17px;
+        color: var(--slate-600);
+        font-size: 11.5px;
+        line-height: 1.7;
+      }
+
+      .rules li::before {
+        content: '';
+        position: absolute;
+        top: 6px;
+        left: 0;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--brand-600);
+      }
+
+      .rules li:last-child {
+        padding-bottom: 0;
+      }
+
+      .rules strong {
+        color: var(--slate-900);
+        font-weight: 600;
+      }
+
+      .contrast-wrap {
+        overflow-x: auto;
+      }
+
+      .contrast-table {
+        width: 100%;
+        min-width: 580px;
+        border-collapse: collapse;
+        font-size: 11px;
+      }
+
+      .contrast-table th {
+        padding: 8px 9px;
+        border-bottom: 1px solid var(--slate-200);
+        color: var(--slate-500);
+        font-weight: 500;
+        text-align: left;
+        white-space: nowrap;
+      }
+
+      .contrast-table td {
+        padding: 9px;
+        border-bottom: 1px solid var(--slate-150);
+        color: var(--slate-700);
+        vertical-align: middle;
+      }
+
+      .contrast-table tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .contrast-pair {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .contrast-chip {
+        display: inline-block;
+        width: 18px;
+        height: 18px;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        border-radius: 2px;
+      }
+
+      .contrast-value {
+        color: var(--slate-800);
+        font-family: var(--font-mono);
+        white-space: nowrap;
+      }
+
+      .level {
+        display: inline-block;
+        padding: 2px 6px;
+        border-radius: 2px;
+        font-size: 9.5px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .level-aaa {
+        background: var(--success-50);
+        color: var(--success-700);
+      }
+
+      .level-aa {
+        background: var(--brand-50);
+        color: var(--brand-700);
+      }
+
+      .level-muted {
+        background: var(--slate-100);
+        color: var(--slate-500);
+      }
+
+      .contrast-note {
+        margin: 12px 0 0;
+        color: var(--slate-500);
+        font-size: 10.5px;
+        line-height: 1.7;
+      }
+
+      /* ==========================================================================
+         Code
+         ========================================================================== */
+      .code-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .code-card {
+        padding: 16px;
+        border-radius: 4px;
+        background: var(--navy-950);
+        color: #cfe0ff;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        line-height: 1.8;
+        white-space: pre;
+        overflow-x: auto;
+      }
+
+      .code-title {
+        margin: 0 0 12px;
+        color: var(--slate-400);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .code-card .c {
+        color: #7e96b8;
+      }
+
+      .code-card .k {
+        color: #8ec5ff;
+      }
+
+      .code-card .v {
+        color: #a7f3d0;
+      }
+
+      /* ==========================================================================
+         Footer
+         ========================================================================== */
+      .footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        margin-top: 32px;
+        padding-top: 18px;
+        border-top: 1px solid var(--slate-200);
+        color: var(--slate-400);
+        font-size: 10.5px;
+      }
+
+      .footer strong {
+        color: var(--slate-600);
+        font-weight: 600;
+      }
+
+      @media (max-width: 1040px) {
+        .hero h1 {
+          font-size: 30px;
+        }
+
+        .semantic-grid,
+        .gradient-grid,
+        .shadow-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .viz-palette,
+        .viz-dark {
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+
+        .viz-grid,
+        .usage-grid,
+        .code-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .component-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .span-2 {
+          grid-column: auto;
+        }
+      }
+
+      @media (max-width: 640px) {
+        .page {
+          padding: 14px 12px 40px;
+        }
+
+        .hero {
+          padding: 28px 22px 24px;
+          border-radius: 12px;
+        }
+
+        .hero-version {
+          display: none;
+        }
+
+        .hero h1 {
+          margin-top: 24px;
+          font-size: 26px;
+        }
+
+        .hero-desc {
+          font-size: 12.5px;
+        }
+
+        .hero-chips {
+          gap: 6px;
+        }
+
+        .chip {
+          font-size: 9.5px;
+        }
+
+        .hero-ratio {
+          margin-top: 20px;
+        }
+
+        .ratio-bar {
+          width: 100%;
+        }
+
+        .section {
+          margin-top: 24px;
+        }
+
+        .panel {
+          padding: 16px;
+          border-radius: 4px;
+        }
+
+        .scale {
+          grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+          gap: 6px;
+        }
+
+        .swatch-color {
+          height: 56px;
+        }
+
+        .swatch-name,
+        .swatch-hex {
+          font-size: 9px;
+        }
+
+        .semantic-grid,
+        .gradient-grid,
+        .shadow-grid,
+        .demo-alerts {
+          grid-template-columns: 1fr;
+        }
+
+        .viz-palette,
+        .viz-dark {
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+
+        .demo-nav {
+          align-items: stretch;
+          height: auto;
+          padding: 0 12px;
+        }
+
+        .demo-nav-brand {
+          height: 56px;
+          border-right: 0;
+        }
+
+        .demo-nav-links,
+        .demo-nav-util {
+          display: none;
+        }
+
+        .demo-tabs {
+          overflow-x: auto;
+        }
+
+        .component-grid {
+          gap: 10px;
+        }
+
+        .footer {
+          display: block;
+          line-height: 1.8;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="hero">
+        <div class="hero-top">
+          <div class="hero-brand">
+            <img src="../assets/logo.svg" alt="DataY" width="44" height="44" />
+            <div>
+              <div class="hero-brand-name">Data<span>Y</span></div>
+              <div class="hero-brand-sub">LIGHTWEIGHT DATA PLATFORM</div>
+            </div>
+          </div>
+          <span class="hero-version">COLOR SYSTEM · 1.0</span>
+        </div>
+
+        <h1>深海蓝，让数据流动起来</h1>
+        <p class="hero-desc">
+          以深海蓝构建专业底座，以品牌蓝标记关键动作，以冷灰承载高密度数据内容。整套色板覆盖界面、状态与可视化场景，保持克制、清晰、可扩展。
+        </p>
+
+        <div class="hero-chips">
+          <span class="chip">Brand Blue #2563EB</span>
+          <span class="chip">Deep Navy #081529</span>
+          <span class="chip">Flow Sky #8EC5FF</span>
+          <span class="chip">Cool Slate #64748B</span>
+        </div>
+
+        <div class="hero-ratio">
+          <div class="ratio-bar" aria-hidden="true">
+            <i style="width: 60%; background: #e6ebf3"></i>
+            <i style="width: 25%; background: #4b7099"></i>
+            <i style="width: 10%; background: #2563eb"></i>
+            <i style="width: 5%; background: #8ec5ff"></i>
+          </div>
+          <div class="ratio-legend">
+            <span><b style="background: #e6ebf3"></b>中性 60%</span>
+            <span><b style="background: #4b7099"></b>深蓝 25%</span>
+            <span><b style="background: #2563eb"></b>品牌 10%</span>
+            <span><b style="background: #8ec5ff"></b>强调 5%</span>
+          </div>
+        </div>
+      </header>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">01</span>
+          <div>
+            <h2>品牌蓝 · Brand Blue</h2>
+            <p>页面主操作、链接、选中态与图表主序列。600 是唯一的标准主色，700 用于悬停和按下。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="scale" data-scale="brand"></div>
+          <div class="scale-notes">
+            <span class="note-chip"><strong>600</strong> 主操作 / 链接 / 选中</span>
+            <span class="note-chip"><strong>700</strong> Hover / Active</span>
+            <span class="note-chip"><strong>50–100</strong> 选中底 / 浅色标签</span>
+            <span class="note-chip"><strong>600–800</strong> 图表主序列</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">02</span>
+          <div>
+            <h2>深海蓝 · Deep Navy</h2>
+            <p>结构层专用。用于顶栏、登录品牌区、深色面板和大屏；不用于大面积正文背景。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="scale" data-scale="navy"></div>
+          <div class="scale-notes">
+            <span class="note-chip"><strong>950 #081529</strong> 顶栏 / 最深层</span>
+            <span class="note-chip"><strong>900 #0F2548</strong> 深色面板</span>
+            <span class="note-chip"><strong>800 #12305A</strong> 渐变终点</span>
+            <span class="note-chip"><strong>400–300</strong> 深色底上的辅助文字</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">03</span>
+          <div>
+            <h2>数据流蓝 · Flow Sky</h2>
+            <p>品牌高亮与数据流动感。用于 Logo 辅助色、深色底上的标题强调、信息提示和数据流元素。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="scale" data-scale="sky"></div>
+          <div class="scale-notes">
+            <span class="note-chip"><strong>300 #8EC5FF</strong> Logo / 深色底强调</span>
+            <span class="note-chip"><strong>600 #0EA5E9</strong> 信息 / 数据流</span>
+            <span class="note-chip"><strong>50–100</strong> 信息背景 / 浅色提示</span>
+            <span class="note-chip"><strong>400–500</strong> 可视化辅助序列</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">04</span>
+          <div>
+            <h2>冷灰 · Cool Slate</h2>
+            <p>承担 60% 的界面面积。页面底色、卡片、分割线、正文与辅助文字都在这一组里完成。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="scale" data-scale="slate"></div>
+          <div class="scale-notes">
+            <span class="note-chip"><strong>100 #F4F7FB</strong> 页面底色</span>
+            <span class="note-chip"><strong>0 #FFFFFF</strong> 卡片 / 内容面</span>
+            <span class="note-chip"><strong>200 #E6EBF3</strong> 常规边框</span>
+            <span class="note-chip"><strong>900 / 500 / 400</strong> 正文 / 辅助 / 占位</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">05</span>
+          <div>
+            <h2>语义色 · Semantic</h2>
+            <p>只表达状态，不做装饰。每种语义色统一使用 50 背景、100 边框、700 文字、600 主色。</p>
+          </div>
+        </div>
+        <div class="semantic-grid">
+          <article class="semantic-card" style="--tone-bg: #ecfdf3; --tone-border: #d1fadf; --tone-text: #15803d">
+            <div class="semantic-preview">
+              <span class="semantic-name">Success · 成功</span>
+              <span class="semantic-badge">启用</span>
+            </div>
+            <div class="semantic-body">
+              <span><b>600</b> #16A34A</span>
+              <span><b>50</b> #ECFDF3</span>
+              <span><b>700</b> #15803D</span>
+            </div>
+          </article>
+          <article class="semantic-card" style="--tone-bg: #fffbeb; --tone-border: #fef3c7; --tone-text: #b45309">
+            <div class="semantic-preview">
+              <span class="semantic-name">Warning · 警告</span>
+              <span class="semantic-badge">运行中</span>
+            </div>
+            <div class="semantic-body">
+              <span><b>600</b> #D97706</span>
+              <span><b>50</b> #FFFBEB</span>
+              <span><b>700</b> #B45309</span>
+            </div>
+          </article>
+          <article class="semantic-card" style="--tone-bg: #fef2f2; --tone-border: #fee2e2; --tone-text: #b91c1c">
+            <div class="semantic-preview">
+              <span class="semantic-name">Danger · 危险</span>
+              <span class="semantic-badge">失败</span>
+            </div>
+            <div class="semantic-body">
+              <span><b>600</b> #DC2626</span>
+              <span><b>50</b> #FEF2F2</span>
+              <span><b>700</b> #B91C1C</span>
+            </div>
+          </article>
+          <article class="semantic-card" style="--tone-bg: #f0f9ff; --tone-border: #e0f2fe; --tone-text: #0369a1">
+            <div class="semantic-preview">
+              <span class="semantic-name">Info · 信息</span>
+              <span class="semantic-badge">排队中</span>
+            </div>
+            <div class="semantic-body">
+              <span><b>600</b> #0284C7</span>
+              <span><b>50</b> #F0F9FF</span>
+              <span><b>700</b> #0369A1</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">06</span>
+          <div>
+            <h2>数据可视化 · Data Viz</h2>
+            <p>10 色主序列，覆盖蓝、青、绿、黄、橙、红、紫、粉与中性色；深色底使用对应的 300 级浅色变体。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="viz-palette" data-chart="light"></div>
+          <div class="viz-dark" data-chart="dark"></div>
+
+          <div class="viz-grid">
+            <div class="viz-card">
+              <p class="demo-label">BAR / 多序列</p>
+              <div class="bars">
+                <div class="bar-wrap"><div class="bar" style="height: 62%; background: #2563eb"></div><span class="bar-label">Q1</span></div>
+                <div class="bar-wrap"><div class="bar" style="height: 86%; background: #0ea5e9"></div><span class="bar-label">Q2</span></div>
+                <div class="bar-wrap"><div class="bar" style="height: 48%; background: #14b8a6"></div><span class="bar-label">Q3</span></div>
+                <div class="bar-wrap"><div class="bar" style="height: 72%; background: #22c55e"></div><span class="bar-label">Q4</span></div>
+                <div class="bar-wrap"><div class="bar" style="height: 38%; background: #8b5cf6"></div><span class="bar-label">Q5</span></div>
+              </div>
+            </div>
+            <div class="viz-card">
+              <p class="demo-label">DONUT / 占比</p>
+              <div class="donut-wrap">
+                <div class="donut">
+                  <span>68%<small>数据资产</small></span>
+                </div>
+              </div>
+              <div class="viz-legend">
+                <span><i style="background: #2563eb"></i>数据集成 38%</span>
+                <span><i style="background: #0ea5e9"></i>数据开发 24%</span>
+                <span><i style="background: #14b8a6"></i>数据模型 20%</span>
+                <span><i style="background: #22c55e"></i>数据应用 18%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">07</span>
+          <div>
+            <h2>渐变与阴影 · Gradients & Elevation</h2>
+            <p>深色区域使用低对比网格与径向光晕，浅色区域使用大范围柔和阴影；避免高饱和渐变和大面积重阴影。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="gradient-grid">
+            <div class="gradient-card" style="background: linear-gradient(100deg, #09162d 0%, #102248 52%, #132b59 100%)">
+              <strong>Header · 顶栏</strong>
+              <span>linear-gradient(100deg, #09162D, #102248, #132B59)</span>
+            </div>
+            <div class="gradient-card" style="background: linear-gradient(145deg, #081529 0%, #0f2548 55%, #123366 100%)">
+              <strong>Brand Panel · 品牌区</strong>
+              <span>linear-gradient(145deg, #081529, #0F2548, #123366)</span>
+            </div>
+            <div class="gradient-card" style="background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%)">
+              <strong>Primary · 主按钮</strong>
+              <span>linear-gradient(135deg, #1D4ED8, #2563EB)</span>
+            </div>
+          </div>
+
+          <div class="shadow-grid">
+            <div class="shadow-card" style="box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04)">
+              <b>Shadow / sm</b>
+              0 1px 2px rgba(16,24,40,.04)
+            </div>
+            <div class="shadow-card" style="box-shadow: 0 8px 24px rgba(16, 24, 40, 0.04)">
+              <b>Shadow / md</b>
+              0 8px 24px rgba(16,24,40,.04)
+            </div>
+            <div class="shadow-card" style="box-shadow: 0 24px 60px rgba(15, 29, 69, 0.09), 0 2px 8px rgba(15, 29, 69, 0.04)">
+              <b>Shadow / card</b>
+              0 24px 60px rgba(15,29,69,.09)
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">08</span>
+          <div>
+            <h2>组件映射 · Components</h2>
+            <p>将色板落到顶栏、页签、表单、状态与表格，验证颜色在高密度界面中的实际效果。</p>
+          </div>
+        </div>
+
+        <div class="component-grid">
+          <div class="panel span-2">
+            <p class="demo-label">TOP NAV / 顶栏</p>
+            <div class="demo-nav">
+              <div class="demo-nav-brand">
+                <img src="../assets/logo.svg" alt="" width="28" height="28" />
+                <span>Data<span class="y">Y</span></span>
+              </div>
+              <div class="demo-nav-links">
+                <span class="demo-nav-link">数据源</span>
+                <span class="demo-nav-link">数据集成</span>
+                <span class="demo-nav-link">数据质量</span>
+                <span class="demo-nav-link">数据模型</span>
+                <span class="demo-nav-link">数据开发</span>
+                <span class="demo-nav-link">任务运维</span>
+                <span class="demo-nav-link active">数据应用</span>
+              </div>
+              <div class="demo-nav-util">
+                <span class="demo-bell">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                    <path d="M10 21h4" />
+                  </svg>
+                </span>
+                <span class="demo-avatar">A</span>
+                <span>admin</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel span-2">
+            <p class="demo-label">TABS / 页签</p>
+            <div class="demo-tabs">
+              <span class="demo-tab">首页</span>
+              <span class="demo-tab active">分析看板 <span class="demo-tab-x">×</span></span>
+              <span class="demo-tab">批量任务 <span class="demo-tab-x">×</span></span>
+              <span class="demo-tab">实时任务 <span class="demo-tab-x">×</span></span>
+              <span class="demo-tab">数据迁移 <span class="demo-tab-x">×</span></span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <p class="demo-label">FORM / 表单</p>
+            <div class="demo-form">
+              <label>账号</label>
+              <div class="demo-input focus">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                  <circle cx="12" cy="8" r="3.5" />
+                  <path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" />
+                </svg>
+                admin
+              </div>
+              <label>密码</label>
+              <div class="demo-input">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                  <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
+                  <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+                </svg>
+                ••••••••
+              </div>
+              <div class="demo-form-row">
+                <span class="demo-check"><i></i>自动登录</span>
+                <a href="#">忘记密码？</a>
+              </div>
+              <button class="demo-btn" type="button">登录</button>
+              <div class="demo-links">还没有账号？<a href="#">注册新账号</a></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <p class="demo-label">STATUS & TABLE / 状态与表格</p>
+            <div class="status-row">
+              <span class="status status-success">启用</span>
+              <span class="status status-warning">运行中</span>
+              <span class="status status-danger">失败</span>
+              <span class="status status-info">排队中</span>
+              <span class="status status-neutral">停用</span>
+            </div>
+            <table class="demo-table">
+              <thead>
+                <tr>
+                  <th>任务名称</th>
+                  <th>状态</th>
+                  <th>更新时间</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>门店销售日汇总</td>
+                  <td><span class="status status-success">成功</span></td>
+                  <td class="muted">17:34</td>
+                </tr>
+                <tr>
+                  <td>订单实时同步</td>
+                  <td><span class="status status-warning">运行中</span></td>
+                  <td class="muted">17:30</td>
+                </tr>
+                <tr>
+                  <td>会员标签回流</td>
+                  <td><span class="status status-danger">失败</span></td>
+                  <td class="muted">17:18</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="panel span-2">
+            <p class="demo-label">BUTTONS / 按钮层级</p>
+            <div class="demo-buttons">
+              <button class="btn btn-primary" type="button">主要操作</button>
+              <button class="btn btn-secondary" type="button">次要操作</button>
+              <button class="btn btn-ghost" type="button">文字按钮</button>
+              <button class="btn btn-danger" type="button">删除</button>
+              <button class="btn btn-disabled" type="button" disabled>禁用</button>
+            </div>
+          </div>
+
+          <div class="panel span-2">
+            <p class="demo-label">ALERTS / 提示</p>
+            <div class="demo-alerts">
+              <div class="demo-alert demo-alert-success"><strong>同步完成</strong>本次共写入 12,480 条记录。</div>
+              <div class="demo-alert demo-alert-warning"><strong>任务延迟</strong>上游数据尚未就绪，请稍后重试。</div>
+              <div class="demo-alert demo-alert-danger"><strong>连接失败</strong>请检查数据源账号与网络配置。</div>
+              <div class="demo-alert demo-alert-info"><strong>版本更新</strong>DataY 1.3.0 已发布。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">09</span>
+          <div>
+            <h2>使用比例与原则</h2>
+            <p>深色只做结构，蓝色只做重点，灰色承担内容。让页面保持稳定、克制、可读。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="usage-grid">
+            <div>
+              <div class="usage-ratio-bar">
+                <i style="width: 60%; background: #e6ebf3"></i>
+                <i style="width: 25%; background: #4b7099"></i>
+                <i style="width: 10%; background: #2563eb"></i>
+                <i style="width: 5%; background: #8ec5ff"></i>
+              </div>
+              <div class="usage-legend">
+                <span><b style="background: #e6ebf3"></b>中性表面<em>60%</em></span>
+                <span><b style="background: #4b7099"></b>深蓝结构<em>25%</em></span>
+                <span><b style="background: #2563eb"></b>品牌蓝<em>10%</em></span>
+                <span><b style="background: #8ec5ff"></b>强调与语义<em>5%</em></span>
+              </div>
+            </div>
+            <ul class="rules">
+              <li><strong>深色不铺满内容区。</strong>只用于顶栏、登录左栏、深色面板和大屏，正文区域保持白底。</li>
+              <li><strong>一个页面只允许一个品牌主蓝。</strong>主操作使用 600，Hover 使用 700，不用两种蓝色同时竞争。</li>
+              <li><strong>语义色只表达状态。</strong>成功、警告、失败、信息不用于装饰性色块。</li>
+              <li><strong>中性灰保持 60% 以上面积。</strong>高密度表格和表单优先使用冷灰，品牌蓝只出现在关键操作上。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">10</span>
+          <div>
+            <h2>对比度与无障碍</h2>
+            <p>正文和操作色达到 WCAG AA；400 号冷灰仅用于占位符和禁用态，不承载正文。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="contrast-wrap">
+            <table class="contrast-table">
+              <thead>
+                <tr>
+                  <th>前景 / 背景</th>
+                  <th>对比度</th>
+                  <th>等级</th>
+                  <th>使用建议</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="contrast-pair"><i class="contrast-chip" style="background: #0f172a"></i>#0F172A / #FFFFFF</span></td>
+                  <td class="contrast-value">17.85:1</td>
+                  <td><span class="level level-aaa">AAA</span></td>
+                  <td>正文、标题</td>
+                </tr>
+                <tr>
+                  <td><span class="contrast-pair"><i class="contrast-chip" style="background: #64748b"></i>#64748B / #FFFFFF</span></td>
+                  <td class="contrast-value">4.76:1</td>
+                  <td><span class="level level-aa">AA</span></td>
+                  <td>辅助文字、表头</td>
+                </tr>
+                <tr>
+                  <td><span class="contrast-pair"><i class="contrast-chip" style="background: #94a3b8"></i>#94A3B8 / #FFFFFF</span></td>
+                  <td class="contrast-value">2.56:1</td>
+                  <td><span class="level level-muted">装饰</span></td>
+                  <td>仅占位符 / 禁用</td>
+                </tr>
+                <tr>
+                  <td><span class="contrast-pair"><i class="contrast-chip" style="background: #2563eb"></i>#2563EB / #FFFFFF</span></td>
+                  <td class="contrast-value">5.17:1</td>
+                  <td><span class="level level-aa">AA</span></td>
+                  <td>链接、主操作</td>
+                </tr>
+                <tr>
+                  <td><span class="contrast-pair"><i class="contrast-chip" style="background: #1d4ed8"></i>#FFFFFF / #1D4ED8</span></td>
+                  <td class="contrast-value">6.70:1</td>
+                  <td><span class="level level-aa">AA</span></td>
+                  <td>主按钮文字</td>
+                </tr>
+                <tr>
+                  <td><span class="contrast-pair"><i class="contrast-chip" style="background: #0f2548"></i>#8EC5FF / #0F2548</span></td>
+                  <td class="contrast-value">8.40:1</td>
+                  <td><span class="level level-aaa">AAA</span></td>
+                  <td>深色底强调文字</td>
+                </tr>
+                <tr>
+                  <td><span class="contrast-pair"><i class="contrast-chip" style="background: #ecfdf3"></i>#15803D / #ECFDF3</span></td>
+                  <td class="contrast-value">4.76:1</td>
+                  <td><span class="level level-aa">AA</span></td>
+                  <td>成功状态文字</td>
+                </tr>
+                <tr>
+                  <td><span class="contrast-pair"><i class="contrast-chip" style="background: #fffbeb"></i>#B45309 / #FFFBEB</span></td>
+                  <td class="contrast-value">4.84:1</td>
+                  <td><span class="level level-aa">AA</span></td>
+                  <td>警告状态文字</td>
+                </tr>
+                <tr>
+                  <td><span class="contrast-pair"><i class="contrast-chip" style="background: #fef2f2"></i>#B91C1C / #FEF2F2</span></td>
+                  <td class="contrast-value">5.91:1</td>
+                  <td><span class="level level-aa">AA</span></td>
+                  <td>失败状态文字</td>
+                </tr>
+                <tr>
+                  <td><span class="contrast-pair"><i class="contrast-chip" style="background: #f0f9ff"></i>#0369A1 / #F0F9FF</span></td>
+                  <td class="contrast-value">5.57:1</td>
+                  <td><span class="level level-aa">AA</span></td>
+                  <td>信息状态文字</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="contrast-note">
+            注：品牌 Logo 中的白色图形位于 #5897FB 底色上，对比度约 2.9:1，仅作为品牌图形使用，不承载正文。白色文字不建议直接放在 #3B82F6 上（约 3.68:1），小字号场景请使用 700 号主蓝。
+          </p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <span class="section-index">11</span>
+          <div>
+            <h2>命名与代码 · Tokens</h2>
+            <p>SCSS 变量与 CSS 变量使用 dy- 前缀，避免与 Element Plus、Bootstrap 冲突。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="code-grid">
+            <div>
+              <p class="code-title">CSS VARIABLES</p>
+              <div class="code-card"><span class="c">/* 品牌与结构 */</span>
+<span class="k">--dy-color-brand-600</span>: <span class="v">#2563EB</span>;
+<span class="k">--dy-color-navy-950</span>:  <span class="v">#081529</span>;
+<span class="k">--dy-color-sky-300</span>:   <span class="v">#8EC5FF</span>;
+<span class="k">--dy-color-slate-900</span>: <span class="v">#0F172A</span>;
+
+<span class="c">/* 语义 */</span>
+<span class="k">--dy-color-success-700</span>: <span class="v">#15803D</span>;
+<span class="k">--dy-color-warning-700</span>: <span class="v">#B45309</span>;
+<span class="k">--dy-color-danger-700</span>:  <span class="v">#B91C1C</span>;
+<span class="k">--dy-color-info-700</span>:    <span class="v">#0369A1</span>;
+
+<span class="c">/* 表面与文字 */</span>
+<span class="k">--dy-color-bg-page</span>:     <span class="v">#F4F7FB</span>;
+<span class="k">--dy-color-bg-surface</span>:  <span class="v">#FFFFFF</span>;
+<span class="k">--dy-color-border</span>:      <span class="v">#E6EBF3</span>;
+<span class="k">--dy-color-text-primary</span>: <span class="v">#0F172A</span>;</div>
+            </div>
+            <div>
+              <p class="code-title">ELEMENT PLUS THEME · GLOBAL</p>
+              <div class="code-card"><span class="c">// 已通过 global.scss 的 :root 全局启用</span>
+<span class="k">:root</span> {
+  <span class="k">--el-color-primary</span>: <span class="v">#2563EB</span>;
+  <span class="k">--el-color-primary-light-9</span>: <span class="v">#EFF5FF</span>;
+  <span class="k">--el-color-primary-dark-2</span>: <span class="v">#1D4ED8</span>;
+  <span class="k">--el-color-success</span>: <span class="v">#16A34A</span>;
+  <span class="k">--el-color-warning</span>: <span class="v">#D97706</span>;
+  <span class="k">--el-color-danger</span>:  <span class="v">#DC2626</span>;
+  <span class="k">--el-color-info</span>:    <span class="v">#64748B</span>;
+  <span class="k">--el-text-color-primary</span>: <span class="v">#0F172A</span>;
+  <span class="k">--el-border-color</span>: <span class="v">#E6EBF3</span>;
+  <span class="k">--el-bg-color-page</span>: <span class="v">#F4F7FB</span>;
+}</div>
+            </div>
+          </div>
+          <p class="contrast-note">
+            实现文件：<code>datay-web/src/main/webapp/content/scss/_design-tokens.scss</code>，由 <code>theme.scss</code> 统一引入；主应用与独立看板入口均已接入。
+            页面可直接使用 <code>var(--dy-color-*)</code>。Element Plus 的 <code>info</code> 类型映射为中性灰 <code>#64748B</code>，避免次要操作与品牌蓝竞争；品牌信息色
+            <code>--dy-color-info-*</code> 保留给自定义信息状态。
+          </p>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span><strong>DataY Design System</strong> · Color System 1.0</span>
+        <span>深海蓝结构 · 品牌蓝操作 · 冷灰内容 · 数据流强调</span>
+      </footer>
+    </div>
+
+    <script>
+      const SCALES = {
+        brand: [
+          ['50', '#EFF5FF'],
+          ['100', '#DBE8FE'],
+          ['200', '#BFD6FE'],
+          ['300', '#93BBFD'],
+          ['400', '#609AFA'],
+          ['500', '#3B82F6'],
+          ['600', '#2563EB', 'PRIMARY'],
+          ['700', '#1D4ED8', 'HOVER'],
+          ['800', '#1E40AF'],
+          ['900', '#1E3A8A'],
+          ['950', '#172554'],
+        ],
+        navy: [
+          ['50', '#F2F6FC'],
+          ['100', '#E4ECF7'],
+          ['200', '#C7D8EC'],
+          ['300', '#9DB9DA'],
+          ['400', '#6E91BA'],
+          ['500', '#4B7099'],
+          ['600', '#31547B'],
+          ['700', '#1F3D60'],
+          ['800', '#12305A'],
+          ['900', '#0F2548'],
+          ['950', '#081529', 'SHELL'],
+        ],
+        sky: [
+          ['50', '#F0F9FF'],
+          ['100', '#E0F2FE'],
+          ['200', '#BAE6FD'],
+          ['300', '#8EC5FF', 'ACCENT'],
+          ['400', '#5BB6F8'],
+          ['500', '#38BDF8'],
+          ['600', '#0EA5E9'],
+          ['700', '#0284C7'],
+          ['800', '#075985'],
+          ['900', '#0C4A6E'],
+        ],
+        slate: [
+          ['0', '#FFFFFF'],
+          ['25', '#FBFCFE'],
+          ['50', '#F8FAFC'],
+          ['100', '#F4F7FB', 'CANVAS'],
+          ['150', '#EEF2F7'],
+          ['200', '#E6EBF3', 'BORDER'],
+          ['300', '#CBD5E1'],
+          ['400', '#94A3B8'],
+          ['500', '#64748B'],
+          ['600', '#475569'],
+          ['700', '#334155'],
+          ['800', '#1E293B'],
+          ['900', '#0F172A', 'TEXT'],
+        ],
+      };
+
+      const CHART = [
+        ['#2563EB', 'Brand'],
+        ['#0EA5E9', 'Sky'],
+        ['#14B8A6', 'Teal'],
+        ['#22C55E', 'Green'],
+        ['#EAB308', 'Yellow'],
+        ['#F97316', 'Orange'],
+        ['#EF4444', 'Red'],
+        ['#8B5CF6', 'Violet'],
+        ['#EC4899', 'Pink'],
+        ['#64748B', 'Slate'],
+      ];
+
+      const CHART_DARK = ['#93BBFD', '#7DD3FC', '#5EEAD4', '#86EFAC', '#FDE047', '#FDBA74', '#FCA5A5', '#C4B5FD', '#F9A8D4', '#CBD5E1'];
+
+      const luminance = hex => {
+        const h = hex.replace('#', '');
+        const rgb = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+        const linear = c => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+      };
+
+      const isLight = hex => luminance(hex) > 0.55;
+
+      document.querySelectorAll('[data-scale]').forEach(host => {
+        const key = host.dataset.scale;
+        host.innerHTML = SCALES[key]
+          .map(([step, hex, tag]) => {
+            const light = isLight(hex);
+            const tagStyle = tag
+              ? `color:${light ? '#0F172A' : '#FFFFFF'};background:${light ? 'rgba(255,255,255,.68)' : 'rgba(255,255,255,.16)'}`
+              : '';
+            return `<div class="swatch ${step === '600' && key === 'brand' ? 'is-primary' : ''}">
+              <div class="swatch-color" style="background:${hex}">
+                ${tag ? `<span class="swatch-tag" style="${tagStyle}">${tag}</span>` : ''}
+              </div>
+              <div class="swatch-name">${key}-${step}</div>
+              <div class="swatch-hex">${hex}</div>
+            </div>`;
+          })
+          .join('');
+      });
+
+      const renderChart = (selector, colors) => {
+        const host = document.querySelector(selector);
+        host.innerHTML = colors
+          .map((item, index) => {
+            const hex = Array.isArray(item) ? item[0] : item;
+            const name = Array.isArray(item) ? item[1] : `Dark ${index + 1}`;
+            return `<div class="viz-swatch">
+              <span class="viz-color" style="background:${hex}"></span>
+              <span class="viz-name">${String(index + 1).padStart(2, '0')} ${name}</span>
+              <span class="viz-hex">${hex}</span>
+            </div>`;
+          })
+          .join('');
+      };
+
+      renderChart('[data-chart="light"]', CHART);
+      renderChart('[data-chart="dark"]', CHART_DARK);
+    </script>
+  </body>
+</html>

@@ -222,7 +222,7 @@ defineExpose({ saveConfig });
 }
 
 .empty-tip {
-  color: #e6a23c;
+  color: var(--el-color-warning);
   font-size: 13px;
 }
 
@@ -241,7 +241,7 @@ defineExpose({ saveConfig });
 .incr-column-label {
   min-width: 120px;
   font-weight: normal;
-  color: #606266;
+  color: var(--el-text-color-regular);
   margin-bottom: 0;
 }
 </style>

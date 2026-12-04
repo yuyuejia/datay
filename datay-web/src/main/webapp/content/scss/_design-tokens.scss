@@ -1,0 +1,428 @@
+// =============================================================================
+// DataY Design Tokens · Color System 1.0
+// -----------------------------------------------------------------------------
+// 设计语言：深海蓝结构 + 品牌蓝操作色 + 冷灰内容底 + 天空蓝数据流强调。
+// 主题入口：theme.scss（主应用与独立看板共用）。
+// 使用方式：
+//   color: var(--dy-color-brand-600);
+// Element Plus 映射由 theme.scss 的 :root 统一调用。
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// 1. Brand Blue · 品牌蓝
+// -----------------------------------------------------------------------------
+$dy-color-brand-50: #eff5ff !default;
+$dy-color-brand-100: #dbe8fe !default;
+$dy-color-brand-200: #bfd6fe !default;
+$dy-color-brand-300: #93bbfd !default;
+$dy-color-brand-400: #609afa !default;
+$dy-color-brand-500: #3b82f6 !default;
+$dy-color-brand-600: #2563eb !default;
+$dy-color-brand-700: #1d4ed8 !default;
+$dy-color-brand-800: #1e40af !default;
+$dy-color-brand-900: #1e3a8a !default;
+$dy-color-brand-950: #172554 !default;
+
+// -----------------------------------------------------------------------------
+// 2. Deep Navy · 深海蓝
+// -----------------------------------------------------------------------------
+$dy-color-navy-50: #f2f6fc !default;
+$dy-color-navy-100: #e4ecf7 !default;
+$dy-color-navy-200: #c7d8ec !default;
+$dy-color-navy-300: #9db9da !default;
+$dy-color-navy-400: #6e91ba !default;
+$dy-color-navy-500: #4b7099 !default;
+$dy-color-navy-600: #31547b !default;
+$dy-color-navy-700: #1f3d60 !default;
+$dy-color-navy-800: #12305a !default;
+$dy-color-navy-900: #0f2548 !default;
+$dy-color-navy-950: #081529 !default;
+
+// -----------------------------------------------------------------------------
+// 3. Flow Sky · 数据流蓝
+// -----------------------------------------------------------------------------
+$dy-color-sky-50: #f0f9ff !default;
+$dy-color-sky-100: #e0f2fe !default;
+$dy-color-sky-200: #bae6fd !default;
+$dy-color-sky-300: #8ec5ff !default;
+$dy-color-sky-400: #5bb6f8 !default;
+$dy-color-sky-500: #38bdf8 !default;
+$dy-color-sky-600: #0ea5e9 !default;
+$dy-color-sky-700: #0284c7 !default;
+$dy-color-sky-800: #075985 !default;
+$dy-color-sky-900: #0c4a6e !default;
+
+// -----------------------------------------------------------------------------
+// 4. Cool Slate · 冷灰中性色
+// -----------------------------------------------------------------------------
+$dy-color-slate-0: #ffffff !default;
+$dy-color-slate-25: #fbfcfe !default;
+$dy-color-slate-50: #f8fafc !default;
+$dy-color-slate-100: #f4f7fb !default;
+$dy-color-slate-150: #eef2f7 !default;
+$dy-color-slate-200: #e6ebf3 !default;
+$dy-color-slate-300: #cbd5e1 !default;
+$dy-color-slate-400: #94a3b8 !default;
+$dy-color-slate-500: #64748b !default;
+$dy-color-slate-600: #475569 !default;
+$dy-color-slate-700: #334155 !default;
+$dy-color-slate-800: #1e293b !default;
+$dy-color-slate-900: #0f172a !default;
+
+// -----------------------------------------------------------------------------
+// 5. Semantic · 语义色
+// -----------------------------------------------------------------------------
+$dy-color-success-50: #ecfdf3 !default;
+$dy-color-success-100: #d1fadf !default;
+$dy-color-success-200: #a7f3d0 !default;
+$dy-color-success-300: #6ee7b7 !default;
+$dy-color-success-400: #34d399 !default;
+$dy-color-success-500: #22c55e !default;
+$dy-color-success-600: #16a34a !default;
+$dy-color-success-700: #15803d !default;
+$dy-color-success-800: #166534 !default;
+
+$dy-color-warning-50: #fffbeb !default;
+$dy-color-warning-100: #fef3c7 !default;
+$dy-color-warning-200: #fde68a !default;
+$dy-color-warning-300: #fcd34d !default;
+$dy-color-warning-400: #fbbf24 !default;
+$dy-color-warning-500: #f59e0b !default;
+$dy-color-warning-600: #d97706 !default;
+$dy-color-warning-700: #b45309 !default;
+$dy-color-warning-800: #92400e !default;
+
+$dy-color-danger-50: #fef2f2 !default;
+$dy-color-danger-100: #fee2e2 !default;
+$dy-color-danger-200: #fecaca !default;
+$dy-color-danger-300: #fca5a5 !default;
+$dy-color-danger-400: #f87171 !default;
+$dy-color-danger-500: #ef4444 !default;
+$dy-color-danger-600: #dc2626 !default;
+$dy-color-danger-700: #b91c1c !default;
+$dy-color-danger-800: #991b1b !default;
+
+$dy-color-info-50: #f0f9ff !default;
+$dy-color-info-100: #e0f2fe !default;
+$dy-color-info-200: #bae6fd !default;
+$dy-color-info-300: #7dd3fc !default;
+$dy-color-info-400: #38bdf8 !default;
+$dy-color-info-500: #0ea5e9 !default;
+$dy-color-info-600: #0284c7 !default;
+$dy-color-info-700: #0369a1 !default;
+$dy-color-info-800: #075985 !default;
+
+// -----------------------------------------------------------------------------
+// 6. Data Visualization · 数据可视化色板
+// -----------------------------------------------------------------------------
+$dy-chart-1: $dy-color-brand-600 !default;
+$dy-chart-2: $dy-color-sky-600 !default;
+$dy-chart-3: #14b8a6 !default;
+$dy-chart-4: $dy-color-success-500 !default;
+$dy-chart-5: #eab308 !default;
+$dy-chart-6: #f97316 !default;
+$dy-chart-7: $dy-color-danger-500 !default;
+$dy-chart-8: #8b5cf6 !default;
+$dy-chart-9: #ec4899 !default;
+$dy-chart-10: $dy-color-slate-500 !default;
+
+$dy-chart-dark-1: $dy-color-brand-300 !default;
+$dy-chart-dark-2: #7dd3fc !default;
+$dy-chart-dark-3: #5eead4 !default;
+$dy-chart-dark-4: #86efac !default;
+$dy-chart-dark-5: #fde047 !default;
+$dy-chart-dark-6: #fdba74 !default;
+$dy-chart-dark-7: #fca5a5 !default;
+$dy-chart-dark-8: #c4b5fd !default;
+$dy-chart-dark-9: #f9a8d4 !default;
+$dy-chart-dark-10: $dy-color-slate-300 !default;
+
+// -----------------------------------------------------------------------------
+// 7. Gradients · 渐变
+// -----------------------------------------------------------------------------
+$dy-gradient-header: linear-gradient(100deg, #09162d 0%, #102248 52%, #132b59 100%) !default;
+$dy-gradient-brand-panel: linear-gradient(145deg, #081529 0%, #0f2548 55%, #123366 100%) !default;
+$dy-gradient-primary: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%) !default;
+$dy-gradient-page-glow: radial-gradient(700px 420px at 100% 0%, rgba(37, 99, 235, 0.08), transparent 62%) !default;
+
+// -----------------------------------------------------------------------------
+// 8. Shadows & Focus · 阴影与聚焦
+// -----------------------------------------------------------------------------
+$dy-shadow-card:
+  0 24px 60px rgba(15, 29, 69, 0.09),
+  0 2px 8px rgba(15, 29, 69, 0.04) !default;
+$dy-shadow-dropdown:
+  0 12px 32px rgba(15, 29, 69, 0.14),
+  0 2px 8px rgba(15, 29, 69, 0.06) !default;
+$dy-shadow-button: 0 10px 24px rgba(29, 78, 216, 0.24) !default;
+$dy-shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.12) !default;
+
+// -----------------------------------------------------------------------------
+// 9. Radii · 圆角
+// -----------------------------------------------------------------------------
+$dy-radius-sm: 2px !default;
+$dy-radius-md: 4px !default;
+$dy-radius-lg: 6px !default;
+$dy-radius-xl: 8px !default;
+$dy-radius-2xl: 10px !default;
+$dy-radius-pill: 999px !default;
+
+// -----------------------------------------------------------------------------
+// 10. Runtime CSS Variables
+// -----------------------------------------------------------------------------
+:root {
+  --dy-color-brand-50: #{$dy-color-brand-50};
+  --dy-color-brand-100: #{$dy-color-brand-100};
+  --dy-color-brand-200: #{$dy-color-brand-200};
+  --dy-color-brand-300: #{$dy-color-brand-300};
+  --dy-color-brand-400: #{$dy-color-brand-400};
+  --dy-color-brand-500: #{$dy-color-brand-500};
+  --dy-color-brand-600: #{$dy-color-brand-600};
+  --dy-color-brand-700: #{$dy-color-brand-700};
+  --dy-color-brand-800: #{$dy-color-brand-800};
+  --dy-color-brand-900: #{$dy-color-brand-900};
+  --dy-color-brand-950: #{$dy-color-brand-950};
+
+  --dy-color-navy-50: #{$dy-color-navy-50};
+  --dy-color-navy-100: #{$dy-color-navy-100};
+  --dy-color-navy-200: #{$dy-color-navy-200};
+  --dy-color-navy-300: #{$dy-color-navy-300};
+  --dy-color-navy-400: #{$dy-color-navy-400};
+  --dy-color-navy-500: #{$dy-color-navy-500};
+  --dy-color-navy-600: #{$dy-color-navy-600};
+  --dy-color-navy-700: #{$dy-color-navy-700};
+  --dy-color-navy-800: #{$dy-color-navy-800};
+  --dy-color-navy-900: #{$dy-color-navy-900};
+  --dy-color-navy-950: #{$dy-color-navy-950};
+
+  --dy-color-sky-50: #{$dy-color-sky-50};
+  --dy-color-sky-100: #{$dy-color-sky-100};
+  --dy-color-sky-200: #{$dy-color-sky-200};
+  --dy-color-sky-300: #{$dy-color-sky-300};
+  --dy-color-sky-400: #{$dy-color-sky-400};
+  --dy-color-sky-500: #{$dy-color-sky-500};
+  --dy-color-sky-600: #{$dy-color-sky-600};
+  --dy-color-sky-700: #{$dy-color-sky-700};
+  --dy-color-sky-800: #{$dy-color-sky-800};
+  --dy-color-sky-900: #{$dy-color-sky-900};
+
+  --dy-color-slate-0: #{$dy-color-slate-0};
+  --dy-color-slate-25: #{$dy-color-slate-25};
+  --dy-color-slate-50: #{$dy-color-slate-50};
+  --dy-color-slate-100: #{$dy-color-slate-100};
+  --dy-color-slate-150: #{$dy-color-slate-150};
+  --dy-color-slate-200: #{$dy-color-slate-200};
+  --dy-color-slate-300: #{$dy-color-slate-300};
+  --dy-color-slate-400: #{$dy-color-slate-400};
+  --dy-color-slate-500: #{$dy-color-slate-500};
+  --dy-color-slate-600: #{$dy-color-slate-600};
+  --dy-color-slate-700: #{$dy-color-slate-700};
+  --dy-color-slate-800: #{$dy-color-slate-800};
+  --dy-color-slate-900: #{$dy-color-slate-900};
+
+  --dy-color-success-50: #{$dy-color-success-50};
+  --dy-color-success-100: #{$dy-color-success-100};
+  --dy-color-success-200: #{$dy-color-success-200};
+  --dy-color-success-300: #{$dy-color-success-300};
+  --dy-color-success-400: #{$dy-color-success-400};
+  --dy-color-success-500: #{$dy-color-success-500};
+  --dy-color-success-600: #{$dy-color-success-600};
+  --dy-color-success-700: #{$dy-color-success-700};
+  --dy-color-success-800: #{$dy-color-success-800};
+
+  --dy-color-warning-50: #{$dy-color-warning-50};
+  --dy-color-warning-100: #{$dy-color-warning-100};
+  --dy-color-warning-200: #{$dy-color-warning-200};
+  --dy-color-warning-300: #{$dy-color-warning-300};
+  --dy-color-warning-400: #{$dy-color-warning-400};
+  --dy-color-warning-500: #{$dy-color-warning-500};
+  --dy-color-warning-600: #{$dy-color-warning-600};
+  --dy-color-warning-700: #{$dy-color-warning-700};
+  --dy-color-warning-800: #{$dy-color-warning-800};
+
+  --dy-color-danger-50: #{$dy-color-danger-50};
+  --dy-color-danger-100: #{$dy-color-danger-100};
+  --dy-color-danger-200: #{$dy-color-danger-200};
+  --dy-color-danger-300: #{$dy-color-danger-300};
+  --dy-color-danger-400: #{$dy-color-danger-400};
+  --dy-color-danger-500: #{$dy-color-danger-500};
+  --dy-color-danger-600: #{$dy-color-danger-600};
+  --dy-color-danger-700: #{$dy-color-danger-700};
+  --dy-color-danger-800: #{$dy-color-danger-800};
+
+  --dy-color-info-50: #{$dy-color-info-50};
+  --dy-color-info-100: #{$dy-color-info-100};
+  --dy-color-info-200: #{$dy-color-info-200};
+  --dy-color-info-300: #{$dy-color-info-300};
+  --dy-color-info-400: #{$dy-color-info-400};
+  --dy-color-info-500: #{$dy-color-info-500};
+  --dy-color-info-600: #{$dy-color-info-600};
+  --dy-color-info-700: #{$dy-color-info-700};
+  --dy-color-info-800: #{$dy-color-info-800};
+
+  --dy-color-bg-page: #{$dy-color-slate-100};
+  --dy-color-bg-surface: #{$dy-color-slate-0};
+  --dy-color-bg-subtle: #{$dy-color-slate-50};
+  --dy-color-bg-muted: #{$dy-color-slate-150};
+  --dy-color-bg-inverse: #{$dy-color-navy-950};
+  --dy-color-bg-header: #{$dy-gradient-header};
+  --dy-color-bg-brand-panel: #{$dy-gradient-brand-panel};
+
+  --dy-color-border: #{$dy-color-slate-200};
+  --dy-color-border-strong: #{$dy-color-slate-300};
+  --dy-color-border-subtle: #{$dy-color-slate-150};
+
+  --dy-color-text-primary: #{$dy-color-slate-900};
+  --dy-color-text-regular: #{$dy-color-slate-700};
+  --dy-color-text-secondary: #{$dy-color-slate-500};
+  --dy-color-text-tertiary: #{$dy-color-slate-400};
+  --dy-color-text-inverse: #ffffff;
+  --dy-color-text-inverse-secondary: rgba(224, 235, 255, 0.72);
+
+  --dy-color-primary: #{$dy-color-brand-600};
+  --dy-color-primary-hover: #{$dy-color-brand-700};
+  --dy-color-focus: rgba(37, 99, 235, 0.24);
+  --dy-color-overlay: rgba(8, 21, 41, 0.48);
+
+  --dy-gradient-primary: #{$dy-gradient-primary};
+  --dy-gradient-page-glow: #{$dy-gradient-page-glow};
+
+  --dy-chart-1: #{$dy-chart-1};
+  --dy-chart-2: #{$dy-chart-2};
+  --dy-chart-3: #{$dy-chart-3};
+  --dy-chart-4: #{$dy-chart-4};
+  --dy-chart-5: #{$dy-chart-5};
+  --dy-chart-6: #{$dy-chart-6};
+  --dy-chart-7: #{$dy-chart-7};
+  --dy-chart-8: #{$dy-chart-8};
+  --dy-chart-9: #{$dy-chart-9};
+  --dy-chart-10: #{$dy-chart-10};
+
+  --dy-chart-dark-1: #{$dy-chart-dark-1};
+  --dy-chart-dark-2: #{$dy-chart-dark-2};
+  --dy-chart-dark-3: #{$dy-chart-dark-3};
+  --dy-chart-dark-4: #{$dy-chart-dark-4};
+  --dy-chart-dark-5: #{$dy-chart-dark-5};
+  --dy-chart-dark-6: #{$dy-chart-dark-6};
+  --dy-chart-dark-7: #{$dy-chart-dark-7};
+  --dy-chart-dark-8: #{$dy-chart-dark-8};
+  --dy-chart-dark-9: #{$dy-chart-dark-9};
+  --dy-chart-dark-10: #{$dy-chart-dark-10};
+
+  --dy-shadow-card: #{$dy-shadow-card};
+  --dy-shadow-dropdown: #{$dy-shadow-dropdown};
+  --dy-shadow-button: #{$dy-shadow-button};
+  --dy-shadow-focus: #{$dy-shadow-focus};
+
+  --dy-radius-sm: #{$dy-radius-sm};
+  --dy-radius-md: #{$dy-radius-md};
+  --dy-radius-lg: #{$dy-radius-lg};
+  --dy-radius-xl: #{$dy-radius-xl};
+  --dy-radius-2xl: #{$dy-radius-2xl};
+  --dy-radius-pill: #{$dy-radius-pill};
+}
+
+// -----------------------------------------------------------------------------
+// 11. Element Plus Theme Mapping
+// 已由 global.scss 通过 :root 全局启用，统一全站 Element Plus 组件配色。
+// -----------------------------------------------------------------------------
+@mixin dy-element-plus-theme {
+  --el-color-primary: #{$dy-color-brand-600};
+  --el-color-primary-light-3: #{$dy-color-brand-400};
+  --el-color-primary-light-5: #{$dy-color-brand-300};
+  --el-color-primary-light-7: #{$dy-color-brand-200};
+  --el-color-primary-light-8: #{$dy-color-brand-100};
+  --el-color-primary-light-9: #{$dy-color-brand-50};
+  --el-color-primary-dark-2: #{$dy-color-brand-700};
+
+  --el-color-success: #{$dy-color-success-600};
+  --el-color-success-light-3: #{$dy-color-success-400};
+  --el-color-success-light-5: #{$dy-color-success-300};
+  --el-color-success-light-7: #{$dy-color-success-200};
+  --el-color-success-light-8: #{$dy-color-success-100};
+  --el-color-success-light-9: #{$dy-color-success-50};
+  --el-color-success-dark-2: #{$dy-color-success-700};
+
+  --el-color-warning: #{$dy-color-warning-600};
+  --el-color-warning-light-3: #{$dy-color-warning-400};
+  --el-color-warning-light-5: #{$dy-color-warning-300};
+  --el-color-warning-light-7: #{$dy-color-warning-200};
+  --el-color-warning-light-8: #{$dy-color-warning-100};
+  --el-color-warning-light-9: #{$dy-color-warning-50};
+  --el-color-warning-dark-2: #{$dy-color-warning-700};
+
+  --el-color-danger: #{$dy-color-danger-600};
+  --el-color-danger-light-3: #{$dy-color-danger-400};
+  --el-color-danger-light-5: #{$dy-color-danger-300};
+  --el-color-danger-light-7: #{$dy-color-danger-200};
+  --el-color-danger-light-8: #{$dy-color-danger-100};
+  --el-color-danger-light-9: #{$dy-color-danger-50};
+  --el-color-danger-dark-2: #{$dy-color-danger-700};
+  --el-color-error: #{$dy-color-danger-600};
+  --el-color-error-light-3: #{$dy-color-danger-400};
+  --el-color-error-light-5: #{$dy-color-danger-300};
+  --el-color-error-light-7: #{$dy-color-danger-200};
+  --el-color-error-light-8: #{$dy-color-danger-100};
+  --el-color-error-light-9: #{$dy-color-danger-50};
+  --el-color-error-dark-2: #{$dy-color-danger-700};
+
+  // Element Plus 的 info 类型是中性语义；使用冷灰避免次要操作与品牌蓝竞争。
+  // 品牌信息色仍保留在 --dy-color-info-* 中，供自定义状态使用。
+  --el-color-info: #{$dy-color-slate-500};
+  --el-color-info-light-3: #{$dy-color-slate-300};
+  --el-color-info-light-5: #{$dy-color-slate-200};
+  --el-color-info-light-7: #{$dy-color-slate-150};
+  --el-color-info-light-8: #{$dy-color-slate-100};
+  --el-color-info-light-9: #{$dy-color-slate-50};
+  --el-color-info-dark-2: #{$dy-color-slate-600};
+
+  --el-text-color-primary: #{$dy-color-slate-900};
+  --el-text-color-regular: #{$dy-color-slate-600};
+  --el-text-color-secondary: #{$dy-color-slate-500};
+  --el-text-color-placeholder: #{$dy-color-slate-400};
+  --el-text-color-disabled: #{$dy-color-slate-400};
+
+  --el-border-color: #{$dy-color-slate-200};
+  --el-border-color-light: #{$dy-color-slate-150};
+  --el-border-color-lighter: #{$dy-color-slate-100};
+  --el-border-color-extra-light: #{$dy-color-slate-50};
+  --el-border-color-hover: #{$dy-color-slate-300};
+
+  --el-fill-color: #{$dy-color-slate-100};
+  --el-fill-color-light: #{$dy-color-slate-50};
+  --el-fill-color-lighter: #{$dy-color-slate-25};
+  --el-fill-color-extra-light: #{$dy-color-slate-25};
+  --el-fill-color-blank: #{$dy-color-slate-0};
+
+  --el-bg-color: #{$dy-color-slate-0};
+  --el-bg-color-overlay: #{$dy-color-slate-0};
+  --el-bg-color-page: #{$dy-color-slate-100};
+
+  --el-disabled-bg-color: #{$dy-color-slate-100};
+  --el-disabled-text-color: #{$dy-color-slate-400};
+  --el-disabled-border-color: #{$dy-color-slate-200};
+
+  --el-box-shadow: #{$dy-shadow-card};
+  --el-box-shadow-light: #{$dy-shadow-dropdown};
+  --el-box-shadow-lighter: 0 2px 8px rgba(15, 29, 69, 0.06);
+  --el-border-radius-base: #{$dy-radius-md};
+  --el-border-radius-small: #{$dy-radius-sm};
+  --el-border-radius-round: #{$dy-radius-md};
+
+  --el-card-border-radius: #{$dy-radius-md};
+  --el-dialog-border-radius: #{$dy-radius-md};
+  --el-messagebox-border-radius: #{$dy-radius-md};
+  --el-popover-border-radius: #{$dy-radius-md};
+  --el-tag-border-radius: #{$dy-radius-sm};
+  --el-tour-border-radius: #{$dy-radius-md};
+  --el-pagination-border-radius: #{$dy-radius-sm};
+
+  --el-table-header-bg-color: #{$dy-color-slate-50};
+  --el-table-row-hover-bg-color: #{$dy-color-brand-50};
+  --el-table-border-color: #{$dy-color-slate-150};
+  --el-table-text-color: #{$dy-color-slate-700};
+  --el-table-header-text-color: #{$dy-color-slate-500};
+
+  --el-mask-color: rgba(255, 255, 255, 0.86);
+  --el-overlay-color-lighter: rgba(8, 21, 41, 0.5);
+}
