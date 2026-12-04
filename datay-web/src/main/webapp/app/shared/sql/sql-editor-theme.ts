@@ -23,11 +23,11 @@ export const sqlEditorLightTheme: Extension = [
         fontSize: '13px',
       },
       '.cm-content': {
-        caretColor: '#2563eb',
+        caretColor: '#3b82f6',
         fontFamily: "'Menlo', 'Monaco', 'Courier New', monospace",
       },
       '.cm-cursor, .cm-dropCursor': {
-        borderLeftColor: '#2563eb',
+        borderLeftColor: '#3b82f6',
       },
       '.cm-content::selection': {
         backgroundColor: '#bfd6fe',

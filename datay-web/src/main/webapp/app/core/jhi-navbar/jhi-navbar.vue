@@ -400,7 +400,7 @@
 
 .jh-navbar .navbar-nav a.nav-link.is-active {
   color: #fff;
-  background: rgba(91, 157, 255, 0.14);
+  background: rgba(122, 178, 255, 0.18);
 }
 
 .jh-navbar .navbar-nav a.nav-link.is-active::before {
@@ -411,7 +411,7 @@
   left: 14px;
   height: 2px;
   border-radius: 2px 2px 0 0;
-  background: linear-gradient(90deg, #5b9dff, #8ec5ff);
+  background: linear-gradient(90deg, #7bb8ff, #a5d4ff);
 }
 
 /* Caret: replace Bootstrap's solid triangle with a fine chevron. */

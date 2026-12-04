@@ -92,12 +92,12 @@
 
 .tab-item:hover {
   background: #f3f6fb;
-  color: #1d4ed8;
+  color: #3b82f6;
 }
 
 .tab-item--active {
   background: transparent;
-  color: #1d4ed8;
+  color: #3b82f6;
 }
 
 .tab-item--active::after {
@@ -108,7 +108,7 @@
   left: 12px;
   height: 2px;
   border-radius: 2px 2px 0 0;
-  background: #2563eb;
+  background: #3b82f6;
 }
 
 .tab-item--active .tab-item-title {
@@ -165,7 +165,7 @@
 }
 
 .tab-actions-trigger:hover {
-  color: #1d4ed8;
+  color: #3b82f6;
   background: #eef4ff;
 }
 </style>

@@ -70,7 +70,7 @@ export default defineComponent({
             name: '总调用',
             type: 'bar',
             barMaxWidth: 28,
-            itemStyle: { color: '#2563eb' },
+            itemStyle: { color: '#3b82f6' },
             data: trend.map(item => item.totalCount),
           },
           {

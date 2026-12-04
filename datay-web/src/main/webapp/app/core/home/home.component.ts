@@ -22,7 +22,7 @@ interface TypeDistributionItem {
   color: string;
 }
 
-const TYPE_COLORS = ['#2563eb', '#8b5cf6', '#16a34a', '#d97706', '#14b8a6', '#ec4899', '#6366f1', '#f59e0b', '#dc2626'];
+const TYPE_COLORS = ['#3b82f6', '#8b5cf6', '#16a34a', '#d97706', '#14b8a6', '#ec4899', '#6366f1', '#f59e0b', '#dc2626'];
 
 const STATUS_LABELS: Record<string, string> = {
   APPENDING: '等待中',
@@ -141,7 +141,7 @@ export default defineComponent({
         title: '数据集成',
         desc: '接入数据源，配置数据同步与 ETL 采集流程',
         icon: 'database',
-        color: '#2563eb',
+        color: '#3b82f6',
         route: '/etl-task',
       },
       {

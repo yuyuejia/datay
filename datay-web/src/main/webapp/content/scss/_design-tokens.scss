@@ -115,7 +115,7 @@ $dy-color-info-800: #075985 !default;
 // -----------------------------------------------------------------------------
 // 6. Data Visualization · 数据可视化色板
 // -----------------------------------------------------------------------------
-$dy-chart-1: $dy-color-brand-600 !default;
+$dy-chart-1: $dy-color-brand-500 !default;
 $dy-chart-2: $dy-color-sky-600 !default;
 $dy-chart-3: #14b8a6 !default;
 $dy-chart-4: $dy-color-success-500 !default;
@@ -279,9 +279,9 @@ $dy-radius-pill: 999px !default;
   --dy-color-text-inverse: #ffffff;
   --dy-color-text-inverse-secondary: rgba(224, 235, 255, 0.72);
 
-  --dy-color-primary: #{$dy-color-brand-600};
-  --dy-color-primary-hover: #{$dy-color-brand-700};
-  --dy-color-focus: rgba(37, 99, 235, 0.24);
+  --dy-color-primary: #{$dy-color-brand-500};
+  --dy-color-primary-hover: #{$dy-color-brand-600};
+  --dy-color-focus: rgba(59, 130, 246, 0.24);
   --dy-color-overlay: rgba(8, 21, 41, 0.48);
 
   --dy-gradient-primary: #{$dy-gradient-primary};
@@ -327,13 +327,13 @@ $dy-radius-pill: 999px !default;
 // 已由 global.scss 通过 :root 全局启用，统一全站 Element Plus 组件配色。
 // -----------------------------------------------------------------------------
 @mixin dy-element-plus-theme {
-  --el-color-primary: #{$dy-color-brand-600};
+  --el-color-primary: #{$dy-color-brand-500};
   --el-color-primary-light-3: #{$dy-color-brand-400};
   --el-color-primary-light-5: #{$dy-color-brand-300};
   --el-color-primary-light-7: #{$dy-color-brand-200};
   --el-color-primary-light-8: #{$dy-color-brand-100};
   --el-color-primary-light-9: #{$dy-color-brand-50};
-  --el-color-primary-dark-2: #{$dy-color-brand-700};
+  --el-color-primary-dark-2: #{$dy-color-brand-600};
 
   --el-color-success: #{$dy-color-success-600};
   --el-color-success-light-3: #{$dy-color-success-400};

@@ -32,19 +32,19 @@ body {
 }
 
 a {
-  color: var(--dy-color-brand-600);
+  color: var(--dy-color-brand-500);
   font-weight: 500;
 }
 
 a:hover {
-  color: var(--dy-color-brand-700);
+  color: var(--dy-color-brand-600);
   /* make sure browsers use the pointer cursor for anchors, even with no href */
   cursor: pointer;
 }
 
 .dropdown-item:hover,
 .dropdown-item:focus {
-  color: var(--dy-color-brand-700);
+  color: var(--dy-color-brand-600);
   text-decoration: none;
   background-color: var(--dy-color-brand-50);
 }
@@ -487,12 +487,12 @@ ui bootstrap tweaks
 .jh-dropdown-menu .el-dropdown-menu__item:not(.is-disabled):hover,
 .jh-dropdown-menu .el-dropdown-menu__item:not(.is-disabled):focus {
   background: var(--dy-color-brand-50);
-  color: var(--dy-color-brand-700);
+  color: var(--dy-color-brand-600);
 }
 
 .jh-dropdown-menu .el-dropdown-menu__item.active {
   background: var(--dy-color-brand-50);
-  color: var(--dy-color-brand-700);
+  color: var(--dy-color-brand-600);
   font-weight: 600;
 }
 
@@ -506,7 +506,7 @@ ui bootstrap tweaks
 }
 
 .jh-dropdown-menu .el-dropdown-menu__item:hover .svg-inline--fa {
-  color: var(--dy-color-brand-700);
+  color: var(--dy-color-brand-600);
 }
 
 .jh-dropdown-menu .el-dropdown-menu__item .text-muted {

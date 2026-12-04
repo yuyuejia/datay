@@ -22,7 +22,7 @@ interface PresetSkin {
   smooth: boolean;
 }
 
-const FALLBACK_PALETTE = ['#2563eb', '#0ea5e9', '#14b8a6', '#22c55e', '#eab308', '#f97316', '#ef4444', '#8b5cf6', '#ec4899', '#64748b'];
+const FALLBACK_PALETTE = ['#3b82f6', '#0ea5e9', '#14b8a6', '#22c55e', '#eab308', '#f97316', '#ef4444', '#8b5cf6', '#ec4899', '#64748b'];
 
 const PRESET_SKINS: Record<'tech' | 'minimal' | 'dark', PresetSkin> = {
   tech: {

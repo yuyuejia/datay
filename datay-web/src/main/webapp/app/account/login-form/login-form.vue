@@ -119,8 +119,8 @@
 .login-form :deep(.el-input__wrapper.is-focus) {
   background: #fff;
   box-shadow:
-    0 0 0 1px #2563eb inset,
-    0 0 0 3px rgba(37, 99, 235, 0.12);
+    0 0 0 1px #3b82f6 inset,
+    0 0 0 3px rgba(59, 130, 246, 0.14);
 }
 
 .login-form :deep(.el-input__inner) {
@@ -145,7 +145,7 @@
 }
 
 .login-form :deep(.el-input__wrapper.is-focus .el-input__prefix) {
-  color: #2563eb;
+  color: #3b82f6;
 }
 
 .login-form :deep(.el-input__suffix) {
@@ -177,7 +177,7 @@
 }
 
 .login-forgot {
-  color: #2563eb;
+  color: #3b82f6;
   font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
@@ -185,7 +185,7 @@
 }
 
 .login-forgot:hover {
-  color: #1d4ed8;
+  color: #2563eb;
 }
 
 .login-submit {
@@ -193,8 +193,8 @@
   height: 46px;
   border: none;
   border-radius: 4px;
-  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
-  box-shadow: 0 10px 24px rgba(29, 78, 216, 0.24);
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.24);
   color: #fff;
   font-size: 15px;
   font-weight: 600;
@@ -208,12 +208,12 @@
 .login-submit:hover {
   filter: brightness(1.03);
   transform: translateY(-1px);
-  box-shadow: 0 14px 28px rgba(29, 78, 216, 0.3);
+  box-shadow: 0 14px 28px rgba(37, 99, 235, 0.3);
 }
 
 .login-submit:active {
   transform: translateY(0);
-  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.22);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.22);
 }
 
 .login-register {
@@ -225,19 +225,19 @@
 
 .login-register a {
   margin-left: 4px;
-  color: #2563eb;
+  color: #3b82f6;
   font-weight: 600;
   text-decoration: none;
 }
 
 .login-register a:hover {
-  color: #1d4ed8;
+  color: #2563eb;
 }
 
 .login-forgot:focus-visible,
 .login-register a:focus-visible {
   border-radius: 4px;
-  outline: 2px solid rgba(37, 99, 235, 0.35);
+  outline: 2px solid rgba(59, 130, 246, 0.35);
   outline-offset: 2px;
 }
 </style>

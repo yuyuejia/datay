@@ -66,8 +66,8 @@ describe('chart-style', () => {
       dark: true,
     });
 
-    expect(option.color).toContain('#2563eb');
-    expect((option.series[0].itemStyle as any).color.colorStops[0].color).toBe('#2563eb');
+    expect(option.color).toContain('#3b82f6');
+    expect((option.series[0].itemStyle as any).color.colorStops[0].color).toBe('#3b82f6');
   });
 
   it('简约风默认不渐变、不发光', () => {

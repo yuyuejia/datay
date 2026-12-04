@@ -26,7 +26,7 @@ export const DATA_MAP_TYPE_LABELS: Record<string, string> = {
 };
 
 export const DATA_MAP_TYPE_COLORS: Record<string, string> = {
-  DATASOURCE: '#2563eb',
+  DATASOURCE: '#3b82f6',
   SCHEMA: '#64748b',
   TABLE: '#16a34a',
   COLUMN: '#34d399',
