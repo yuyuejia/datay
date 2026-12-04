@@ -1,16 +1,16 @@
 # DuckDB 2.0.1 升级评估（已回退）
 
-> **当前状态：已回退到 `duckdb_jdbc 1.5.3.0`。** 本文保留 2.0.1 的升级评估记录；
+> **当前状态：已回退到 `duckdb_jdbc 1.5.6.0`。** 本文保留 2.0.1 的升级评估记录；
 > `DuckDBRegister` 的修复已保留，并已随代码编译验证。
 
 ## 版本状态
 
 | 项目 | 当前版本 | 说明 |
 | --- | --- | --- |
-| `org.duckdb:duckdb_jdbc` | `1.5.3.0` | 2.0.1.0 升级评估后已回退 |
+| `org.duckdb:duckdb_jdbc` | `1.5.6.0` | 2.0.1.0 升级评估后已回退 |
 
 版本统一在根 `pom.xml` 的 `duckdb_jdbc.version` 中管理，`datay-core` 与 `datay-web` 共用。
-`DBType.POLARIS` 中展示用的推荐驱动 Jar 名为 `duckdb_jdbc-1.5.3.0.jar`。
+`DBType.POLARIS` 中展示用的推荐驱动 Jar 名为 `duckdb_jdbc-1.5.6.0.jar`。
 
 ## 打包相关调整（2.0.1 评估时适用，已随回退撤销）
 

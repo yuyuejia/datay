@@ -20,7 +20,7 @@
 |---|---|
 | 测试机器 | macOS arm64，JDK 21 |
 | 源端 | 本地 MySQL 9.4.0，`binlog_format=ROW`、`sync_binlog=1` |
-| DuckDB 目标 | DuckDB JDBC 1.5.3.0，嵌入式 |
+| DuckDB 目标 | DuckDB JDBC 1.5.6.0，嵌入式 |
 | PostgreSQL 目标 | PostgreSQL 18.1，Docker，localhost:15432 |
 | 链路 | `MySQLBinlogInput → StreamJdbcOutput`，单并发 |
 | 批量事务 | 5000 行/事务 |
