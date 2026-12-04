@@ -146,11 +146,6 @@ public class DorisDataSourceProvider extends MysqlDataSourceProvider {
         return props;
     }
 
-    @Override
-    public boolean useTruncateForOverwrite() {
-        return true;
-    }
-
     /**
      * Doris 目标优先使用 Stream Load 写入，替代通用 JDBC 批量写入。
      *

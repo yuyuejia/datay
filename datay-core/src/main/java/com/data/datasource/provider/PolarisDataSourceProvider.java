@@ -102,8 +102,8 @@ public class PolarisDataSourceProvider extends DuckDbDataSourceProvider {
      * Iceberg 不支持 {@code TRUNCATE}，overwrite 使用 {@code DELETE FROM} 清空。
      */
     @Override
-    public boolean useTruncateForOverwrite() {
-        return false;
+    public String clearTableSql(String qualifiedTableName) {
+        return "DELETE FROM " + qualifiedTableName;
     }
 
     /**

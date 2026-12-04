@@ -67,4 +67,25 @@ class JdbcDataSourceProviderTest {
         Map<String, String> props = new PostgresqlDataSourceProvider().dataSourceProperties();
         assertEquals("true", props.get("reWriteBatchedInserts"));
     }
+
+    @Test
+    void clearTableSqlUsesTruncateByDefaultAndDeleteForUnsupportedDialects() {
+        String qualified = "\"db\".\"t\"";
+        // 默认使用 TRUNCATE：开销与数据量无关，避免大表 DELETE 导致的锁表与日志膨胀
+        assertEquals("TRUNCATE TABLE " + qualified, new MysqlDataSourceProvider().clearTableSql(qualified));
+        assertEquals("TRUNCATE TABLE " + qualified, new PostgresqlDataSourceProvider().clearTableSql(qualified));
+        assertEquals("TRUNCATE TABLE " + qualified, new OracleDataSourceProvider().clearTableSql(qualified));
+        assertEquals("TRUNCATE TABLE " + qualified, new SqlServerDataSourceProvider().clearTableSql(qualified));
+        assertEquals("TRUNCATE TABLE " + qualified, new DuckDbDataSourceProvider().clearTableSql(qualified));
+        assertEquals("TRUNCATE TABLE " + qualified, new DuckLakeDataSourceProvider().clearTableSql(qualified));
+        assertEquals("TRUNCATE TABLE " + qualified, new DorisDataSourceProvider().clearTableSql(qualified));
+        assertEquals("TRUNCATE TABLE " + qualified, new ClickHouseDataSourceProvider().clearTableSql(qualified));
+
+        // 不支持 TRUNCATE 的方言回退 DELETE
+        assertEquals("DELETE FROM " + qualified, new SqliteDataSourceProvider().clearTableSql(qualified));
+        assertEquals("DELETE FROM " + qualified, new TdengineDataSourceProvider().clearTableSql(qualified));
+        assertEquals("DELETE FROM " + qualified, new PolarisDataSourceProvider().clearTableSql(qualified));
+        assertEquals("DELETE FROM " + qualified, new GenericJdbcDataSourceProvider().clearTableSql(qualified));
+        assertEquals("DELETE FROM " + qualified, new AvroDataSourceProvider().clearTableSql(qualified));
+    }
 }

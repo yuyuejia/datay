@@ -66,6 +66,14 @@ public class TdengineDataSourceProvider extends JdbcDataSourceProvider {
         return "SELECT 1";
     }
 
+    /**
+     * TDengine 无标准 {@code TRUNCATE TABLE}，overwrite 使用 {@code DELETE FROM} 清空。
+     */
+    @Override
+    public String clearTableSql(String qualifiedTableName) {
+        return "DELETE FROM " + qualifiedTableName;
+    }
+
     @Override
     protected String quotePreviewIdentifier(String identifier) {
         return backtickIdentifier(identifier);

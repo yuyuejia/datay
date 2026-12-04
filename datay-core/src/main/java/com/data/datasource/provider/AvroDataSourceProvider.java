@@ -14,4 +14,12 @@ public class AvroDataSourceProvider extends JdbcDataSourceProvider {
     protected DataSourceTypeDescriptor descriptor() {
         return descriptorOf(DBType.AVRO);
     }
+
+    /**
+     * Avro 非典型写目标且不支持 {@code TRUNCATE}，overwrite 保守使用 {@code DELETE FROM} 清空。
+     */
+    @Override
+    public String clearTableSql(String qualifiedTableName) {
+        return "DELETE FROM " + qualifiedTableName;
+    }
 }

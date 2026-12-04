@@ -102,11 +102,6 @@ public class ClickHouseDataSourceProvider extends JdbcDataSourceProvider {
     }
 
     @Override
-    public boolean useTruncateForOverwrite() {
-        return true;
-    }
-
-    @Override
     protected String quotePreviewIdentifier(String identifier) {
         return backtickIdentifier(identifier);
     }

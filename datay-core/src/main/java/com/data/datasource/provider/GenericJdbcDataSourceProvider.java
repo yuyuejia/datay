@@ -222,6 +222,14 @@ public class GenericJdbcDataSourceProvider extends JdbcDataSourceProvider {
         return null;
     }
 
+    /**
+     * 通用 JDBC 的底层方言未知，{@code TRUNCATE} 不一定受支持，overwrite 保守使用 {@code DELETE FROM} 清空。
+     */
+    @Override
+    public String clearTableSql(String qualifiedTableName) {
+        return "DELETE FROM " + qualifiedTableName;
+    }
+
     private static String firstNonBlank(String first, String second) {
         if (first != null && !first.isBlank()) {
             return first.trim();

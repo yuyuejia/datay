@@ -59,4 +59,12 @@ public class SqliteDataSourceProvider extends JdbcDataSourceProvider {
     public boolean tableExists(Connection conn, String schema, String table) throws SQLException {
         return tableExists(conn, null, null, table);
     }
+
+    /**
+     * SQLite 不支持 {@code TRUNCATE TABLE}，overwrite 使用 {@code DELETE FROM} 清空。
+     */
+    @Override
+    public String clearTableSql(String qualifiedTableName) {
+        return "DELETE FROM " + qualifiedTableName;
+    }
 }

@@ -222,11 +222,15 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     }
 
     /**
-     * overwrite 模式清空表时是否使用 {@code TRUNCATE}。默认 {@code false}（使用 DELETE）；
-     * Doris、StarRocks 等 OLAP 引擎覆写为 {@code true}。
+     * 生成 overwrite 模式清空目标表的 SQL。默认使用 {@code TRUNCATE TABLE}，
+     * 其开销与数据量无关，避免大表 {@code DELETE} 导致的 undo/redo 膨胀与长时间锁表。
+     *
+     * <p>不支持 {@code TRUNCATE} 的数据源（如 SQLite、TDengine、Iceberg）覆写为 {@code DELETE}。</p>
+     *
+     * @param qualifiedTableName 已按目标方言生成的限定表名（含 catalog/schema/引号）
      */
-    public boolean useTruncateForOverwrite() {
-        return false;
+    public String clearTableSql(String qualifiedTableName) {
+        return "TRUNCATE TABLE " + qualifiedTableName;
     }
 
     // ------------------------------------------------------------------ 模型预览

@@ -330,10 +330,11 @@ public class StreamJdbcOutput extends FlowComponent {
 
                 // 处理overwrite模式（非dropIfTableExists为true的情况）
                 if ("overwrite".equals(this.model) && !Boolean.TRUE.equals(this.dropIfTableExists)) {
-                    logInfo("清空表 " + schema + "." + table);
-                    String clearSql = useTruncateForOverwrite()
-                        ? String.format("TRUNCATE TABLE %s", qualifiedTableName(schema, table))
-                        : String.format("DELETE FROM %s", qualifiedTableName(schema, table));
+                    String qualified = qualifiedTableName(schema, table);
+                    JdbcDataSourceProvider provider = jdbcProvider();
+                    // 清表语句由数据源 Provider 决定：默认 TRUNCATE，不支持的数据源回退 DELETE
+                    String clearSql = provider != null ? provider.clearTableSql(qualified) : "DELETE FROM " + qualified;
+                    logInfo("清空表 " + schema + "." + table + "：" + clearSql);
                     DBUtils.execute(targetConn, clearSql);
                 }
             } catch (SQLException e) {
@@ -432,11 +433,6 @@ public class StreamJdbcOutput extends FlowComponent {
     private String targetCatalog() {
         JdbcDataSourceProvider provider = jdbcProvider();
         return provider == null ? null : provider.targetCatalog(datasource);
-    }
-
-    private boolean useTruncateForOverwrite() {
-        JdbcDataSourceProvider provider = jdbcProvider();
-        return provider != null && provider.useTruncateForOverwrite();
     }
 
     private String qualifiedTableName(String schema, String table) {
