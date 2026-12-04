@@ -128,6 +128,24 @@ public class DuckDBConverter implements TypeConverter {
         return columnMeta;
     }
 
+    /**
+     * Oracle 的 {@code DATE} 语义是“日期 + 时分秒”，而 DuckDB 的 {@code DATE} 只保存日期。
+     * Oracle 作为源库时映射为 DuckDB {@code TIMESTAMP}，避免同步过程中静默丢失时间部分；
+     * 其他数据库的 {@code DATE} 仍保持原有的日期映射。
+     */
+    @Override
+    public ColumnMeta toTargetColumnType(ColumnMeta columnMeta, String sourceDbType) {
+        ColumnMeta target = toTargetColumnType(columnMeta);
+        if (
+            sourceDbType != null &&
+            "oracle".equalsIgnoreCase(sourceDbType.trim()) &&
+            "DATE".equalsIgnoreCase(DatabaseConverter.stripTypeParameters(columnMeta.getType()))
+        ) {
+            target.setType(DuckDBType.TIMESTAMP.name());
+        }
+        return target;
+    }
+
     public ColumnMeta toTargetColumnType(ColumnMeta columnMeta) {
         String upperType = columnMeta.getType().toUpperCase();
         // DuckDB JDBC 的 TYPE_NAME 会携带精度/长度（如 DECIMAL(18,2)），查表前去掉括号部分

@@ -433,16 +433,17 @@ public class OracleLogMinerCollector {
                 return raw;
             }
         }
+        // Oracle DATE 本身包含时分秒，迁移到 DuckDB TIMESTAMP 时需要完整保留；
+        // 若目标列仍是 DATE，则由目标写入层按列类型截断到日期部分。
+        if ("DATE".equals(upper)) {
+            String normalized = raw.trim();
+            int space = normalized.indexOf(' ');
+            return space > 0 ? normalized.substring(0, space) + "T" + normalized.substring(space + 1).trim() : normalized;
+        }
         // Oracle TIME/TIMESTAMP 的 MINE_VALUE 文本为 "yyyy-MM-dd HH:mm:ss[.FF]"，
         // 转为 ISO-8601（T 分隔）以便下游按标准格式解析。
         if (upper.contains("TIMESTAMP") || upper.contains("DATETIME")) {
             return raw.trim().replace(' ', 'T');
-        }
-        // Oracle DATE 含时间部分，而目标类型多映射为 DATE，截断到日期部分。
-        if ("DATE".equals(upper)) {
-            String trimmed = raw.trim();
-            int space = trimmed.indexOf(' ');
-            return space > 0 ? trimmed.substring(0, space) : trimmed;
         }
         return raw;
     }

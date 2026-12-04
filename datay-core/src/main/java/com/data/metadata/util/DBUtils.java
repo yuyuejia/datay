@@ -329,6 +329,16 @@ public class DBUtils {
         }
     }
 
+    private static final Pattern OFFSET_SPACE_PATTERN = Pattern.compile("(?<=\\d) +([+-]\\d{2}:?\\d{2})$");
+
+    /** 非 ISO 历史格式的兜底解析器；静态复用，避免每次解析重复创建。 */
+    private static final DateTimeFormatter[] LEGACY_DATE_TIME_FORMATTERS = {
+        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"),
+        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"),
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.S"),
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+    };
+
     // 在类中添加日期时间处理方法
     public static LocalDateTime parseDateTime(String dateTimeStr) {
         if (dateTimeStr == null || dateTimeStr.trim().isEmpty()) {
@@ -344,36 +354,50 @@ public class DBUtils {
         if (normalized.length() > 10 && normalized.charAt(10) == ' ') {
             normalized = normalized.substring(0, 10) + "T" + normalized.substring(11).trim();
         }
-        normalized = normalized.replaceFirst("(?<=\\d) +([+-]\\d{2}:?\\d{2})$", "$1");
+        normalized = OFFSET_SPACE_PATTERN.matcher(normalized).replaceFirst("$1");
 
+        // 常见 ISO 格式按形态直接解析，避免用异常驱动格式尝试。
+        // 日期时间解析位于 CDC 热路径，异常构造和栈填充的开销远高于格式判断。
         try {
-            return LocalDateTime.parse(normalized, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            if (normalized.length() == 10) {
+                return LocalDate.parse(normalized).atStartOfDay();
+            }
+            if (normalized.length() > 10) {
+                if (hasUtcOffset(normalized)) {
+                    return OffsetDateTime.parse(normalized).toLocalDateTime();
+                }
+                return LocalDateTime.parse(normalized, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            }
         } catch (Exception ignored) {
-            // 继续尝试带时区偏移的格式
-        }
-        try {
-            return OffsetDateTime.parse(normalized).toLocalDateTime();
-        } catch (Exception ignored) {
-            // 继续尝试历史格式
+            // 非常见格式，走下方历史格式兜底
         }
 
-        // 定义多种可能的日期时间格式
-        DateTimeFormatter[] formatters = {
-            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"),
-            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"),
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.S"),
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
-        };
-
-        for (DateTimeFormatter formatter : formatters) {
+        for (DateTimeFormatter formatter : LEGACY_DATE_TIME_FORMATTERS) {
             try {
                 return LocalDateTime.parse(trimmed, formatter);
-            } catch (Exception e) {
-                continue;
+            } catch (Exception ignored) {
+                // 继续尝试下一种格式
             }
         }
 
         throw new IllegalArgumentException("无法解析日期时间格式: " + trimmed);
+    }
+
+    /**
+     * 判断 ISO 日期时间字符串在时间部分之后是否带 UTC 偏移（{@code Z}、{@code +08:00}、{@code -05:00} 等）。
+     */
+    private static boolean hasUtcOffset(String text) {
+        int timeSeparator = text.indexOf('T');
+        if (timeSeparator < 0) {
+            return false;
+        }
+        for (int i = timeSeparator + 1; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == 'Z' || c == '+' || c == '-') {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -632,6 +656,25 @@ public class DBUtils {
         if (isTextType(fieldType) && !(value instanceof String) && !(value instanceof Number) && !(value instanceof Boolean)) {
             // 时间、时区、UUID 等对象写入文本目标列时统一转字符串
             return value.toString();
+        }
+        // CDC 采集的 Oracle DATE 等类型会以 ISO 字符串下发；按目标列类型还原为
+        // 对应的时间对象，DATE 目标列在此处截断时间，TIMESTAMP 目标列完整保留。
+        if (value instanceof CharSequence) {
+            String text = value.toString();
+            try {
+                if ("DATE".equals(type)) {
+                    return toLocalDate(text);
+                }
+                if ("TIME".equals(type)) {
+                    return toLocalTime(text);
+                }
+                if ("DATETIME".equals(type) || "TIMESTAMP".equals(type) || type.endsWith("TIMESTAMP")) {
+                    return toLocalDateTime(text);
+                }
+            } catch (Exception ignored) {
+                // 非常规日期字符串（如零日期）保持原值，交给目标驱动处理
+            }
+            return value;
         }
         if (!(value instanceof java.util.Date)) {
             return value;

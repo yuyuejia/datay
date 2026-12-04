@@ -70,7 +70,7 @@ public class OracleCdcTypesToDuckDBTest {
                 TABLE +
                 " (ID, C_NUMBER, C_INT, C_BIG, C_VARCHAR2, C_CHAR, C_NVARCHAR2, C_FLOAT, C_DOUBLE, C_DATE, C_TIMESTAMP, C_RAW) VALUES (" +
                 "1, 123.4567, 12345, 123456789012345, 'hello', 'abc', 'chenjie', 1.5, 2.25, " +
-                "DATE '2024-01-01', TIMESTAMP '2024-01-01 10:00:00', HEXTORAW('0102030405'))"
+                "TO_DATE('2024-01-01 10:11:12','YYYY-MM-DD HH24:MI:SS'), TIMESTAMP '2024-01-01 10:00:00', HEXTORAW('0102030405'))"
             );
             executeOracle("INSERT INTO " + SCHEMA + "." + TABLE + " (ID, C_VARCHAR2) VALUES (2, 'only-string')");
             awaitTrue(() -> queryDuckCount() == 2, 60000, "等待 INSERT 同步到 DuckDB 超时");
@@ -83,7 +83,10 @@ public class OracleCdcTypesToDuckDBTest {
             assertEquals("chenjie", queryDuckString("select C_NVARCHAR2 from main." + TABLE + " where ID = 1"));
             assertEquals(1.5d, Double.parseDouble(queryDuckString("select C_FLOAT from main." + TABLE + " where ID = 1")), 0.001d);
             assertEquals(2.25d, Double.parseDouble(queryDuckString("select C_DOUBLE from main." + TABLE + " where ID = 1")), 0.001d);
-            assertEquals("2024-01-01", queryDuckString("select C_DATE from main." + TABLE + " where ID = 1"));
+            assertEquals(
+                "2024-01-01 10:11:12",
+                queryDuckString("select strftime(C_DATE, '%Y-%m-%d %H:%M:%S') from main." + TABLE + " where ID = 1")
+            );
             assertEquals(
                 "2024-01-01 10:00:00",
                 queryDuckString("select strftime(C_TIMESTAMP, '%Y-%m-%d %H:%M:%S') from main." + TABLE + " where ID = 1")
