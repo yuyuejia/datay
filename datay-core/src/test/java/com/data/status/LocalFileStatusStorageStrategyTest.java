@@ -5,12 +5,19 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -62,6 +69,53 @@ class LocalFileStatusStorageStrategyTest {
         try (Stream<Path> files = Files.list(tempDir)) {
             List<String> names = files.map(path -> path.getFileName().toString()).sorted().toList();
             assertEquals(List.of("status_1001.json"), names, "原子替换后不应残留临时文件");
+        }
+    }
+
+    @Test
+    void concurrentSaveSameJobCodeShouldNotFailOrLeaveTempFiles() throws Exception {
+        // CDC 场景下多个 FlowFile 线程会同时保存同一个 jobCode 的检查点。
+        // 这里同时覆盖共享同一策略实例与不同策略实例两种情况。
+        LocalFileStatusStorageStrategy strategy = new LocalFileStatusStorageStrategy(tempDir.toString());
+        int threadCount = 16;
+        int iterations = 25;
+        ExecutorService pool = Executors.newFixedThreadPool(threadCount);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> futures = new ArrayList<>();
+        try {
+            for (int thread = 0; thread < threadCount; thread++) {
+                final int threadId = thread;
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    LocalFileStatusStorageStrategy target = threadId % 2 == 0
+                        ? strategy
+                        : new LocalFileStatusStorageStrategy(tempDir.toString());
+                    for (int iteration = 0; iteration < iterations; iteration++) {
+                        Map<String, Object> status = new LinkedHashMap<>();
+                        status.put("thread", threadId);
+                        status.put("iteration", iteration);
+                        if (!target.saveStatus(status, "1001")) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }));
+            }
+            start.countDown();
+            for (Future<Boolean> future : futures) {
+                assertTrue(future.get(30, TimeUnit.SECONDS), "并发保存状态不应失败");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        Map<String, Object> loaded = strategy.loadStatus("1001");
+        assertNotNull(loaded);
+        assertNotNull(loaded.get("thread"));
+
+        try (Stream<Path> files = Files.list(tempDir)) {
+            List<String> names = files.map(path -> path.getFileName().toString()).sorted().toList();
+            assertEquals(List.of("status_1001.json"), names, "并发保存后不应残留临时文件");
         }
     }
 

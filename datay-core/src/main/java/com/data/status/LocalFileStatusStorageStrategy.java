@@ -18,6 +18,8 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,6 +34,19 @@ public class LocalFileStatusStorageStrategy implements StatusStorageStrategy {
     private static final String STATUS_FILE_SUFFIX = ".json";
     private static final String LEGACY_STATUS_FILE = "etl_status.json";
     private static final Pattern STATUS_FILE_PATTERN = Pattern.compile("^status_(.+)\\.json$");
+
+    /**
+     * 按目标状态文件路径加锁，保证同一 jobCode 的并发保存串行执行。
+     *
+     * <p>策略实例可能被多个任务/组件线程共享，而 CDC 场景下同一次任务会由多个
+     * FlowFile 线程同时提交检查点。若不做互斥，各线程会各自生成临时文件后同时
+     * rename 到同一个 {@code status_xxx.json}，Windows 上目标文件被占用时会抛出
+     * {@code AccessDeniedException}，导致检查点保存失败、任务中止。
+     *
+     * <p>锁按规范化后的绝对路径缓存，因此即使上层为同一目录创建了多个策略实例，
+     * 也能在进程内互斥。键数量与任务数同阶，无需主动清理。
+     */
+    private static final ConcurrentHashMap<String, ReentrantLock> FILE_LOCKS = new ConcurrentHashMap<>();
 
     private final String basePath;
 
@@ -54,6 +69,19 @@ public class LocalFileStatusStorageStrategy implements StatusStorageStrategy {
     @Override
     public boolean saveStatus(Map<String, Object> status, String jobCode) {
         Path statusPath = Path.of(getStatusFileName(jobCode));
+        ReentrantLock lock = lockFor(statusPath);
+        lock.lock();
+        try {
+            return saveStatusLocked(status, statusPath);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 在已持有目标文件锁的前提下完成一次原子保存。
+     */
+    private boolean saveStatusLocked(Map<String, Object> status, Path statusPath) {
         Path parent = statusPath.getParent();
         Path tempFile = null;
 
@@ -162,15 +190,22 @@ public class LocalFileStatusStorageStrategy implements StatusStorageStrategy {
 
     @Override
     public boolean deleteStatus(String jobCode) {
-        File statusFile = new File(getStatusFileName(jobCode));
-        if (!statusFile.exists()) {
-            return true;
+        Path statusPath = Path.of(getStatusFileName(jobCode));
+        ReentrantLock lock = lockFor(statusPath);
+        lock.lock();
+        try {
+            File statusFile = statusPath.toFile();
+            if (!statusFile.exists()) {
+                return true;
+            }
+            boolean deleted = statusFile.delete();
+            if (!deleted) {
+                System.err.println("删除本地状态文件失败: " + statusFile.getAbsolutePath());
+            }
+            return deleted;
+        } finally {
+            lock.unlock();
         }
-        boolean deleted = statusFile.delete();
-        if (!deleted) {
-            System.err.println("删除本地状态文件失败: " + statusFile.getAbsolutePath());
-        }
-        return deleted;
     }
 
     @Override
@@ -196,6 +231,14 @@ public class LocalFileStatusStorageStrategy implements StatusStorageStrategy {
     @Override
     public String getStrategyName() {
         return "LocalFile";
+    }
+
+    /**
+     * 获取指定状态文件对应的进程内互斥锁。
+     */
+    private static ReentrantLock lockFor(Path statusPath) {
+        String key = statusPath.toAbsolutePath().normalize().toString();
+        return FILE_LOCKS.computeIfAbsent(key, ignored -> new ReentrantLock());
     }
 
     private String getStatusFileName(String jobCode) {
