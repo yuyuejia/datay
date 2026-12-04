@@ -11,10 +11,12 @@ import { faBars } from "@fortawesome/free-solid-svg-icons/faBars";
 import { faBell } from "@fortawesome/free-solid-svg-icons/faBell";
 import { faBolt } from "@fortawesome/free-solid-svg-icons/faBolt";
 import { faBook } from "@fortawesome/free-solid-svg-icons/faBook";
+import { faBuilding } from "@fortawesome/free-solid-svg-icons/faBuilding";
 import { faBug } from "@fortawesome/free-solid-svg-icons/faBug";
 import { faClock } from "@fortawesome/free-solid-svg-icons/faClock";
 import { faCloud } from "@fortawesome/free-solid-svg-icons/faCloud";
 import { faCode } from "@fortawesome/free-solid-svg-icons/faCode";
+import { faCog } from "@fortawesome/free-solid-svg-icons/faCog";
 import { faCubes } from "@fortawesome/free-solid-svg-icons/faCubes";
 import { faDatabase } from "@fortawesome/free-solid-svg-icons/faDatabase";
 import { faExclamationCircle } from "@fortawesome/free-solid-svg-icons/faExclamationCircle";
@@ -88,10 +90,12 @@ export function initFortAwesome(vue) {
     faBell,
     faBolt,
     faBook,
+    faBuilding,
     faBug,
     faClock,
     faCloud,
     faCode,
+    faCog,
     faCubes,
     faDatabase,
     faExclamationCircle,

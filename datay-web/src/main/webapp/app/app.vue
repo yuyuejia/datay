@@ -38,7 +38,9 @@
   top: 0;
   z-index: 1030;
   background: #fff;
-  box-shadow: 0 2px 6px rgb(15 29 69 / 6%);
+  box-shadow:
+    0 1px 2px rgb(16 24 40 / 4%),
+    0 8px 24px rgb(16 24 40 / 4%);
 }
 
 /* 嵌入模式：没有顶栏，去掉内容区多余的顶部留白 */

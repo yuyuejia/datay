@@ -37,6 +37,7 @@ export default defineComponent({
     const tenantSwitchService = new TenantSwitchService();
 
     const version = `v${APP_VERSION}`;
+    const logoUrl = "/content/images/logo.svg";
     const hasAnyAuthorityValues: Ref<any> = ref({});
 
     const openAPIEnabled = computed(
@@ -49,6 +50,10 @@ export default defineComponent({
     const accountLabel = computed(() =>
       authenticated.value ? (store.account?.login ?? "账号") : "账号",
     );
+    const accountInitial = computed(() => {
+      const label = store.account?.login || "账号";
+      return label.slice(0, 1).toUpperCase();
+    });
 
     const availableTenants: Ref<any[]> = ref([]);
     const currentTenantId: Ref<number | null> = ref(null);
@@ -110,8 +115,10 @@ export default defineComponent({
 
     const subIsActive = (input: string | string[]) => {
       const paths = Array.isArray(input) ? input : [input];
+      const currentPath = router.currentRoute.value.path;
       return paths.some((path) => {
-        return router.currentRoute.value.path.indexOf(path) === 0;
+        // 按路径段匹配，避免 /metric 误命中 /metric-ai 这类同前缀路由。
+        return currentPath === path || currentPath.startsWith(`${path}/`);
       });
     };
 
@@ -170,12 +177,14 @@ export default defineComponent({
       accountService,
       showLogin,
       version,
+      logoUrl,
       currentLanguage,
       hasAnyAuthorityValues,
       openAPIEnabled,
       inProduction,
       authenticated,
       accountLabel,
+      accountInitial,
       availableTenants,
       currentTenantId,
       currentTenantDisplay,

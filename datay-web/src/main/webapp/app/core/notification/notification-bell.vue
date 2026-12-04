@@ -9,7 +9,12 @@
       @show="loadNotifications"
     >
       <template #reference>
-        <a href="javascript:void(0)" class="nav-link notification-link" title="站内信">
+        <a
+          href="javascript:void(0)"
+          class="nav-link notification-link"
+          title="站内信"
+          :aria-label="unread > 0 ? `站内信，${unread} 条未读` : '站内信'"
+        >
           <el-badge :value="unread" :max="99" :hidden="unread === 0">
             <font-awesome-icon icon="bell" />
           </el-badge>
@@ -52,11 +57,35 @@
 .notification-nav {
   display: flex;
   align-items: center;
+  height: 100%;
 }
 
 .notification-link {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0 !important;
+  border-radius: 8px;
+  color: rgba(224, 235, 255, 0.72);
   font-size: 16px;
-  padding: 0 4px !important;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
+}
+
+.notification-link:hover,
+.notification-link:focus {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+.notification-link :deep(.el-badge) {
+  display: inline-flex;
+  line-height: 1;
 }
 
 .notification-link :deep(.el-badge__content) {
@@ -64,6 +93,11 @@
   height: 16px;
   line-height: 16px;
   padding: 0 4px;
+}
+
+.notification-link :deep(.el-badge__content.is-fixed) {
+  top: 2px;
+  right: 6px;
 }
 
 .notification-panel {

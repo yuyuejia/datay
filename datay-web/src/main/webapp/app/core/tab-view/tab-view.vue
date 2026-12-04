@@ -34,30 +34,30 @@
 .tab-view {
   position: relative;
   display: flex;
-  align-items: flex-end;
-  height: 32px;
+  align-items: stretch;
+  height: 40px;
+  padding: 0 16px;
   background: #fff;
-  padding: 0 8px;
   user-select: none;
 }
 
 .tab-view::after {
   content: '';
   position: absolute;
-  left: 0;
   right: 0;
   bottom: 0;
+  left: 0;
   height: 1px;
-  background: #dcdfe6;
+  background: #e8ecf2;
 }
 
 .tab-scroll {
   position: relative;
   z-index: 1;
   display: flex;
-  align-items: flex-end;
-  gap: 2px;
   flex: 1;
+  align-items: stretch;
+  gap: 0;
   height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -69,36 +69,46 @@
 }
 
 .tab-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: 100%;
   padding: 0 14px;
-  margin-bottom: -1px;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 4px 4px 0 0;
-  background: #f2f3f5;
-  color: #4e5969;
+  margin: 0 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: #57657a;
   font-size: 13px;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    color 0.2s ease,
-    background 0.2s ease,
-    border-color 0.2s ease;
+    color 0.18s ease,
+    background 0.18s ease;
 }
 
 .tab-item:hover {
-  color: #1677ff;
-  background: #e8f1ff;
+  background: #f3f6fb;
+  color: #1d4ed8;
 }
 
 .tab-item--active {
-  background: #fff;
-  color: #1677ff;
-  border-color: #dcdfe6;
+  background: transparent;
+  color: #1d4ed8;
+}
+
+.tab-item--active::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  bottom: 0;
+  left: 12px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: #2563eb;
 }
 
 .tab-item--active .tab-item-title {
@@ -112,11 +122,11 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  color: #a9aeb8;
-  font-size: 11px;
+  color: #a3adbd;
+  font-size: 10px;
   transition:
-    color 0.2s ease,
-    background 0.2s ease;
+    color 0.18s ease,
+    background 0.18s ease;
 }
 
 .tab-item-close :deep(.svg-inline--fa) {
@@ -125,7 +135,7 @@
 
 .tab-item-close:hover {
   color: #fff;
-  background: #f53f3f;
+  background: #ef4444;
 }
 
 .tab-actions {
@@ -133,10 +143,10 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  align-self: center;
+  align-self: stretch;
   margin-left: 8px;
+  padding-left: 10px;
   border-left: 1px solid #eef0f3;
-  padding-left: 8px;
 }
 
 .tab-actions-trigger {
@@ -145,14 +155,17 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 3px;
-  color: #4e5969;
+  border-radius: 6px;
+  color: #57657a;
   cursor: pointer;
   outline: none;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
 }
 
 .tab-actions-trigger:hover {
-  color: #1677ff;
-  background: #f2f7ff;
+  color: #1d4ed8;
+  background: #eef4ff;
 }
 </style>
