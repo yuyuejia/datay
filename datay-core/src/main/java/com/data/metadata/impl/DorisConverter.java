@@ -47,6 +47,13 @@ public class DorisConverter implements TypeConverter {
     public static final String OPTION_LIGHT_SCHEMA_CHANGE = "doris.lightSchemaChange";
     /** 附加 PROPERTIES，多行 key=value。 */
     public static final String OPTION_EXTRA_PROPERTIES = "doris.extraProperties";
+    /**
+     * 分区表达式，原样拼接到 {@code PARTITION BY} 之后。
+     *
+     * <p>例如 {@code RANGE(`dt`) (PARTITION p202401 VALUES [('2024-01-01'), ('2024-02-01')))}。
+     * 分区列必须是 KEY 列或表定义的最左前缀列，具体由 Doris 校验。</p>
+     */
+    public static final String OPTION_PARTITION_BY = "doris.partitionBy";
 
     private static final Pattern PROPERTY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_]+");
 
@@ -398,10 +405,32 @@ public class DorisConverter implements TypeConverter {
             ddl.append("COMMENT \"").append(escapePropertyValue(tableComment.trim())).append("\"\n");
         }
 
+        appendPartition(ddl, options);
         appendDistribution(ddl, table, options, keyColumns);
         appendProperties(ddl, table, tableModel, options);
 
         return ddl.toString();
+    }
+
+    /**
+     * 输出 Doris 分区子句，位置在 COMMENT 之后、DISTRIBUTED BY 之前。
+     *
+     * <p>配置值是 {@code PARTITION BY} 之后的完整表达式，由用户按 Doris 语法书写，
+     * 例如 {@code RANGE(`dt`) (PARTITION p1 VALUES ...)}；留空则不分区。</p>
+     */
+    private void appendPartition(StringBuilder ddl, Map<String, String> options) {
+        String partitionBy = option(options, OPTION_PARTITION_BY);
+        if (partitionBy == null || partitionBy.isEmpty()) {
+            return;
+        }
+        validatePartitionExpression(partitionBy);
+        ddl.append("PARTITION BY ").append(partitionBy).append("\n");
+    }
+
+    private void validatePartitionExpression(String value) {
+        if (value.contains(";") || value.contains("--") || value.contains("/*")) {
+            throw new IllegalArgumentException("Doris 分区表达式不能包含 SQL 分隔符或注释：" + value);
+        }
     }
 
     /**

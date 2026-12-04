@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 /**
@@ -83,6 +84,45 @@ class DorisMaterializeIntegrationTest {
 
             statement.execute("DROP TABLE IF EXISTS " + DB + ".unique_probe");
             statement.execute("DROP TABLE IF EXISTS " + DB + ".duplicate_probe");
+        }
+    }
+
+    @Test
+    @Timeout(180)
+    void createsPartitionedTableWithConfiguredClause() throws Exception {
+        try (Connection root = DriverManager.getConnection(ROOT_URL, "root", ""); Statement statement = root.createStatement()) {
+            statement.execute("CREATE DATABASE IF NOT EXISTS " + DB);
+            statement.execute("DROP TABLE IF EXISTS " + DB + ".partition_probe");
+
+            MaterializeRequestDTO request = request("partition_probe");
+            request.setFields(List.of(field("dt", "DATE", true), field("id", "BIGINT", false), field("message", "STRING", false)));
+            Map<String, String> options = new LinkedHashMap<>();
+            options.put(DorisConverter.OPTION_TABLE_MODEL, "DUPLICATE");
+            options.put(DorisConverter.OPTION_KEY_COLUMNS, "dt,id");
+            options.put(
+                DorisConverter.OPTION_PARTITION_BY,
+                "RANGE(`dt`) (PARTITION p202401 VALUES [('2024-01-01'), ('2024-02-01')), " +
+                "PARTITION p202402 VALUES [('2024-02-01'), ('2024-03-01')))"
+            );
+            options.put(DorisConverter.OPTION_BUCKETS, "1");
+            options.put(DorisConverter.OPTION_REPLICATION_NUM, "1");
+            request.setDbOptions(options);
+
+            MaterializeResponseDTO response = service().materialize(request);
+            System.out.println("=== PARTITIONED MATERIALIZE RESPONSE ===");
+            System.out.println(response.getMessage());
+            System.out.println(response.getDdl());
+            assertThat(response.isSuccess()).as(response.getMessage()).isTrue();
+            assertThat(response.getDdl()).contains("PARTITION BY RANGE(`dt`)");
+
+            String createTable = showCreate(statement, "partition_probe");
+            System.out.println("=== PARTITIONED SHOW CREATE TABLE ===");
+            System.out.println(createTable);
+            assertThat(normalize(createTable)).contains("partition by range(`dt`)");
+            assertThat(normalize(createTable)).contains("partition p202401");
+            assertThat(normalize(createTable)).contains("partition p202402");
+
+            statement.execute("DROP TABLE IF EXISTS " + DB + ".partition_probe");
         }
     }
 

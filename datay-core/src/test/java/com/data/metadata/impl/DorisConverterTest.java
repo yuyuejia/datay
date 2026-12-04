@@ -361,4 +361,41 @@ class DorisConverterTest {
         assertFalse(ddl.toUpperCase().contains("DEFAULT"), ddl);
         assertFalse(ddl.contains("(("), ddl);
     }
+
+    @Test
+    void appliesPartitionByBeforeDistribution() {
+        TableMeta table = new TableMeta("orders");
+        ColumnMeta id = new ColumnMeta("id", "BIGINT");
+        id.setPrimaryKey(true);
+        ColumnMeta dt = new ColumnMeta("dt", "DATE");
+        dt.setPrimaryKey(true);
+        table.addColumn(id);
+        table.addColumn(dt);
+        table.putOption(
+            DorisConverter.OPTION_PARTITION_BY,
+            "RANGE(`dt`) (PARTITION p202401 VALUES LESS THAN (\"2024-02-01\"))"
+        );
+
+        String ddl = converter.generateTableDDL(table);
+
+        assertTrue(
+            ddl.contains("PARTITION BY RANGE(`dt`) (PARTITION p202401 VALUES LESS THAN (\"2024-02-01\"))"),
+            ddl
+        );
+        // Doris 语法要求分区子句位于 COMMENT 之后、DISTRIBUTED BY 之前
+        assertTrue(ddl.indexOf("PARTITION BY") < ddl.indexOf("DISTRIBUTED BY"), ddl);
+    }
+
+    @Test
+    void rejectsPartitionExpressionWithSqlSeparators() {
+        TableMeta table = new TableMeta("t");
+        table.addColumn(new ColumnMeta("id", "BIGINT"));
+        table.putOption(DorisConverter.OPTION_PARTITION_BY, "RANGE(id) (); DROP TABLE t");
+
+        IllegalArgumentException error = org.junit.jupiter.api.Assertions.assertThrows(
+            IllegalArgumentException.class,
+            () -> converter.generateTableDDL(table)
+        );
+        assertTrue(error.getMessage().contains("分区表达式"), error.getMessage());
+    }
 }

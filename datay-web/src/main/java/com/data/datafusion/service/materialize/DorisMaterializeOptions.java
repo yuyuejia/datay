@@ -20,6 +20,7 @@ import java.util.Map;
 public class DorisMaterializeOptions implements MaterializeOptionsProvider {
 
     private static final String GROUP_TABLE = "表结构";
+    private static final String GROUP_PARTITION = "分区";
     private static final String GROUP_DISTRIBUTION = "分布与副本";
     private static final String GROUP_STORAGE = "存储与属性";
     private static final java.util.regex.Pattern COOLDOWN_TIME_PATTERN = java.util.regex.Pattern.compile(
@@ -54,6 +55,20 @@ public class DorisMaterializeOptions implements MaterializeOptionsProvider {
                 "默认取主键列 / 不声明"
             )
         );
+        MaterializeOptionDTO partitionBy = new MaterializeOptionDTO();
+        partitionBy.setKey(DorisConverter.OPTION_PARTITION_BY);
+        partitionBy.setLabel("PARTITION BY");
+        partitionBy.setType("textarea");
+        partitionBy.setGroup(GROUP_PARTITION);
+        partitionBy.setDefaultValue("");
+        partitionBy.setDescription(
+            "填写 PARTITION BY 之后的分区子句，按 Doris 语法自行书写，留空不分区。分区列必须是 KEY 列或列定义的最左前缀列。" +
+            "支持 RANGE / LIST 及分区定义，例如 RANGE(`dt`) (PARTITION p202401 VALUES [('2024-01-01'), ('2024-02-01')))。"
+        );
+        partitionBy.setPlaceholder(
+            "例如：\nRANGE(`dt`)\n(\n  PARTITION p202401 VALUES [('2024-01-01'), ('2024-02-01')),\n  PARTITION p202402 VALUES [('2024-02-01'), ('2024-03-01'))\n)"
+        );
+        options.add(partitionBy);
         options.add(
             select(
                 DorisConverter.OPTION_DISTRIBUTION_TYPE,
@@ -169,6 +184,10 @@ public class DorisMaterializeOptions implements MaterializeOptionsProvider {
         normalizeBuckets(normalized);
         normalizePositiveInt(normalized, DorisConverter.OPTION_REPLICATION_NUM, "副本数");
         normalizeCooldownTime(normalized);
+        MaterializeOptionsSupport.rejectSqlSeparators(
+            "Doris 分区表达式",
+            normalized.get(DorisConverter.OPTION_PARTITION_BY)
+        );
         return normalized;
     }
 

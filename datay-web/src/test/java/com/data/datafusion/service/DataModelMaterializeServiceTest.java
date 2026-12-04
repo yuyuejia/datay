@@ -51,6 +51,10 @@ class DataModelMaterializeServiceTest {
         dbOptions.put(DorisConverter.OPTION_COMPRESSION, " zstd ");
         dbOptions.put(DorisConverter.OPTION_MERGE_ON_WRITE, " TRUE ");
         dbOptions.put(DorisConverter.OPTION_LIGHT_SCHEMA_CHANGE, " false ");
+        dbOptions.put(
+            DorisConverter.OPTION_PARTITION_BY,
+            " RANGE(`date_key`) (PARTITION p202401 VALUES LESS THAN (20240201)) "
+        );
         dbOptions.put(DorisConverter.OPTION_EXTRA_PROPERTIES, "enable_profile = true\ncustom_prop = a\"b");
         request.setDbOptions(dbOptions);
 
@@ -59,6 +63,10 @@ class DataModelMaterializeServiceTest {
         assertThat(response.isSuccess()).isTrue();
         String ddl = response.getDdl();
         assertThat(ddl).contains("UNIQUE KEY (`date_key`, `region_id`)");
+        assertThat(ddl).contains(
+            "PARTITION BY RANGE(`date_key`) (PARTITION p202401 VALUES LESS THAN (20240201))"
+        );
+        assertThat(ddl.indexOf("PARTITION BY")).isLessThan(ddl.indexOf("DISTRIBUTED BY"));
         assertThat(ddl).contains("DISTRIBUTED BY HASH(date_key, region_id) BUCKETS 8");
         assertThat(ddl).contains("\"replication_num\" = \"3\"");
         assertThat(ddl).contains("\"storage_medium\" = \"HDD\"");
@@ -121,7 +129,8 @@ class DataModelMaterializeServiceTest {
                 DorisConverter.OPTION_COMPRESSION,
                 DorisConverter.OPTION_MERGE_ON_WRITE,
                 DorisConverter.OPTION_LIGHT_SCHEMA_CHANGE,
-                DorisConverter.OPTION_EXTRA_PROPERTIES
+                DorisConverter.OPTION_EXTRA_PROPERTIES,
+                DorisConverter.OPTION_PARTITION_BY
             );
         assertThat(keys).doesNotContain("doris.tableComment");
         assertThat(dorisOptions.describe())
@@ -183,6 +192,10 @@ class DataModelMaterializeServiceTest {
             .hasMessageContaining("Merge-on-Write");
         assertThatThrownBy(() -> dorisOptions.normalize(Map.of(DorisConverter.OPTION_COMPRESSION, "GZIP")))
             .hasMessageContaining("压缩算法");
+        assertThatThrownBy(() ->
+            dorisOptions.normalize(Map.of(DorisConverter.OPTION_PARTITION_BY, "RANGE(id) (); DROP TABLE t"))
+        )
+            .hasMessageContaining("分区表达式");
     }
 
     @Test
