@@ -231,10 +231,18 @@ public class DuckDBConverter implements TypeConverter {
             ddl.deleteCharAt(ddl.lastIndexOf(",")); // 没有主键时移除最后一个逗号
         }
 
-        ddl.append("\n)");
-        // 添加表注释和存储引擎
+        ddl.append("\n)").append(";");
+
+        // DuckDB 不支持 MySQL 风格的 CREATE TABLE ... COMMENT='...'
+        // （Parser Error: syntax error at or near "COMMENT"），表注释需建表后单独设置。
+        // 与 PostgresqlConverter 保持一致：在同一条 DDL 里拼成多条语句，由 JDBC 依次执行。
         if (table.getComment() != null && !table.getComment().isEmpty()) {
-            ddl.append(" COMMENT='").append(table.getComment().replace("'", "''")).append("'");
+            ddl
+                .append("\nCOMMENT ON TABLE ")
+                .append(qualifiedTableName(table))
+                .append(" IS '")
+                .append(table.getComment().replace("'", "''"))
+                .append("';");
         }
 
         return ddl.toString();
