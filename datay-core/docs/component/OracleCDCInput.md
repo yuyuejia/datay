@@ -171,6 +171,9 @@ GRANT SELECT ON SYS.V_$DATABASE TO <采集账号>;
 **问题：PDB 中 `ORA-65040 不允许从可插入数据库内部执行此操作`**
 - 新版组件已自动识别 PDB 并跳过 `ADD_LOGFILE`，由 `START_LOGMNR` 自动定位日志；请升级到最新版本。
 
+**问题：`ORA-01289 cannot add duplicate logfile`（可能包装为 `ORA-00604`）**
+- 同一重做日志同时以在线文件和归档文件出现，或同一日志组存在多个成员时，LogMiner 会判定日志重复。新版组件已按 `THREAD#/SEQUENCE#` 去重，并在每轮挖掘前清理残留的 LogMiner 会话；请升级到最新版本。若仍出现，重启采集任务以关闭残留的 JDBC 会话。
+
 **问题：UPDATE 事件部分列为空**
 - 开启全列补充日志：`ALTER DATABASE ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS;`。
 

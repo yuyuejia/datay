@@ -13,6 +13,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -558,7 +560,10 @@ public class OracleLogMinerCollector {
             if (rs.next()) {
                 String conName = rs.getString(1);
                 String cdbName = rs.getString(2);
-                inPdb = cdbName != null && !cdbName.isEmpty() && conName != null && !conName.equalsIgnoreCase(cdbName);
+                // CDB 根容器的 CON_NAME 为 CDB$ROOT、CDB_NAME 为 CDB 名称，二者不相等；
+                // 不能只用 CON_NAME != CDB_NAME 判断，否则会把根容器误判为 PDB。
+                boolean inRoot = conName != null && "CDB$ROOT".equalsIgnoreCase(conName);
+                inPdb = !inRoot && cdbName != null && !cdbName.isEmpty() && conName != null && !conName.equalsIgnoreCase(cdbName);
                 log.info("Oracle 容器信息：CON_NAME={}，CDB_NAME={}，PDB={}", conName, cdbName, inPdb);
             }
         } catch (SQLException e) {
@@ -590,6 +595,8 @@ public class OracleLogMinerCollector {
      * 注册待挖掘的重做日志文件（在线 + 与区间重叠的归档日志），并启动 LogMiner。
      */
     private void startLogMiner(Connection conn, long startScn, long endScn) throws SQLException {
+        // 清理上一轮可能残留的挖掘会话，避免重复注册日志文件（ORA-01289）
+        endLogMiner(conn);
         // PDB 内部不允许 DBMS_LOGMNR.ADD_LOGFILE（ORA-65040），此时交由 START_LOGMNR 自动定位所需日志
         if (!inPdb) {
             addLogFiles(conn, startScn, endScn);
@@ -606,40 +613,66 @@ public class OracleLogMinerCollector {
     }
 
     private void addLogFiles(Connection conn, long startScn, long endScn) throws SQLException {
-        LinkedHashSet<String> files = new LinkedHashSet<>();
-        // 在线重做日志（含尚未归档的最新变更）
+        // 同一个日志可能同时以「在线文件」和「归档文件」出现，同一个日志组也可能有多个成员；
+        // LogMiner 按 THREAD#/SEQUENCE# 判定重复，所以这里按日志序号去重，每个日志只注册一个文件。
+        Map<String, LogFileRef> logs = new LinkedHashMap<>();
+
+        // 优先使用归档日志；尚未归档的 CURRENT 在线日志在下面的查询中补充
         try (
             PreparedStatement ps = conn.prepareStatement(
-                "SELECT f.MEMBER FROM V$LOGFILE f, V$LOG l WHERE f.GROUP# = l.GROUP# AND l.STATUS IN ('CURRENT','ACTIVE')"
-            );
-            ResultSet rs = ps.executeQuery()
-        ) {
-            while (rs.next()) {
-                files.add(rs.getString(1));
-            }
-        }
-        // 与 SCN 区间重叠的归档日志
-        try (
-            PreparedStatement ps = conn.prepareStatement(
-                "SELECT NAME FROM V$ARCHIVED_LOG WHERE DELETED = 'NO' AND FIRST_CHANGE# <= ? AND (NEXT_CHANGE# IS NULL OR NEXT_CHANGE# >= ?) ORDER BY FIRST_CHANGE#"
+                "SELECT NAME, THREAD#, SEQUENCE#, FIRST_CHANGE# FROM V$ARCHIVED_LOG " +
+                "WHERE DELETED = 'NO' AND NAME IS NOT NULL " +
+                "AND FIRST_CHANGE# <= ? AND (NEXT_CHANGE# IS NULL OR NEXT_CHANGE# >= ?) " +
+                "ORDER BY FIRST_CHANGE#"
             )
         ) {
             ps.setLong(1, endScn);
             ps.setLong(2, startScn);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    files.add(rs.getString(1));
+                    LogFileRef logFile = new LogFileRef(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getLong(4));
+                    logs.putIfAbsent(logFile.key(), logFile);
                 }
             }
         }
 
+        // 在线重做日志（含尚未归档的最新变更）；同一日志组只取一个可用成员。
+        // V$LOGFILE.STATUS 对正常成员可能为 NULL，只排除 INVALID/STALE/DELETED，
+        // 避免选到新增但尚未同步完成的成员导致 ORA-01291。
+        try (
+            PreparedStatement ps = conn.prepareStatement(
+                "SELECT f.MEMBER, l.THREAD#, l.SEQUENCE#, l.FIRST_CHANGE# FROM V$LOGFILE f, V$LOG l " +
+                "WHERE f.GROUP# = l.GROUP# AND l.STATUS IN ('CURRENT','ACTIVE') " +
+                "AND (f.STATUS IS NULL OR f.STATUS = 'VALID') " +
+                "ORDER BY l.FIRST_CHANGE#"
+            );
+            ResultSet rs = ps.executeQuery()
+        ) {
+            while (rs.next()) {
+                LogFileRef logFile = new LogFileRef(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getLong(4));
+                logs.putIfAbsent(logFile.key(), logFile);
+            }
+        }
+
+        if (logs.isEmpty()) {
+            throw new SQLException("未找到可用的重做日志文件，无法启动 LogMiner（请确认数据库处于 ARCHIVELOG 模式）");
+        }
+
+        List<LogFileRef> sorted = new ArrayList<>(logs.values());
+        sorted.sort(Comparator.comparingLong(LogFileRef::firstChange));
         boolean first = true;
-        for (String file : files) {
-            addLogFile(conn, file, first);
+        for (LogFileRef logFile : sorted) {
+            addLogFile(conn, logFile.path(), first);
             first = false;
         }
-        if (first) {
-            throw new SQLException("未找到可用的重做日志文件，无法启动 LogMiner（请确认数据库处于 ARCHIVELOG 模式）");
+    }
+
+    /**
+     * 同一个重做日志的唯一标识：日志线程号 + 日志序列号。
+     */
+    private record LogFileRef(String path, long thread, long sequence, long firstChange) {
+        private String key() {
+            return thread + ":" + sequence;
         }
     }
 
@@ -650,13 +683,27 @@ public class OracleLogMinerCollector {
             ps.setString(1, path);
             ps.execute();
         } catch (SQLException e) {
-            // ORA-01289：重复添加同一日志文件，忽略
-            if (e.getErrorCode() == 1289) {
-                log.debug("日志文件已添加，忽略：{}", path);
+            // ORA-01289：同一日志文件已经注册。Oracle 可能把该错误包装在
+            // ORA-00604（error occurred at recursive SQL level 1）中，需检查异常链和错误文本。
+            if (isDuplicateLogFile(e)) {
+                log.debug("日志文件已注册，忽略：{}", path);
                 return;
             }
             throw e;
         }
+    }
+
+    private boolean isDuplicateLogFile(SQLException exception) {
+        for (SQLException current = exception; current != null; current = current.getNextException()) {
+            if (current.getErrorCode() == 1289) {
+                return true;
+            }
+            String message = current.getMessage();
+            if (message != null && message.contains("ORA-01289")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void endLogMiner(Connection conn) {
