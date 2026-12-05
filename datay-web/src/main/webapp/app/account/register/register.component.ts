@@ -1,6 +1,7 @@
 import { type Ref, computed, defineComponent, inject, ref } from 'vue';
 import { useVuelidate } from '@vuelidate/core';
 import { email, helpers, maxLength, minLength, required, sameAs } from '@vuelidate/validators';
+import AuthLayout from '@/account/auth/AuthLayout.vue';
 import { useLoginModal } from '@/account/login-modal';
 import RegisterService from '@/account/register/register.service';
 import { EMAIL_ALREADY_USED_TYPE, LOGIN_ALREADY_USED_TYPE } from '@/constants';
@@ -9,6 +10,9 @@ const loginPattern = helpers.regex(/^[a-zA-Z0-9!$&*+=?^_`{|}~.-]+@[a-zA-Z0-9-]+(
 
 export default defineComponent({
   name: 'Register',
+  components: {
+    AuthLayout,
+  },
   validations() {
     return {
       registerAccount: {
@@ -27,7 +31,7 @@ export default defineComponent({
         password: {
           required,
           minLength: minLength(4),
-          maxLength: maxLength(254),
+          maxLength: maxLength(50),
         },
       },
       confirmPassword: {

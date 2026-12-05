@@ -65,7 +65,8 @@ export default defineComponent({
     /** 顶层路由自身就是列表页时（如系统管理），同样不使用 keep-alive，返回时重新挂载取数。 */
     const isTopLevelListPage = computed(() => route.matched[0]?.meta?.listPage === true);
 
-    const isLoginPage = computed(() => route.name === 'Login');
+    // 登录与注册使用独立的品牌认证布局，不渲染应用顶栏。
+    const isAuthPage = computed(() => route.name === 'Login' || route.name === 'Register');
 
     // 嵌入模式：隐藏顶栏（导航 + 菜单页签），让页面在 iframe 中铺满。
     const isEmbedded = isEmbedMode();
@@ -100,7 +101,7 @@ export default defineComponent({
       isDesignPage,
       isListPage,
       isTopLevelListPage,
-      isLoginPage,
+      isAuthPage,
       isEmbedded,
       topbarRef,
       tenantVersion,

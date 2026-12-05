@@ -1,7 +1,7 @@
 <template>
   <div id="app" :class="{ 'app-embed': isEmbedded }">
     <!-- <ribbon></ribbon> -->
-    <template v-if="!isLoginPage">
+    <template v-if="!isAuthPage">
       <div v-if="!isEmbedded" ref="topbarRef" class="app-topbar">
         <div id="app-header">
           <jhi-navbar></jhi-navbar>
