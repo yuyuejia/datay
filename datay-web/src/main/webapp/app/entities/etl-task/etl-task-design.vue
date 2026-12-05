@@ -1567,6 +1567,11 @@ const cancelTask = () => {
   max-height: 64vh;
   overflow-y: auto;
   overflow-x: hidden;
+  /* 左右留出边距，右侧同时预留滚动条空间，避免滚动条遮挡表单内容 */
+  padding-left: 18px;
+  padding-right: 18px;
+  box-sizing: border-box;
+  scrollbar-gutter: stable;
 }
 
 .config-modal-body :deep(.form-actions) {

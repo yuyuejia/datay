@@ -123,6 +123,11 @@
           <groupId>org.apache.commons</groupId>
           <artifactId>commons-exec</artifactId>
       </dependency>
+      <!-- FTP / FTPS 文件读取 -->
+      <dependency>
+          <groupId>commons-net</groupId>
+          <artifactId>commons-net</artifactId>
+      </dependency>
       <dependency>
           <groupId>io.minio</groupId>
           <artifactId>minio</artifactId>
@@ -147,6 +152,13 @@
       <dependency>
           <groupId>org.junit.platform</groupId>
           <artifactId>junit-platform-engine</artifactId>
+          <scope>test</scope>
+      </dependency>
+      <!-- 本地模拟 FTP 服务，用于 FtpInput 单元测试 -->
+      <dependency>
+          <groupId>org.mockftpserver</groupId>
+          <artifactId>MockFtpServer</artifactId>
+          <version>3.2.0</version>
           <scope>test</scope>
       </dependency>
       <!-- 测试期启用 SLF4J 输出，便于查看 CDC 采集日志 -->
@@ -281,6 +293,7 @@
                         <exclude>**/FeishuToMysqlSyncTest.java</exclude>
                         <exclude>**/MysqlToFeishuSyncTest.java</exclude>
                         <exclude>**/FileInputToMysqlTest.java</exclude>
+                        <exclude>**/FtpInputToMysqlTest.java</exclude>
                         <exclude>**/HttpInvokeTest.java</exclude>
                         <exclude>**/DorisStreamLoadIntegrationTest.java</exclude>
                         <exclude>**/DorisJoinStreamLoadIntegrationTest.java</exclude>

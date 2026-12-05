@@ -10,6 +10,7 @@ ETL 组件是 DataY Core 数据处理流程中的节点。在 DataY Web 的可�
 | 组件 | 说明 | 文档 |
 | --- | --- | --- |
 | `StreamJdbcInput` | JDBC 数据源输入，支持多表、增量、流式读取 | [StreamJdbcInput](components/StreamJdbcInput.md) |
+| `FtpInput` | 从 FTP / FTPS 按目录、文件名或正则批量读取 CSV / Excel / Parquet / JSON / 文本文件 | [FtpInput](components/FtpInput.md) |
 | `DorisArrowFlightInput` | 通过 Arrow Flight SQL 从 Apache Doris 流式读取数据 | [DorisArrowFlightInput](components/DorisArrowFlightInput.md) |
 | `MySQLBinlogInput` | 读取 MySQL Binlog，实时捕获数据变更（CDC） | [MySQLBinlogInput](components/MySQLBinlogInput.md) |
 | `PostgresCDCInput` | PostgreSQL 逻辑复制（WAL / pgoutput）实时捕获变更 | [PostgresCDCInput](components/PostgresCDCInput.md) |
