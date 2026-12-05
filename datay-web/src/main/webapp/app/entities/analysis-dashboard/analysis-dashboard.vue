@@ -15,7 +15,7 @@
         <div class="tree-header">
           <h5>看板目录</h5>
           <div class="tree-actions">
-            <el-button type="primary" size="small" @click="showAddDirectoryDialog(null)">
+            <el-button type="primary" plain size="small" @click="showAddDirectoryDialog(null)">
               <font-awesome-icon icon="plus" /> 目录
             </el-button>
           </div>

@@ -1,8 +1,22 @@
 <template>
   <div>
-    <h2 id="page-heading" class="d-flex align-items-center justify-content-between flex-wrap-nowrap">
-      <span id="file-management-heading">文件管理</span>
-      <div class="d-flex align-items-center">
+    <h2 id="page-heading" class="d-flex align-items-center justify-content-between flex-wrap-nowrap file-header">
+      <span id="file-management-heading" class="file-title">文件管理</span>
+      <nav class="breadcrumb-bar" aria-label="目录导航">
+        <template v-for="(crumb, index) in breadcrumbs" :key="index">
+          <span v-if="index === 0" class="crumb-home" @click="navigateTo(crumb.path)" title="根目录">
+            <font-awesome-icon icon="home"></font-awesome-icon>
+          </span>
+          <template v-else>
+            <span class="crumb-sep">/</span>
+            <a v-if="index < breadcrumbs.length - 1" class="crumb-link" href="javascript:void(0)" @click="navigateTo(crumb.path)">{{
+              crumb.name
+            }}</a>
+            <span v-else class="crumb-current">{{ crumb.name }}</span>
+          </template>
+        </template>
+      </nav>
+      <div class="d-flex align-items-center file-actions">
         <el-button plain @click="showMkdirModal = true" class="mr-2">
           <font-awesome-icon icon="folder-plus"></font-awesome-icon>
           <span>新建目录</span>
@@ -13,21 +27,6 @@
         </el-button>
       </div>
     </h2>
-
-    <div class="breadcrumb-bar mb-3">
-      <template v-for="(crumb, index) in breadcrumbs" :key="index">
-        <span v-if="index === 0" class="crumb-home" @click="navigateTo(crumb.path)" title="根目录">
-          <font-awesome-icon icon="home"></font-awesome-icon>
-        </span>
-        <template v-else>
-          <span class="crumb-sep">/</span>
-          <a v-if="index < breadcrumbs.length - 1" class="crumb-link" href="javascript:void(0)" @click="navigateTo(crumb.path)">{{
-            crumb.name
-          }}</a>
-          <span v-else class="crumb-current">{{ crumb.name }}</span>
-        </template>
-      </template>
-    </div>
 
     <div class="alert alert-warning" v-if="!loading && files && files.length === 0">
       <font-awesome-icon icon="info-circle" class="mr-1"></font-awesome-icon>
@@ -45,7 +44,7 @@
             <div class="d-flex align-items-center" :class="{ clickable: scope.row.isDirectory }" @click="clickItem(scope.row)">
               <font-awesome-icon
                 :icon="getFileIcon(scope.row)"
-                :class="scope.row.isDirectory ? 'text-warning' : 'text-muted'"
+                :class="scope.row.isDirectory ? 'directory-icon' : 'text-muted'"
                 class="mr-2 fa-lg"
               ></font-awesome-icon>
               <span>{{ scope.row.name }}</span>
@@ -57,7 +56,7 @@
         </el-table-column>
         <el-table-column label="类型" width="100" align="center">
           <template #default="scope">
-            <el-tag v-if="scope.row.isDirectory" type="warning" size="small">目录</el-tag>
+            <el-tag v-if="scope.row.isDirectory" type="primary" effect="plain" size="small">目录</el-tag>
             <el-tag v-else type="success" size="small">文件</el-tag>
           </template>
         </el-table-column>
@@ -132,22 +131,41 @@
 <script lang="ts" src="./file-management.component.ts"></script>
 
 <style scoped>
-.clickable {
-  cursor: pointer;
+.file-header {
+  gap: 12px;
 }
+
+.file-title {
+  white-space: nowrap;
+}
+
+.file-actions {
+  flex: none;
+  margin-left: auto;
+}
+
 .breadcrumb-bar {
-  background: transparent;
-  padding: 4px 0;
-  font-size: 0.9rem;
-  color: var(--el-text-color-secondary);
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--el-border-color-lighter);
+  overflow: hidden;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.directory-icon {
+  color: var(--el-color-primary);
 }
 .crumb-home {
   cursor: pointer;
-  color: var(--el-text-color-secondary);
+  color: var(--el-color-primary);
   padding: 2px 4px;
   border-radius: 4px;
   transition:
@@ -155,7 +173,7 @@
     background-color 0.15s;
 }
 .crumb-home:hover {
-  color: #0d6efd;
+  color: var(--el-color-primary);
   background-color: var(--el-border-color-light);
 }
 .crumb-sep {
@@ -171,7 +189,7 @@
     background-color 0.15s;
 }
 .crumb-link:hover {
-  color: #0d6efd;
+  color: var(--el-color-primary);
   background-color: var(--el-border-color-light);
   text-decoration: none;
 }

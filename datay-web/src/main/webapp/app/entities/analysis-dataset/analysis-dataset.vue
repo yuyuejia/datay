@@ -1,21 +1,11 @@
 <template>
   <div class="analysis-dataset-container">
-    <h2 id="page-heading" data-cy="AnalysisDatasetHeading" class="d-flex align-items-center justify-content-between flex-wrap-nowrap">
-      <span id="analysis-dataset-heading">分析数据集</span>
-      <div class="d-flex align-items-center">
-        <el-input v-model="search" class="mr-2" style="width: 260px" placeholder="按名称 / 编码 / 描述搜索" clearable />
-        <el-button type="primary" @click="create()">
-          <font-awesome-icon icon="plus" class="mr-1"></font-awesome-icon>
-          新建数据集
-        </el-button>
-      </div>
-    </h2>
     <div class="analysis-dataset-layout">
       <div class="tree-panel">
         <div class="tree-header">
           <h5>数据集目录</h5>
           <div class="tree-actions">
-            <el-button type="primary" size="small" @click="showAddDirectoryDialog(null)">
+            <el-button type="primary" plain size="small" @click="showAddDirectoryDialog(null)">
               <font-awesome-icon icon="plus" /> 目录
             </el-button>
           </div>
@@ -83,6 +73,17 @@
         </div>
       </div>
       <div class="list-panel">
+        <div class="list-toolbar">
+          <el-input v-model="search" placeholder="按名称 / 编码 / 描述搜索" clearable>
+            <template #prefix><font-awesome-icon icon="search" /></template>
+          </el-input>
+          <div class="list-toolbar-actions">
+            <el-button type="primary" @click="create()">
+              <font-awesome-icon icon="plus"></font-awesome-icon>
+              新建数据集
+            </el-button>
+          </div>
+        </div>
         <div class="alert alert-warning" v-if="!isFetching && datasets.length === 0">
           <span>暂无数据集。数据集可被多个看板复用，修改后所有引用看板自动生效。</span>
         </div>
@@ -377,26 +378,30 @@
 }
 
 .tree-panel {
+  position: relative;
   width: 280px;
-  min-width: 240px;
-  border-right: 1px solid var(--el-border-color-light);
+  min-width: 260px;
+  border-right: 1px solid var(--el-border-color-lighter);
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--el-fill-color-lighter);
 }
 
 .tree-header {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .tree-header h5 {
   margin: 0;
-  font-size: 15px;
+  color: var(--el-text-color-primary);
+  font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .tree-actions {
@@ -445,7 +450,7 @@
 }
 
 .folder-icon {
-  color: var(--el-color-warning);
+  color: var(--el-text-color-secondary);
 }
 
 .tree-node-actions {

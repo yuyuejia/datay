@@ -327,6 +327,15 @@ export default defineComponent({
 
     const eTLTasks: Ref<IETLTask[]> = ref([]);
 
+    const viewportWidth = ref(typeof window === 'undefined' ? 1440 : window.innerWidth);
+    const showPriority = computed(() => viewportWidth.value >= 1440);
+    const showUpdateTime = computed(() => viewportWidth.value >= 1360);
+    const handleViewportResize = () => {
+      viewportWidth.value = window.innerWidth;
+    };
+    onMounted(() => window.addEventListener('resize', handleViewportResize));
+    onUnmounted(() => window.removeEventListener('resize', handleViewportResize));
+
     const isFetching = ref(false);
 
     const currentTask: Ref<IETLTask> = ref<IETLTask>({});
@@ -1213,6 +1222,8 @@ export default defineComponent({
       eTLTasks,
       handleSyncList,
       isFetching,
+      showPriority,
+      showUpdateTime,
       retrieveETLTasks,
       clear,
       search,

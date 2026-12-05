@@ -1,32 +1,11 @@
 <template>
   <div class="dag-job-container">
-    <h2 id="page-heading" data-cy="DagJobHeading" class="d-flex align-items-center justify-content-between flex-nowrap flex-wrap-nowrap">
-      <span id="dag-job-heading">任务编排（DAG）</span>
-      <div class="d-flex align-items-center">
-        <el-button type="info" class="mr-2" @click="handleSyncList" :disabled="isFetching">
-          <font-awesome-icon icon="sync" :spin="isFetching"></font-awesome-icon>
-          <span>刷新</span>
-        </el-button>
-        <router-link :to="createRouteLocation" custom v-slot="{ navigate }">
-          <el-button
-            type="primary"
-            @click="navigate"
-            id="jh-create-entity"
-            data-cy="entityCreateButton"
-            class="jh-create-entity create-dag-job"
-          >
-            <font-awesome-icon icon="plus"></font-awesome-icon>
-            <span>新建编排</span>
-          </el-button>
-        </router-link>
-      </div>
-    </h2>
     <div class="dag-job-layout">
       <div class="tree-panel">
         <div class="tree-header">
           <h5>编排目录</h5>
           <div class="tree-actions">
-            <el-button type="primary" size="small" @click="showAddDirectoryDialog(null)">
+            <el-button type="primary" plain size="small" @click="showAddDirectoryDialog(null)">
               <font-awesome-icon icon="plus" /> 目录
             </el-button>
           </div>
@@ -94,6 +73,26 @@
         </div>
       </div>
       <div class="list-panel">
+        <div class="list-toolbar">
+          <div class="list-toolbar-actions">
+            <el-button class="toolbar-button" @click="handleSyncList" :disabled="isFetching">
+              <font-awesome-icon icon="sync" :spin="isFetching"></font-awesome-icon>
+              <span>刷新</span>
+            </el-button>
+            <router-link :to="createRouteLocation" custom v-slot="{ navigate }">
+              <el-button
+                type="primary"
+                @click="navigate"
+                id="jh-create-entity"
+                data-cy="entityCreateButton"
+                class="jh-create-entity create-dag-job"
+              >
+                <font-awesome-icon icon="plus"></font-awesome-icon>
+                <span>新建编排</span>
+              </el-button>
+            </router-link>
+          </div>
+        </div>
         <div class="alert alert-warning" v-if="!isFetching && dagJobs && dagJobs.length === 0">
           <span>尚未创建任务编排，点击「新建编排」开始设计 DAG。</span>
         </div>
@@ -276,26 +275,30 @@
 }
 
 .tree-panel {
+  position: relative;
   width: 280px;
-  min-width: 240px;
-  border-right: 1px solid var(--el-border-color-light);
+  min-width: 260px;
+  border-right: 1px solid var(--el-border-color-lighter);
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--el-fill-color-lighter);
 }
 
 .tree-header {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .tree-header h5 {
   margin: 0;
-  font-size: 15px;
+  color: var(--el-text-color-primary);
+  font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .tree-actions {
@@ -344,7 +347,7 @@
 }
 
 .folder-icon {
-  color: var(--el-color-warning);
+  color: var(--el-text-color-secondary);
 }
 
 .tree-node-actions {
@@ -379,29 +382,5 @@
   flex-direction: column;
   min-height: 0;
   padding-left: 12px;
-}
-
-.status-badge {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-}
-
-.status-online {
-  color: var(--el-color-success);
-  background-color: #e3f7ec;
-}
-
-.status-offline {
-  color: var(--el-text-color-secondary);
-  background-color: var(--el-fill-color);
-}
-
-.status-running {
-  color: #2f6fed;
-  background-color: #e8f0fe;
 }
 </style>

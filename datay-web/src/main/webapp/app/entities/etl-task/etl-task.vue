@@ -1,37 +1,11 @@
 <template>
   <div class="etl-task-container">
-    <h2 id="page-heading" data-cy="ETLTaskHeading" class="d-flex align-items-center justify-content-between flex-nowrap flex-wrap-nowrap">
-      <span id="etl-task-heading">{{ pageTitle }}</span>
-      <div class="d-flex align-items-center">
-        <el-input class="mr-2" style="width: 280px" v-model="search" placeholder="按任务名称 / 描述搜索" clearable />
-        <el-button type="info" class="mr-2" @click="handleSyncList" :disabled="isFetching">
-          <font-awesome-icon icon="sync" :spin="isFetching"></font-awesome-icon> <span>刷新</span>
-        </el-button>
-        <el-button type="success" class="mr-2" @click="triggerImport" data-cy="entityImportButton">
-          <font-awesome-icon icon="file-import"></font-awesome-icon>
-          <span>导入任务</span>
-        </el-button>
-        <input ref="fileInput" type="file" accept=".json,application/json" style="display: none" @change="onFileSelected" />
-        <router-link :to="createRouteLocation" custom v-slot="{ navigate }">
-          <el-button
-            type="primary"
-            @click="navigate"
-            id="jh-create-entity"
-            data-cy="entityCreateButton"
-            class="jh-create-entity create-etl-task"
-          >
-            <font-awesome-icon icon="plus"></font-awesome-icon>
-            <span>{{ createButtonText }}</span>
-          </el-button>
-        </router-link>
-      </div>
-    </h2>
     <div class="etl-task-layout">
       <div class="tree-panel">
         <div class="tree-header">
           <h5>{{ pageTitle }}目录</h5>
           <div class="tree-actions">
-            <el-button type="primary" size="small" @click="showAddDirectoryDialog(null)">
+            <el-button type="primary" plain size="small" @click="showAddDirectoryDialog(null)">
               <font-awesome-icon icon="plus" /> 目录
             </el-button>
           </div>
@@ -99,138 +73,188 @@
         </div>
       </div>
       <div class="list-panel">
-        <div class="alert alert-warning" v-if="!isFetching && eTLTasks && eTLTasks.length === 0">
-          <span>未找到{{ pageTitle }}</span>
+        <div class="list-toolbar">
+          <el-input v-model="search" class="task-search" placeholder="搜索任务名称或描述" clearable>
+            <template #prefix><font-awesome-icon icon="search" /></template>
+          </el-input>
+          <div class="list-toolbar-actions">
+            <el-button class="toolbar-button" @click="handleSyncList" :disabled="isFetching">
+              <font-awesome-icon icon="sync" :spin="isFetching"></font-awesome-icon>
+              <span>刷新</span>
+            </el-button>
+            <el-button class="toolbar-button" @click="triggerImport" data-cy="entityImportButton">
+              <font-awesome-icon icon="file-import"></font-awesome-icon>
+              <span>导入任务</span>
+            </el-button>
+            <input ref="fileInput" type="file" accept=".json,application/json" style="display: none" @change="onFileSelected" />
+            <router-link :to="createRouteLocation" custom v-slot="{ navigate }">
+              <el-button
+                type="primary"
+                @click="navigate"
+                id="jh-create-entity"
+                data-cy="entityCreateButton"
+                class="jh-create-entity create-etl-task"
+              >
+                <font-awesome-icon icon="plus"></font-awesome-icon>
+                <span>{{ createButtonText }}</span>
+              </el-button>
+            </router-link>
+          </div>
         </div>
-        <div v-if="eTLTasks && eTLTasks.length > 0" class="list-page-scroll">
-          <el-table
-            :data="eTLTasks"
-            style="width: 100%"
-            :default-sort="{ prop: 'updateTime', order: 'descending' }"
-            @sort-change="handleSortChange"
-          >
-            <el-table-column prop="taskName" label="任务名称" sortable="custom" width="300"></el-table-column>
-            <el-table-column prop="taskDesc" label="任务描述" sortable="custom" width="300" show-overflow-tooltip></el-table-column>
-            <el-table-column v-if="!isRealtimeTask" prop="cron" label="Cron 表达式" sortable="custom" width="130"></el-table-column>
-            <el-table-column prop="status" label="状态" :sortable="isRealtimeTask ? false : 'custom'" width="100">
-              <template #default="scope">
-                <span :class="rowStatusClass(scope.row)">{{ rowStatus(scope.row) }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column v-if="!isRealtimeTask" prop="priority" label="优先级" sortable="custom" width="90">
-              <template #default="scope">
-                <el-tag size="small" :type="scope.row.priority === 3 ? 'danger' : scope.row.priority === 1 ? 'info' : 'primary'">
-                  {{ scope.row.priority === 3 ? '高' : scope.row.priority === 1 ? '低' : '中' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="updateTime" label="更新时间" sortable="custom" width="160">
-              <template #default="scope">
-                {{ formatDateShort(scope.row.updateTime) || '' }}
-              </template>
-            </el-table-column>
-            <el-table-column prop="createTime" label="创建时间" sortable="custom" width="160">
-              <template #default="scope">
-                {{ formatDateShort(scope.row.createTime) || '' }}
-              </template>
-            </el-table-column>
-            <el-table-column label="所属目录" min-width="180" show-overflow-tooltip>
-              <template #default="scope">
-                {{ directoryPath(scope.row) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" fixed="right" width="320">
-              <template #default="scope">
-                <div class="btn-group">
-                  <router-link :to="{ name: editRouteName, params: { eTLTaskId: scope.row.id } }" custom v-slot="{ navigate }">
-                    <el-button type="primary" size="small" @click="navigate" class="edit" data-cy="entityEditButton">
-                      <span class="d-none d-md-inline">编辑</span>
+        <div class="list-body" v-loading="isFetching">
+          <div v-if="!isFetching && eTLTasks && eTLTasks.length === 0" class="task-empty">
+            <el-empty :description="search ? '没有找到匹配的任务' : '暂无' + pageTitle" :image-size="72" />
+          </div>
+          <div v-if="eTLTasks && eTLTasks.length > 0" class="list-page-scroll">
+            <el-table
+              :data="eTLTasks"
+              style="width: 100%"
+              :default-sort="{ prop: 'updateTime', order: 'descending' }"
+              @sort-change="handleSortChange"
+            >
+              <el-table-column
+                prop="taskName"
+                label="任务名称"
+                sortable="custom"
+                width="240"
+                show-overflow-tooltip
+                class-name="task-name-cell"
+              />
+              <el-table-column
+                prop="taskDesc"
+                label="任务描述"
+                sortable="custom"
+                min-width="190"
+                show-overflow-tooltip
+                class-name="task-desc-cell"
+              />
+              <el-table-column v-if="!isRealtimeTask" prop="cron" label="Cron" sortable="custom" width="110" class-name="task-cron-cell" />
+              <el-table-column prop="status" label="状态" :sortable="isRealtimeTask ? false : 'custom'" width="102">
+                <template #default="scope">
+                  <span :class="rowStatusClass(scope.row)">{{ rowStatus(scope.row) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column v-if="!isRealtimeTask && showPriority" prop="priority" label="优先级" sortable="custom" width="92">
+                <template #default="scope">
+                  <el-tag
+                    size="small"
+                    effect="plain"
+                    :type="scope.row.priority === 3 ? 'danger' : scope.row.priority === 1 ? 'info' : 'primary'"
+                  >
+                    {{ scope.row.priority === 3 ? '高' : scope.row.priority === 1 ? '低' : '中' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column
+                v-if="showUpdateTime"
+                prop="updateTime"
+                label="更新时间"
+                sortable="custom"
+                width="155"
+                class-name="task-time-cell"
+              >
+                <template #default="scope">
+                  {{ formatDateShort(scope.row.updateTime) || '' }}
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" fixed="right" width="210">
+                <template #default="scope">
+                  <div class="btn-group">
+                    <router-link :to="{ name: editRouteName, params: { eTLTaskId: scope.row.id } }" custom v-slot="{ navigate }">
+                      <el-button link type="primary" size="small" @click="navigate" class="edit" data-cy="entityEditButton">
+                        编辑
+                      </el-button>
+                    </router-link>
+                    <el-button
+                      v-if="canRunTask(scope.row)"
+                      link
+                      type="success"
+                      size="small"
+                      @click="runETLTask(scope.row)"
+                      class="run"
+                      data-cy="entityRunButton"
+                    >
+                      {{ isRealtimeTask ? '启动' : '立即执行' }}
                     </el-button>
-                  </router-link>
-                  <el-button
-                    v-if="canRunTask(scope.row)"
-                    type="success"
-                    size="small"
-                    @click="runETLTask(scope.row)"
-                    class="run"
-                    data-cy="entityRunButton"
-                  >
-                    <span class="d-none d-md-inline">{{ isRealtimeTask ? '启动' : '立即执行' }}</span>
-                  </el-button>
-                  <el-button
-                    v-if="canTerminateTask(scope.row)"
-                    type="danger"
-                    size="small"
-                    :loading="terminatingTaskId === scope.row.id"
-                    :disabled="!!terminatingTaskId && terminatingTaskId !== scope.row.id"
-                    @click="terminateETLTask(scope.row)"
-                    class="terminate"
-                    data-cy="entityTerminateButton"
-                  >
-                    <span class="d-none d-md-inline">终止</span>
-                  </el-button>
-                  <el-button
-                    v-if="isRealtimeTask"
-                    type="info"
-                    plain
-                    size="small"
-                    @click="handleRowCommand('logs', scope.row)"
-                    class="logs"
-                    data-cy="entityLogButton"
-                  >
-                    <span class="d-none d-md-inline">日志</span>
-                  </el-button>
-                  <el-button
-                    type="warning"
-                    size="small"
-                    v-if="!isRealtimeTask && scope.row.status === 'OFFLINE'"
-                    @click="onlineETLTask(scope.row)"
-                    class="online"
-                    data-cy="entityOnlineButton"
-                  >
-                    <span class="d-none d-md-inline">上线</span>
-                  </el-button>
-                  <el-button
-                    size="small"
-                    v-if="scope.row.status != 'OFFLINE'"
-                    @click="offlineETLTask(scope.row)"
-                    class="offline"
-                    data-cy="entityOfflineButton"
-                  >
-                    <span class="d-none d-md-inline">下线</span>
-                  </el-button>
-                  <el-dropdown trigger="click" @command="command => handleRowCommand(command, scope.row)">
-                    <el-button type="info" plain size="small" data-cy="entityMoreButton">
-                      <span class="d-none d-md-inline">更多</span>
-                      <font-awesome-icon icon="ellipsis-vertical"></font-awesome-icon>
+                    <el-button
+                      v-if="canTerminateTask(scope.row)"
+                      link
+                      type="danger"
+                      size="small"
+                      :loading="terminatingTaskId === scope.row.id"
+                      :disabled="!!terminatingTaskId && terminatingTaskId !== scope.row.id"
+                      @click="terminateETLTask(scope.row)"
+                      class="terminate"
+                      data-cy="entityTerminateButton"
+                    >
+                      终止
                     </el-button>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                        <el-dropdown-item v-if="!isRealtimeTask" command="logs" data-cy="entityLogButton">日志</el-dropdown-item>
-                        <el-dropdown-item command="state" data-cy="entityStateButton">状态</el-dropdown-item>
-                        <el-dropdown-item command="move" data-cy="entityMoveDirectoryButton">移动到目录</el-dropdown-item>
-                        <el-dropdown-item command="export" data-cy="entityExportButton">导出</el-dropdown-item>
-                        <el-dropdown-item command="delete" divided data-cy="entityDeleteButton">删除</el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
-        </div>
-        <div v-show="eTLTasks && eTLTasks.length > 0">
-          <div class="list-pagination">
-            <jhi-item-count :page="page" :total="queryCount" :items-per-page="itemsPerPage"></jhi-item-count>
-            <el-pagination
-              background
-              layout="sizes, prev, pager, next, jumper"
-              :total="totalItems"
-              :page-sizes="[10, 20, 50, 100]"
-              :pager-count="7"
-              v-model:current-page="page"
-              v-model:page-size="itemsPerPage"
-            />
+                    <el-button
+                      v-if="isRealtimeTask"
+                      link
+                      type="primary"
+                      size="small"
+                      @click="handleRowCommand('logs', scope.row)"
+                      class="logs"
+                      data-cy="entityLogButton"
+                    >
+                      日志
+                    </el-button>
+                    <el-button
+                      type="warning"
+                      link
+                      size="small"
+                      v-if="!isRealtimeTask && scope.row.status === 'OFFLINE'"
+                      @click="onlineETLTask(scope.row)"
+                      class="online"
+                      data-cy="entityOnlineButton"
+                    >
+                      上线
+                    </el-button>
+                    <el-button
+                      link
+                      size="small"
+                      v-if="scope.row.status != 'OFFLINE'"
+                      @click="offlineETLTask(scope.row)"
+                      class="offline"
+                      data-cy="entityOfflineButton"
+                    >
+                      下线
+                    </el-button>
+                    <el-dropdown trigger="click" @command="command => handleRowCommand(command, scope.row)">
+                      <el-button link size="small" class="more" data-cy="entityMoreButton">
+                        更多
+                        <font-awesome-icon icon="ellipsis-vertical"></font-awesome-icon>
+                      </el-button>
+                      <template #dropdown>
+                        <el-dropdown-menu>
+                          <el-dropdown-item v-if="!isRealtimeTask" command="logs" data-cy="entityLogButton">日志</el-dropdown-item>
+                          <el-dropdown-item command="state" data-cy="entityStateButton">状态</el-dropdown-item>
+                          <el-dropdown-item command="move" data-cy="entityMoveDirectoryButton">移动到目录</el-dropdown-item>
+                          <el-dropdown-item command="export" data-cy="entityExportButton">导出</el-dropdown-item>
+                          <el-dropdown-item command="delete" divided data-cy="entityDeleteButton">删除</el-dropdown-item>
+                        </el-dropdown-menu>
+                      </template>
+                    </el-dropdown>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div v-show="eTLTasks && eTLTasks.length > 0">
+            <div class="list-pagination">
+              <jhi-item-count :page="page" :total="queryCount" :items-per-page="itemsPerPage"></jhi-item-count>
+              <el-pagination
+                class="task-pagination"
+                background
+                layout="sizes, prev, pager, next, jumper"
+                :total="totalItems"
+                :page-sizes="[10, 20, 50, 100]"
+                :pager-count="7"
+                v-model:current-page="page"
+                v-model:page-size="itemsPerPage"
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -496,6 +520,52 @@
 <script lang="ts" src="./etl-task.component.ts"></script>
 
 <style scoped>
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+}
+
+.list-toolbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.list-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.task-search {
+  width: 260px;
+}
+
+.list-toolbar :deep(.el-input__wrapper),
+.list-toolbar :deep(.el-button) {
+  height: 36px;
+  border-radius: 4px;
+}
+
+.list-toolbar :deep(.el-input__wrapper) {
+  padding: 0 12px;
+}
+
+.list-toolbar :deep(.el-input__prefix) {
+  color: var(--el-text-color-placeholder);
+}
+
+.list-toolbar :deep(.el-button) {
+  padding: 0 12px;
+}
+
 .etl-task-container {
   display: flex;
   flex: 1 1 auto;
@@ -510,26 +580,29 @@
 }
 
 .tree-panel {
-  width: 280px;
-  min-width: 240px;
-  border-right: 1px solid var(--el-border-color-light);
+  width: 260px;
+  min-width: 230px;
+  border-right: 1px solid var(--el-border-color-lighter);
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--el-fill-color-lighter);
 }
 
 .tree-header {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .tree-header h5 {
   margin: 0;
-  font-size: 15px;
+  color: var(--el-text-color-primary);
+  font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .tree-actions {
@@ -546,13 +619,17 @@
 .tree-shortcut {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  margin-bottom: 4px;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  margin-bottom: 2px;
   border-radius: 4px;
-  font-size: 14px;
-  color: var(--el-text-color-primary);
+  font-size: 13.5px;
+  color: var(--el-text-color-regular);
   cursor: pointer;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease;
 }
 
 .tree-shortcut:hover {
@@ -569,7 +646,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 14px;
+  font-size: 13.5px;
   padding-right: 8px;
 }
 
@@ -578,7 +655,21 @@
 }
 
 .folder-icon {
-  color: var(--el-color-warning);
+  color: var(--el-text-color-secondary);
+}
+
+:deep(.el-tree-node.is-current > .el-tree-node__content) {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
+:deep(.el-tree-node.is-current > .el-tree-node__content .folder-icon) {
+  color: var(--el-color-primary);
+}
+
+:deep(.el-tree-node__content) {
+  height: 32px;
+  border-radius: 4px;
 }
 
 .tree-node-actions {
@@ -612,14 +703,76 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding-left: 12px;
+  padding-left: 16px;
+  background: var(--el-bg-color);
+}
+
+.task-empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+}
+
+.list-panel :deep(.el-table) {
+  --el-table-header-bg-color: var(--el-fill-color-light);
+  --el-table-row-hover-bg-color: var(--el-fill-color-lighter);
+  font-size: 13px;
+}
+
+.list-panel :deep(.el-table th.el-table__cell) {
+  height: 40px;
+  padding: 0;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.list-panel :deep(.el-table th .cell) {
+  white-space: nowrap;
+}
+
+.list-panel :deep(.el-table td.el-table__cell) {
+  padding: 8px 0;
+  border-bottom-color: var(--el-border-color-lighter);
+}
+
+.list-panel :deep(.task-name-cell) {
+  color: var(--el-text-color-primary);
+  font-weight: 500;
+}
+
+.list-panel :deep(.task-desc-cell),
+.list-panel :deep(.task-time-cell) {
+  color: var(--el-text-color-secondary);
+  font-size: 12.5px;
+}
+
+.list-panel :deep(.task-cron-cell) {
+  color: var(--el-text-color-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.list-panel :deep(.task-cron-cell .cell) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-panel :deep(.el-table__fixed-right) {
+  box-shadow: -8px 0 16px rgba(15, 23, 42, 0.06);
 }
 
 .status-badge {
-  display: inline-block;
-  padding: 1px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
   border-radius: 2px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   line-height: 18px;
   white-space: nowrap;
@@ -627,34 +780,74 @@
   color: var(--el-text-color-regular);
 }
 
+.status-badge::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .status-online,
 .status-successful {
-  background: #e6f9ec;
+  background: var(--el-color-success-light-9);
   color: var(--el-color-success);
 }
 
 .status-running,
 .status-appending,
 .status-starting {
-  background: #e8f0fe;
-  color: #2f6fed;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 
 .status-waiting,
 .status-interrupted {
-  background: #fff1e3;
+  background: var(--el-color-warning-light-9);
   color: var(--el-color-warning);
 }
 
 .status-failed,
 .status-timeout {
-  background: #fdecec;
-  color: #f53f3f;
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
 }
 
 .status-offline {
   background: var(--el-fill-color);
-  color: var(--el-text-color-regular);
+  color: var(--el-text-color-secondary);
+}
+
+.btn-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.btn-group :deep(.el-button) {
+  margin-left: 0;
+}
+
+.btn-group :deep(.el-button.is-link) {
+  height: 26px;
+  padding: 0 2px;
+  font-size: 13px;
+}
+
+.btn-group :deep(.edit) {
+  font-weight: 600;
+}
+
+.btn-group :deep(.more) {
+  color: var(--el-text-color-secondary);
+}
+
+.list-pagination {
+  margin-top: 0;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 
 .online-modal-body p {
@@ -715,5 +908,66 @@
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
+}
+
+@media (max-width: 1200px) {
+  .task-search {
+    width: 220px;
+  }
+}
+
+@media (max-width: 900px) {
+  .etl-task-layout {
+    flex-direction: column;
+  }
+
+  .tree-panel {
+    width: 100%;
+    min-width: 0;
+    max-height: 220px;
+    border-right: 0;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  .list-panel {
+    padding-top: 12px;
+    padding-left: 0;
+  }
+
+  .list-toolbar {
+    align-items: flex-start;
+  }
+
+  .list-toolbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .task-search {
+    flex: 1 1 220px;
+    width: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .list-pagination {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .list-pagination :deep(.el-pagination__sizes),
+  .list-pagination :deep(.el-pagination__jump) {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .list-pagination :deep(.jhi-item-count) {
+    display: none;
+  }
+
+  .list-pagination {
+    justify-content: flex-end;
+  }
 }
 </style>

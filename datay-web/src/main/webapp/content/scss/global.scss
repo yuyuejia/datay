@@ -109,6 +109,56 @@ Generic styles
   padding: 0;
 }
 
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+}
+
+.list-toolbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.list-toolbar .el-input {
+  width: 260px;
+}
+
+.list-toolbar .el-input__wrapper,
+.list-toolbar .el-button {
+  height: 36px;
+  border-radius: 4px;
+}
+
+.list-toolbar .el-input__wrapper {
+  padding: 0 12px;
+}
+
+.list-toolbar .el-button {
+  padding: 0 12px;
+}
+
+.detail-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 16px 8px;
+}
+
+.detail-toolbar .el-button {
+  height: 36px;
+  border-radius: 4px;
+}
+
 /* ==========================================================================
    列表页布局：铺满可视区域，只让表格区域滚动
    ========================================================================== */
@@ -400,11 +450,13 @@ ui bootstrap tweaks
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 1.25rem;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 20px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--dy-color-text-primary);
-  margin: 0 0 1rem;
+  margin: 0 0 12px;
 }
 
 #page-heading > span:first-child,
@@ -413,8 +465,131 @@ ui bootstrap tweaks
   font-weight: inherit;
 }
 
+#page-heading .d-flex {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#page-heading .el-input {
+  width: 260px;
+}
+
+#page-heading .el-input__wrapper,
 #page-heading .el-button {
+  height: 36px;
+  border-radius: 4px;
+}
+
+#page-heading .el-input__wrapper {
+  padding: 0 12px;
+}
+
+#page-heading .el-input__prefix {
+  color: var(--el-text-color-placeholder);
+}
+
+#page-heading .el-button {
+  padding: 0 12px;
   font-weight: 400;
+}
+
+/* 列表页头部的次级操作保持中性，只让主创建按钮保持品牌色。 */
+#page-heading .el-button--warning,
+#page-heading .el-button--success,
+#page-heading .el-button--danger,
+#page-heading .el-button--info {
+  background: var(--el-bg-color);
+  border-color: var(--el-border-color);
+  color: var(--el-text-color-regular);
+}
+
+#page-heading .el-button--warning:hover,
+#page-heading .el-button--success:hover,
+#page-heading .el-button--danger:hover,
+#page-heading .el-button--info:hover {
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-5);
+  color: var(--el-color-primary);
+}
+
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.page-toolbar .d-flex {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.page-toolbar .el-input {
+  width: 260px;
+}
+
+.page-toolbar .el-input__wrapper,
+.page-toolbar .el-button {
+  height: 36px;
+  border-radius: 4px;
+}
+
+.page-toolbar .el-input__wrapper {
+  padding: 0 12px;
+}
+
+.page-toolbar .el-button {
+  padding: 0 12px;
+  font-weight: 400;
+}
+
+.page-toolbar .el-button--info,
+.page-toolbar .el-button--success,
+.page-toolbar .el-button--warning,
+.page-toolbar .el-button--danger {
+  background: var(--el-bg-color);
+  border-color: var(--el-border-color);
+  color: var(--el-text-color-regular);
+}
+
+.page-toolbar .el-button--info:hover,
+.page-toolbar .el-button--success:hover,
+.page-toolbar .el-button--warning:hover,
+.page-toolbar .el-button--danger:hover {
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-5);
+  color: var(--el-color-primary);
+}
+
+/* 列表表格 */
+.list-page-scroll > .el-table {
+  --el-table-header-bg-color: var(--el-fill-color-light);
+  --el-table-row-hover-bg-color: var(--el-fill-color-lighter);
+  font-size: 13px;
+}
+
+.list-page-scroll > .el-table th.el-table__cell {
+  height: 40px;
+  padding: 0;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.list-page-scroll > .el-table th .cell {
+  white-space: nowrap;
+}
+
+.list-page-scroll > .el-table td.el-table__cell {
+  padding: 9px 0;
+  border-bottom-color: var(--el-border-color-lighter);
+}
+
+.list-page-scroll > .el-table .el-table__fixed-right {
+  box-shadow: -8px 0 16px rgba(15, 23, 42, 0.06);
 }
 
 /* Bootstrap's `label { margin-bottom: .5rem }` breaks vertical centering of
@@ -423,10 +598,117 @@ ui bootstrap tweaks
   margin-bottom: 0;
 }
 
+/* Tree panels shared by master-detail list pages */
+.el-tree-node__content {
+  height: 32px;
+  border-radius: 4px;
+}
+
+.el-tree-node__content:hover {
+  background: var(--el-fill-color-light);
+}
+
+.el-tree-node.is-current > .el-tree-node__content {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
+.el-tree-node.is-current > .el-tree-node__content .folder-icon {
+  color: var(--el-color-primary);
+}
+
+.tree-search .el-input__wrapper {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 4px;
+}
+
+/* Status badges shared by task lists */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 2px;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.status-badge::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-online,
+.status-successful {
+  background: var(--el-color-success-light-9);
+  color: var(--el-color-success);
+}
+
+.status-running,
+.status-appending,
+.status-starting {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
+.status-waiting,
+.status-interrupted {
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning);
+}
+
+.status-failed,
+.status-timeout {
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+}
+
 .el-table .btn-group {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.el-table td .el-button {
+  height: 26px;
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+}
+
+.el-table td .el-button:not(.is-disabled):hover {
+  background: var(--el-fill-color-light);
+}
+
+.el-table td .el-button--primary {
+  color: var(--el-color-primary);
+}
+
+.el-table td .el-button--success {
+  color: var(--el-color-success);
+}
+
+.el-table td .el-button--warning {
+  color: var(--el-color-warning);
+}
+
+.el-table td .el-button--danger {
+  color: var(--el-color-danger);
+}
+
+.el-table td .el-button--info {
+  color: var(--el-text-color-secondary);
 }
 
 .el-table .btn-group .el-button + .el-button {
@@ -439,7 +721,9 @@ ui bootstrap tweaks
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 16px;
-  margin-top: 16px;
+  margin-top: 0;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 
 .list-pagination .jhi-item-count {

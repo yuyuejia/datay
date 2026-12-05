@@ -1,17 +1,11 @@
 <template>
   <div class="data-model-container">
-    <div class="page-header">
-      <h4 class="page-title">维度建模</h4>
-      <div class="page-header-actions">
-        <el-button type="primary" @click="showAddModelDialog('')"> <font-awesome-icon icon="plus" /> 新增模型 </el-button>
-      </div>
-    </div>
     <div class="data-model-layout">
       <div class="tree-panel">
         <div class="tree-header">
           <h5>模型目录</h5>
           <div class="tree-actions">
-            <el-button type="primary" size="small" @click="showAddDirectoryDialog(null)">
+            <el-button type="primary" plain size="small" @click="showAddDirectoryDialog(null)">
               <font-awesome-icon icon="plus" /> 新增目录
             </el-button>
           </div>
@@ -92,6 +86,9 @@
         </div>
       </div>
       <div class="detail-panel">
+        <div class="detail-toolbar">
+          <el-button type="primary" @click="showAddModelDialog('')"> <font-awesome-icon icon="plus" /> 新增模型 </el-button>
+        </div>
         <div v-if="!selectedModel" class="empty-state">
           <font-awesome-icon icon="arrow-left" class="empty-icon" />
           <p>请从左侧目录树选择一个数据模型查看详情</p>
@@ -612,16 +609,19 @@
 
 .page-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 0 4px 12px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 0 12px;
 }
 
 .page-title {
   margin: 0;
-  font-size: 18px;
+  color: var(--el-text-color-primary);
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1.35;
 }
 
 .page-header-actions {
@@ -637,26 +637,30 @@
 }
 
 .tree-panel {
-  width: 320px;
-  min-width: 320px;
-  border-right: 1px solid var(--el-border-color-light);
+  position: relative;
+  width: 280px;
+  min-width: 260px;
+  border-right: 1px solid var(--el-border-color-lighter);
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--el-fill-color-lighter);
 }
 
 .tree-header {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .tree-header h5 {
   margin: 0;
-  font-size: 15px;
+  color: var(--el-text-color-primary);
+  font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .tree-body {
@@ -679,7 +683,7 @@
 }
 
 .folder-icon {
-  color: var(--el-color-warning);
+  color: var(--el-text-color-secondary);
 }
 
 .model-icon {

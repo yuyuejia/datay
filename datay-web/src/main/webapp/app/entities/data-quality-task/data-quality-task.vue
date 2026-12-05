@@ -58,10 +58,10 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column label="最近执行" width="170">
+        <el-table-column label="最近执行" width="150">
           <template #default="scope">{{ formatDate(scope.row.lastRunTime || scope.row.lastResult?.createTime) || '-' }}</template>
         </el-table-column>
-        <el-table-column label="调度" width="220">
+        <el-table-column label="调度" width="140">
           <template #default="scope">
             <div class="schedule-cell">
               <el-tag :type="isScheduled(scope.row) ? 'success' : 'info'" size="small" effect="plain">
@@ -71,7 +71,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="380">
+        <el-table-column label="操作" fixed="right" width="280">
           <template #default="scope">
             <el-button type="primary" size="small" @click="goEdit(scope.row)">编辑</el-button>
             <el-button

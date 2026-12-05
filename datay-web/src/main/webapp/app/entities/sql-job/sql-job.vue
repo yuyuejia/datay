@@ -1,25 +1,15 @@
 <template>
   <div class="sql-job-container">
-    <div class="page-header">
-      <div class="page-title-wrap">
-        <h2 id="page-heading" data-cy="SqlJobHeading" class="page-title">SQL 任务</h2>
-        <span class="page-subtitle">{{ sqlJobs.length }} 个任务</span>
-      </div>
-      <div class="page-header-actions">
-        <el-button type="primary" id="jh-create-entity" data-cy="entityCreateButton" @click="startNewTask(selectedDirectoryId)">
-          <font-awesome-icon icon="plus" />
-          <span>新建 SQL 任务</span>
-        </el-button>
-      </div>
-    </div>
-
     <div class="sql-job-layout">
       <div v-if="!treeCollapsed" class="tree-panel">
         <div class="tree-header">
           <h5>SQL 任务目录</h5>
           <div class="tree-actions">
-            <el-button type="primary" size="small" @click="showAddDirectoryDialog(null)">
+            <el-button type="primary" plain size="small" @click="showAddDirectoryDialog(null)">
               <font-awesome-icon icon="plus" /> 目录
+            </el-button>
+            <el-button v-if="editorVisible" type="primary" plain size="small" @click="startNewTask(selectedDirectoryId)">
+              <font-awesome-icon icon="plus" /> 新建
             </el-button>
           </div>
         </div>
@@ -32,6 +22,8 @@
         </div>
         <div class="tree-body" v-loading="directoryLoading || isFetching">
           <el-tree
+            v-if="treeData.length > 0"
+            empty-text=""
             ref="treeRef"
             :data="treeData"
             :props="treeProps"
@@ -110,7 +102,7 @@
               </span>
             </template>
           </el-tree>
-          <el-empty v-if="!isFetching && treeData.length === 0" description="暂无 SQL 任务" :image-size="80" />
+          <el-empty v-if="!isFetching && treeData.length === 0" description="暂无 SQL 任务" :image-size="56" />
         </div>
         <el-tooltip content="收起目录树" placement="right">
           <button type="button" class="tree-floating-toggle tree-floating-collapse" @click="toggleTree">
@@ -280,12 +272,12 @@
 
 .tree-panel {
   position: relative;
-  width: 300px;
-  min-width: 240px;
-  border-right: 1px solid var(--el-border-color-light);
+  width: 280px;
+  min-width: 260px;
+  border-right: 1px solid var(--el-border-color-lighter);
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--el-fill-color-lighter);
 }
 
 .tree-floating-toggle {
@@ -327,17 +319,20 @@
 }
 
 .tree-header {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .tree-header h5 {
   margin: 0;
-  font-size: 15px;
+  color: var(--el-text-color-primary);
+  font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .tree-actions {
@@ -346,8 +341,8 @@
 }
 
 .tree-search {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .tree-body {
@@ -385,7 +380,7 @@
 }
 
 .folder-icon {
-  color: var(--el-color-warning);
+  color: var(--el-text-color-secondary);
 }
 
 .task-icon {
