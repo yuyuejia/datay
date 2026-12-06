@@ -66,21 +66,63 @@ public class ComponentFactory {
      * @param annotation 组件注册注解
      */
     public static synchronized void registerComponent(String code, Class<?> clazz, ComponentRegister annotation) {
+        registerComponent(code, clazz, annotation, "builtin");
+    }
+
+    /**
+     * 注册组件实现类，并标记来源。
+     *
+     * @param code       组件编码
+     * @param clazz      组件实现类
+     * @param annotation 组件注册注解
+     * @param source     来源：builtin / plugin / enterprise
+     */
+    public static synchronized void registerComponent(String code, Class<?> clazz, ComponentRegister annotation, String source) {
         String name = StrUtil.isBlank(annotation.name()) ? code : annotation.name();
+        String actualSource = StrUtil.isBlank(source) ? "builtin" : source;
+        ComponentDescriptor existing = descriptors.get(code);
+        if (existing != null && !"builtin".equalsIgnoreCase(actualSource) && !actualSource.equalsIgnoreCase(existing.getSource())) {
+            throw new IllegalStateException(
+                "ETL 组件编码 " + code + " 已由 " + existing.getSource() + " 注册，拒绝重复注册来源 " + actualSource
+            );
+        }
         componentClasses.put(code, clazz);
         components.put(code, clazz.getName());
-        descriptors.put(
+        ComponentDescriptor descriptor = new ComponentDescriptor(
             code,
-            new ComponentDescriptor(
-                code,
-                name,
-                annotation.group(),
-                annotation.desc(),
-                clazz.getName(),
-                annotation.order(),
-                ComponentMetadataExtractor.extract(clazz)
-            )
+            name,
+            annotation.group(),
+            annotation.desc(),
+            clazz.getName(),
+            annotation.order(),
+            ComponentMetadataExtractor.extract(clazz)
         );
+        descriptor.setSource(actualSource);
+        descriptors.put(code, descriptor);
+    }
+
+    /**
+     * 注册企业/插件组件，自动读取 {@link ComponentRegister} 元数据。
+     *
+     * @param componentClass 组件实现类
+     */
+    public static synchronized void registerExternal(Class<? extends Component> componentClass) {
+        if (componentClass == null) {
+            throw new IllegalArgumentException("组件类不能为空");
+        }
+        ComponentRegister annotation = componentClass.getAnnotation(ComponentRegister.class);
+        if (annotation == null) {
+            throw new IllegalArgumentException("组件类缺少 @ComponentRegister: " + componentClass.getName());
+        }
+        String code = StrUtil.isBlank(annotation.value()) ? componentClass.getSimpleName() : annotation.value();
+        registerComponent(code, componentClass, annotation, "enterprise");
+    }
+
+    /**
+     * 返回组件注册器，供企业模块通过 Bean 注入使用。
+     */
+    public static ComponentRegistrar registrar() {
+        return ComponentFactory::registerExternal;
     }
 
     /**

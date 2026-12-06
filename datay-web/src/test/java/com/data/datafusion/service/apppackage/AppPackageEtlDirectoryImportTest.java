@@ -10,7 +10,6 @@ import com.data.datafusion.job.TaskConstants;
 import com.data.datafusion.repository.AnalysisDashboardRepository;
 import com.data.datafusion.repository.AnalysisDatasetRepository;
 import com.data.datafusion.repository.DataModelRepository;
-import com.data.datafusion.repository.DataQualityTaskRepository;
 import com.data.datafusion.repository.DataSourceRepository;
 import com.data.datafusion.repository.DimensionRoleRepository;
 import com.data.datafusion.repository.ETLTaskDirectoryRepository;
@@ -23,7 +22,6 @@ import com.data.datafusion.repository.ModelDirectoryRepository;
 import com.data.datafusion.repository.ModelFieldRepository;
 import com.data.datafusion.service.AnalysisDashboardService;
 import com.data.datafusion.service.AnalysisDatasetService;
-import com.data.datafusion.service.DataQualityTaskService;
 import com.data.datafusion.service.ETLTaskService;
 import com.data.datafusion.service.JobService;
 import com.data.datafusion.service.MetricService;
@@ -134,9 +132,7 @@ class AppPackageEtlDirectoryImportTest {
             mock(AnalysisDatasetService.class),
             mock(AnalysisDashboardService.class),
             etlTaskService,
-            mock(JobService.class),
-            mock(DataQualityTaskRepository.class),
-            mock(DataQualityTaskService.class)
+            mock(JobService.class)
         );
     }
 }

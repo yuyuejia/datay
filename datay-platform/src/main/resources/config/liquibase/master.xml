@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <property name="now" value="now()" dbms="h2"/>
+    <property name="floatType" value="float4" dbms="h2"/>
+    <property name="uuidType" value="varchar(36)" dbms="h2"/>
+    <property name="datetimeType" value="datetime(6)" dbms="h2"/>
+    <property name="timeType" value="time(6)" dbms="h2"/>
+    <property name="clobType" value="clob" dbms="h2"/>
+    <property name="blobType" value="blob" dbms="h2"/>
+    <property name="now" value="now()" dbms="mysql"/>
+    <property name="floatType" value="float" dbms="mysql"/>
+    <property name="clobType" value="clob" dbms="mysql"/>
+    <property name="blobType" value="longblob" dbms="mysql"/>
+    <property name="uuidType" value="varchar(36)" dbms="mysql"/>
+    <property name="datetimeType" value="datetime(6)" dbms="mysql"/>
+    <property name="timeType" value="time(6)" dbms="mysql"/>
+
+    <include file="config/liquibase/changelog/00000000000000_initial_schema.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20220421113212_added_entity_DataSource.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20221213094533_added_entity_JobInstance.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20221213113212_added_entity_Job.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20221214094533_added_entity_JobDepend.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20241213113212_added_entity_DataSync.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20241213113212_added_entity_DataSyncTableConfig.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20241213113212_added_entity_ETLTask.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20241213113212_added_entity_ETLComponent.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20241213113212_added_entity_ETLNode.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20241213113212_added_entity_ETLEdge.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20220421113212_added_entity_DpTable.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20250327124509_added_entity_ServiceConfig.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20240904000001_added_entity_DataModel.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20250907000000_added_entity_Tenant.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260909000000_added_entity_DataApi.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260918000000_add_api_config_to_data_api.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260923000000_added_entity_Metric.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260924000000_hierarchy_dimension.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260924003000_fact_time_field.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260925000000_time_dimension.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260926000000_added_entity_RoleDataScope.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260927000000_add_authority_description.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260928000000_added_entity_AnalysisDashboard.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260928010000_data_model_display_field.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260928020000_add_connection_mode_database_to_datasource.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20260930000000_add_tenant_admin_authority.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261001000000_added_entity_AppPackage.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261004000000_fix_optional_tenant_id.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261005000000_fix_seed_mcp_token_hash.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261009000000_uuid_v7_primary_keys.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261021000000_added_alert_center.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261022000000_seed_system_alert_rule.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261023000000_add_job_retry_timeout.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261024000000_add_job_priority.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261025000000_added_entity_AnalysisDataset.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261026000000_added_entity_RoleDatasetScope.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261031000000_added_data_compare.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261031010000_add_data_compare_table_configs.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261031020000_add_data_compare_options.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261031030000_default_compare_record_count_only.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261104000000_fix_quickstart_realtime_task_types.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261109000000_add_dataset_to_data_api.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261112000000_add_etl_task_directory.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261113000000_add_job_directory.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261114000000_add_data_api_directory.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261114010000_add_data_api_call_log.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261115000000_added_metadata_collect_task.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261117000000_add_user_access_token.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261119000000_add_dataset_persistence.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261122000000_add_dimension_role.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261129000000_add_data_model_materialize_options.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261130000000_expand_data_sync_table_config.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261130010000_add_data_api_selected_columns.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261201000000_add_job_instance_load_index.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261202000000_add_analysis_dataset_directory.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261202010000_add_analysis_dashboard_directory.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261202020000_add_data_sync_naming_strategy.xml" relativeToChangelogFile="false"/>
+    <!-- jhipster-needle-liquibase-add-changelog - JHipster will add liquibase changelogs here -->
+    <!-- jhipster-needle-liquibase-add-constraints-changelog - JHipster will add liquibase constraints changelogs here -->
+    <!-- jhipster-needle-liquibase-add-incremental-changelog - JHipster will add incremental liquibase changelogs here -->
+</databaseChangeLog>

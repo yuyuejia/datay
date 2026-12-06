@@ -9,7 +9,6 @@ import com.data.datafusion.domain.AnalysisDataset;
 import com.data.datafusion.domain.DataApi;
 import com.data.datafusion.domain.DataCompareTask;
 import com.data.datafusion.domain.DataModel;
-import com.data.datafusion.domain.DataQualityTask;
 import com.data.datafusion.domain.DataSync;
 import com.data.datafusion.domain.ETLNode;
 import com.data.datafusion.domain.ETLTask;
@@ -21,7 +20,6 @@ import com.data.datafusion.repository.AnalysisDatasetRepository;
 import com.data.datafusion.repository.DataApiRepository;
 import com.data.datafusion.repository.DataCompareTaskRepository;
 import com.data.datafusion.repository.DataModelRepository;
-import com.data.datafusion.repository.DataQualityTaskRepository;
 import com.data.datafusion.repository.DataSyncRepository;
 import com.data.datafusion.repository.DataSyncTableConfigRepository;
 import com.data.datafusion.repository.ETLNodeRepository;
@@ -43,7 +41,6 @@ class DataSourceReferenceServiceTest {
     private final DataSyncRepository dataSyncRepository = mock(DataSyncRepository.class);
     private final DataSyncTableConfigRepository dataSyncTableConfigRepository = mock(DataSyncTableConfigRepository.class);
     private final DataCompareTaskRepository dataCompareTaskRepository = mock(DataCompareTaskRepository.class);
-    private final DataQualityTaskRepository dataQualityTaskRepository = mock(DataQualityTaskRepository.class);
     private final MetadataCollectTaskRepository metadataCollectTaskRepository = mock(MetadataCollectTaskRepository.class);
     private final DataApiRepository dataApiRepository = mock(DataApiRepository.class);
     private final AnalysisDatasetRepository analysisDatasetRepository = mock(AnalysisDatasetRepository.class);
@@ -57,7 +54,6 @@ class DataSourceReferenceServiceTest {
         dataSyncRepository,
         dataSyncTableConfigRepository,
         dataCompareTaskRepository,
-        dataQualityTaskRepository,
         metadataCollectTaskRepository,
         dataApiRepository,
         analysisDatasetRepository,
@@ -92,11 +88,6 @@ class DataSourceReferenceServiceTest {
         compareTask.setTaskName("订单比对");
         when(dataCompareTaskRepository.findByLeftDataSourceIdOrRightDataSourceId(DS_ID, DS_ID)).thenReturn(List.of(compareTask));
 
-        DataQualityTask qualityTask = new DataQualityTask();
-        qualityTask.setId("quality-1");
-        qualityTask.setTaskName("订单质检");
-        when(dataQualityTaskRepository.findByDataSourceId(DS_ID)).thenReturn(List.of(qualityTask));
-
         MetadataCollectTask metadataTask = new MetadataCollectTask();
         metadataTask.setId("metadata-1");
         metadataTask.setTaskName("订单元数据");
@@ -129,7 +120,6 @@ class DataSourceReferenceServiceTest {
             "ETL_TASK",
             "DATA_SYNC",
             "DATA_COMPARE",
-            "DATA_QUALITY",
             "METADATA_COLLECT",
             "DATA_API",
             "ANALYSIS_DATASET",

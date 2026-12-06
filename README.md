@@ -24,14 +24,16 @@ DataY 不是在已有组件之上的拼装，而是把需要的每一类能力�
 
 ## 项目结构
 
-DataY 分两个子模块，Core 负责引擎，Web 负责平台产品：
+DataY 由引擎、平台内核、前端 UI 和启动器组成：
 
 ```
 datay/
-├── pom.xml          # Maven 父模块
-├── datay-core/      # 轻量、高性能、流批一体的数据集成引擎
-├── datay-web/       # 可视化数据平台（任务设计 + 调度 + 数仓 + 看板 + 问数）
-└── docs/            # 产品主页 + 帮助文档
+├── pom.xml               # Maven 父模块
+├── datay-core/           # 轻量、高性能、流批一体的数据集成引擎
+├── datay-platform/       # Web 平台内核库 + 扩展契约（模块、特性）
+├── datay-ui/             # Vue 前端
+├── datay-web/            # 启动器
+└── docs/                 # 产品主页 + 帮助文档
 ```
 
 ## 平台核心能力
@@ -156,6 +158,26 @@ java -jar datay-web/target/*.jar --DATAY_AI_API_KEY=sk-xxxxxxxxx
 # 4. 浏览器打开 http://localhost:8080，默认账号 admin/admin
 ```
 
+### 本地开发启动（前后端分离）
+
+开发模式需要同时启动后端（8080）和前端 Vite（9000）：
+
+```bash
+# 1. 先安装平台模块到本地 Maven 仓库（首次或 platform/UI/core 变更后）
+mvn -pl datay-platform,datay-ui -am -DskipTests install
+
+# 2. 终端 A：启动后端
+mvn -pl datay-web spring-boot:run -Dspring-boot.run.profiles=dev
+
+# 3. 终端 B：启动前端
+cd datay-ui
+npm run start
+```
+
+浏览器打开 `http://localhost:9000`，默认账号 `admin/admin`。
+
+> 只启动 Vite 时登录页能打开，但登录会失败，因为 8080 后端没有启动。
+> 执行过 `mvn clean` 后，`target/.vite-cache` 会被清理，建议同时重启 Vite。
 在线演示地址：[http://datay-demo.yuyuejia.com.cn/](http://datay-demo.yuyuejia.com.cn/)
 
 ---
@@ -218,7 +240,7 @@ DataY 开源免费，遵循对应开源协议，个人与企业均可免费下�
 - 版本代升级、迁移、巡检、年度维保包
 
 重要说明
-- 开源社区 Issue 尽力支持，不承诺响应时效；生产问题请走商业支持通道
+- 开源 Issue 尽力支持，不承诺响应时效；生产问题请走商业支持通道
 - 商业服务为作者独立提供，不改变开源代码本身协议
 
 ## 联系方式

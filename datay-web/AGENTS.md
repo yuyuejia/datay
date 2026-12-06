@@ -1,3 +1,5 @@
+> **前端已拆分到 `datay-ui`**：本文中涉及 `npm`、`vite`、`src/main/webapp` 的命令和路径，请改在 `datay-ui/` 下执行；`datay-web` 只负责 Spring Boot 后端与静态资源装配。
+
 # Agent Guidelines for Datafusion
 
 This is a JHipster 8.11.0 project with Vue 3 frontend (TypeScript) and Spring Boot 3.4.5 backend (Java 17).

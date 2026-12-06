@@ -37,6 +37,8 @@
 
     <modules>
         <module>datay-core</module>
+        <module>datay-platform</module>
+        <module>datay-ui</module>
         <module>datay-web</module>
         <module>datay-plugin-example</module>
     </modules>

@@ -3,6 +3,13 @@
         "https://checkstyle.org/dtds/configuration_1_3.dtd">
 <module name="Checker">
 
+    <!--
+      在 Checker 层直接排除依赖/构建目录，避免 checkstyle 的 includes/excludes
+      在 sourceDirectories 带相对前缀时漏掉 node_modules 中第三方文件。
+    -->
+    <module name="BeforeExecutionExclusionFileFilter">
+        <property name="fileNamePattern" value=".*[/\\](node_modules|target|\.git)[/\\].*"/>
+    </module>
     <!-- Configure checker to use UTF-8 encoding -->
     <property name="charset" value="UTF-8"/>
     <!-- Configure checker to run on files with these extensions -->

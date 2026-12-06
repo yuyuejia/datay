@@ -36,6 +36,18 @@ public class ComponentDescriptor implements Serializable {
     /** 组件配置字段元数据，用于前端动态表单。 */
     private List<ComponentFieldDescriptor> fields = new ArrayList<>();
 
+    /** 组件来源：builtin / plugin / enterprise。 */
+    private String source = "builtin";
+
+    /** 企业 License 特性码；社区组件为空。 */
+    private String licenseFeature;
+
+    /** 组件图标标识，供前端面板展示。 */
+    private String icon;
+
+    /** 前端配置提示：dynamic / custom / external。 */
+    private String uiHint;
+
     public ComponentDescriptor() {}
 
     public ComponentDescriptor(String code, String name, String group, String desc, String className, int order) {
@@ -114,6 +126,38 @@ public class ComponentDescriptor implements Serializable {
 
     public void setFields(List<ComponentFieldDescriptor> fields) {
         this.fields = fields == null ? new ArrayList<>() : fields;
+    }
+
+    public String getSource() {
+        return source;
+    }
+
+    public void setSource(String source) {
+        this.source = source;
+    }
+
+    public String getLicenseFeature() {
+        return licenseFeature;
+    }
+
+    public void setLicenseFeature(String licenseFeature) {
+        this.licenseFeature = licenseFeature;
+    }
+
+    public String getIcon() {
+        return icon;
+    }
+
+    public void setIcon(String icon) {
+        this.icon = icon;
+    }
+
+    public String getUiHint() {
+        return uiHint;
+    }
+
+    public void setUiHint(String uiHint) {
+        this.uiHint = uiHint;
     }
 
     @Override

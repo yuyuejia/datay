@@ -62,6 +62,9 @@ public final class DataSourceProviderFactory {
 
     private static final List<DataSourceProvider> PROVIDERS = new ArrayList<>();
 
+    /** provider -> 来源标识（builtin / enterprise / plugin）。 */
+    private static final Map<DataSourceProvider, String> PROVIDER_SOURCES = new LinkedHashMap<>();
+
     static {
         try {
             scanAndRegister();
@@ -131,17 +134,55 @@ public final class DataSourceProviderFactory {
     }
 
     /**
-     * 注册一个数据源 provider，重复类型以最后注册者为准。
+     * 注册一个数据源 provider，使用 provider 自己声明的来源。
      */
     public static synchronized void register(DataSourceProvider provider) {
+        register(provider, provider == null ? "builtin" : provider.source());
+    }
+
+    /**
+     * 注册一个数据源 provider。
+     *
+     * <p>内置 provider 保持原有“最后注册者为准”的行为；外部 provider（enterprise/plugin）
+     * 遇到同类型冲突时默认快速失败，只有显式 {@link DataSourceProvider#override()} 才允许覆盖。</p>
+     *
+     * @param provider provider 实例
+     * @param source   来源标识，用于诊断与冲突日志
+     */
+    public static synchronized void register(DataSourceProvider provider, String source) {
         if (provider == null) {
             return;
         }
-        PROVIDERS.add(provider);
-        List<DataSourceTypeDescriptor> descriptors = provider.descriptors();
-        if (descriptors == null) {
+        if (PROVIDERS.contains(provider)) {
             return;
         }
+        String actualSource = StrUtil.isBlank(source) ? provider.source() : source;
+        List<DataSourceTypeDescriptor> descriptors = provider.descriptors();
+        if (descriptors == null) {
+            descriptors = List.of();
+        }
+        for (DataSourceTypeDescriptor descriptor : descriptors) {
+            if (descriptor == null || StrUtil.isBlank(descriptor.getType())) {
+                continue;
+            }
+            String key = descriptor.getType().toUpperCase();
+            DataSourceProvider existing = PROVIDERS_BY_TYPE.get(key);
+            if (existing != null && existing != provider && !"builtin".equalsIgnoreCase(actualSource) && !provider.override()) {
+                throw new IllegalStateException(
+                    "数据源类型 " +
+                    key +
+                    " 已被 " +
+                    existing.getClass().getName() +
+                    " 注册，拒绝 " +
+                    provider.getClass().getName() +
+                    "（source=" +
+                    actualSource +
+                    "）；如确需覆盖，请显式实现 override()=true"
+                );
+            }
+        }
+        PROVIDERS.add(provider);
+        PROVIDER_SOURCES.put(provider, actualSource);
         for (DataSourceTypeDescriptor descriptor : descriptors) {
             if (descriptor == null || StrUtil.isBlank(descriptor.getType())) {
                 continue;
@@ -150,6 +191,13 @@ public final class DataSourceProviderFactory {
             PROVIDERS_BY_TYPE.put(key, provider);
             DESCRIPTORS_BY_TYPE.put(key, descriptor);
         }
+    }
+
+    /**
+     * 返回 provider 的来源标识。
+     */
+    public static String sourceOf(DataSourceProvider provider) {
+        return PROVIDER_SOURCES.getOrDefault(provider, provider == null ? "unknown" : provider.source());
     }
 
     /**
@@ -205,6 +253,16 @@ public final class DataSourceProviderFactory {
     /**
      * 所有已注册数据源类型的描述列表。
      */
+    /**
+     * 按类型查找已注册的数据源类型描述，不存在时返回 {@code null}。
+     */
+    public static DataSourceTypeDescriptor descriptor(String type) {
+        if (StrUtil.isBlank(type)) {
+            return null;
+        }
+        return DESCRIPTORS_BY_TYPE.get(type.toUpperCase());
+    }
+
     public static List<DataSourceTypeDescriptor> descriptors() {
         return Collections.unmodifiableList(new ArrayList<>(DESCRIPTORS_BY_TYPE.values()));
     }

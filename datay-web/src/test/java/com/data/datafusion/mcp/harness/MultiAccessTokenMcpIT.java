@@ -57,9 +57,6 @@ class MultiAccessTokenMcpIT {
     @Autowired
     private TenantRepository tenantRepository;
 
-    @Autowired
-    private com.data.datafusion.service.TenantService tenantService;
-
     @BeforeEach
     void setUp() {
         var user = userRepository.findOneByLogin(LOGIN).orElseGet(() -> {
@@ -72,13 +69,13 @@ class MultiAccessTokenMcpIT {
             dto.setAuthorities(Set.of(AuthoritiesConstants.USER));
             return userService.createUser(dto);
         });
-        tenantService.addUserToTenant(SYSTEM_TENANT_ID, user.getId());
+        tenantRepository.addUserToTenant(user.getId(), SYSTEM_TENANT_ID);
         tenantRepository.setDefaultTenantForUser(user.getId(), SYSTEM_TENANT_ID);
     }
 
     @AfterEach
     void tearDown() {
-        userRepository.findOneByLogin(LOGIN).ifPresent(user -> tenantService.removeUserFromTenant(SYSTEM_TENANT_ID, user.getId()));
+        userRepository.findOneByLogin(LOGIN).ifPresent(user -> tenantRepository.removeUserFromTenant(user.getId(), SYSTEM_TENANT_ID));
         userService.deleteUser(LOGIN);
     }
 

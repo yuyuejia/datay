@@ -68,4 +68,26 @@ public interface DataSourceProvider {
     default TypeConverter typeConverter(String type) {
         return null;
     }
+
+    /**
+     * 注册优先级，值越大越优先。企业连接器与内置连接器同类型时，只有显式
+     * {@link #override()} 为 {@code true} 才允许覆盖。
+     */
+    default int priority() {
+        return 0;
+    }
+
+    /**
+     * 是否允许覆盖同类型 Provider。默认禁止，避免企业插件静默替换社区连接器。
+     */
+    default boolean override() {
+        return false;
+    }
+
+    /**
+     * Provider 来源标识，用于诊断和冲突日志，例如 builtin / enterprise / plugin。
+     */
+    default String source() {
+        return "builtin";
+    }
 }

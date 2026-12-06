@@ -14,7 +14,6 @@ import com.data.datafusion.repository.UserRepository;
 import com.data.datafusion.security.AuthoritiesConstants;
 import com.data.datafusion.security.TenantContext;
 import com.data.datafusion.service.DataApiService;
-import com.data.datafusion.service.TenantService;
 import com.data.datafusion.service.UserService;
 import com.data.datafusion.service.dto.AdminUserDTO;
 import com.data.datafusion.service.dto.DataApiDTO;
@@ -61,9 +60,6 @@ class MultiAccessTokenDataApiIT {
     private UserRepository userRepository;
 
     @Autowired
-    private TenantService tenantService;
-
-    @Autowired
     private TenantRepository tenantRepository;
 
     @Autowired
@@ -97,7 +93,7 @@ class MultiAccessTokenDataApiIT {
             dto.setAuthorities(Set.of(AuthoritiesConstants.USER));
             return userService.createUser(dto);
         });
-        tenantService.addUserToTenant(SYSTEM_TENANT_ID, user.getId());
+        tenantRepository.addUserToTenant(user.getId(), SYSTEM_TENANT_ID);
         tenantRepository.setDefaultTenantForUser(user.getId(), SYSTEM_TENANT_ID);
 
         TenantContext.setTenantId(SYSTEM_TENANT_ID);
@@ -128,7 +124,7 @@ class MultiAccessTokenDataApiIT {
         } finally {
             TenantContext.clear();
         }
-        userRepository.findOneByLogin(LOGIN).ifPresent(user -> tenantService.removeUserFromTenant(SYSTEM_TENANT_ID, user.getId()));
+        userRepository.findOneByLogin(LOGIN).ifPresent(user -> tenantRepository.removeUserFromTenant(user.getId(), SYSTEM_TENANT_ID));
         userService.deleteUser(LOGIN);
         if (upstream != null) {
             upstream.stop(0);

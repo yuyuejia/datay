@@ -1,0 +1,644 @@
+<template>
+  <nav data-cy="navbar" class="navbar navbar-expand-md navbar-dark jh-navbar">
+    <router-link class="navbar-brand logo" to="/" aria-label="DataY 首页">
+      <img class="logo-mark" :src="logoUrl" alt="" width="32" height="32" />
+      <span class="logo-text">
+        <span class="navbar-title">Data<span class="logo-y">Y</span></span>
+        <span class="logo-tagline">轻量数据平台</span>
+      </span>
+    </router-link>
+    <button
+      class="navbar-toggler jh-navbar-toggler d-lg-none"
+      type="button"
+      data-toggle="collapse"
+      data-target="#header-tabs"
+      aria-controls="header-tabs"
+      aria-expanded="false"
+      aria-label="Toggle navigation"
+    >
+      <font-awesome-icon icon="bars" />
+    </button>
+
+    <div class="collapse navbar-collapse" id="header-tabs">
+      <ul class="navbar-nav jh-nav-main">
+        <li v-if="authenticated && availableTenants.length > 1" class="nav-item dropdown pointer nav-item--tenant">
+          <el-dropdown trigger="click" data-cy="tenantMenu" popper-class="jh-dropdown-menu">
+            <a href="javascript:void(0)" class="nav-link dropdown-toggle tenant-trigger">
+              <font-awesome-icon icon="building" class="tenant-icon" />
+              <span class="nav-label">{{ currentTenantDisplay }}</span>
+            </a>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item
+                  v-for="t in availableTenants"
+                  :key="t.id"
+                  @click="switchTenant(t)"
+                  :class="{ active: currentTenantId === t.id }"
+                >
+                  <span class="tenant-check">
+                    <font-awesome-icon v-if="currentTenantId === t.id" icon="check" />
+                  </span>
+                  <span
+                    >{{ t.name }} <small class="text-muted">({{ t.code }})</small></span
+                  >
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </li>
+        <li v-if="authenticated && availableTenants.length > 1" class="nav-item nav-divider" aria-hidden="true"></li>
+        <li v-if="authenticated" class="nav-item dropdown pointer">
+          <el-dropdown trigger="click" id="datasource-menu" @command="goToMenu" popper-class="jh-dropdown-menu">
+            <a
+              href="javascript:void(0)"
+              class="nav-link dropdown-toggle"
+              :class="{ 'is-active': subIsActive(['/data-source', '/file-management']) }"
+            >
+              <span class="no-bold">数据源</span>
+            </a>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="/data-source">
+                  <span>数据源管理</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/file-management">
+                  <span>文件管理</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </li>
+        <li v-if="authenticated" class="nav-item dropdown pointer">
+          <el-dropdown trigger="click" id="integration-menu" @command="goToMenu" popper-class="jh-dropdown-menu">
+            <a
+              href="javascript:void(0)"
+              class="nav-link dropdown-toggle"
+              :class="{ 'is-active': subIsActive(['/etl-task', '/etl-task-realtime', '/data-sync', '/data-compare']) }"
+            >
+              <span class="no-bold">数据集成</span>
+            </a>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="/etl-task">
+                  <span>批量任务</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/etl-task-realtime">
+                  <span>实时任务</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/data-sync">
+                  <span>数据迁移</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/data-compare">
+                  <span>数据比对</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </li>
+        <li v-if="authenticated" class="nav-item dropdown pointer">
+          <el-dropdown trigger="click" id="model-menu" @command="goToMenu" popper-class="jh-dropdown-menu">
+            <a
+              href="javascript:void(0)"
+              class="nav-link dropdown-toggle"
+              :class="{ 'is-active': subIsActive(['/data-model', '/metric', '/analysis-dataset']) }"
+            >
+              <span class="no-bold">数据模型</span>
+            </a>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="/data-model">
+                  <span>维度建模</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/metric">
+                  <span>指标管理</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/analysis-dataset">
+                  <span>分析数据集</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </li>
+        <li v-if="authenticated" class="nav-item dropdown pointer">
+          <el-dropdown trigger="click" id="entity-menu" data-cy="entity" @command="goToMenu" popper-class="jh-dropdown-menu">
+            <a
+              href="javascript:void(0)"
+              class="nav-link dropdown-toggle"
+              :class="{ 'is-active': subIsActive(['/sql-job', '/dag-job', '/shell-job']) }"
+            >
+              <span class="no-bold">数据开发</span>
+            </a>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <entities-menu></entities-menu>
+                <!-- jhipster-needle-add-entity-to-menu - JHipster will add entities to the menu here -->
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </li>
+        <li v-if="authenticated" class="nav-item dropdown pointer">
+          <el-dropdown trigger="click" id="ops-menu" @command="goToMenu" popper-class="jh-dropdown-menu">
+            <a
+              href="javascript:void(0)"
+              class="nav-link dropdown-toggle"
+              :class="{ 'is-active': subIsActive(['/job-instance', '/alert-center']) }"
+            >
+              <span class="no-bold">任务运维</span>
+            </a>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="/job-instance">
+                  <span>任务实例</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/alert-center">
+                  <span>告警中心</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </li>
+        <template v-for="menu in extensionMenus" :key="menu.id">
+          <li v-if="menu.children?.length" class="nav-item dropdown pointer">
+            <el-dropdown
+              trigger="click"
+              :id="`extension-menu-${menu.id}`"
+              @command="goToMenu"
+              popper-class="jh-dropdown-menu"
+            >
+              <a
+                href="javascript:void(0)"
+                class="nav-link dropdown-toggle"
+                :class="{ 'is-active': isExtensionActive(menu) }"
+              >
+                <span class="no-bold">{{ menu.label }}</span>
+              </a>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="child in menu.children"
+                    :key="child.id"
+                    :command="child.route"
+                  >
+                    <span>{{ child.label }}</span>
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </li>
+          <li v-else class="nav-item">
+            <router-link
+              class="nav-link"
+              :to="menu.route || '/'"
+              :class="{ 'is-active': isExtensionActive(menu) }"
+            >
+              <span class="no-bold">{{ menu.label }}</span>
+            </router-link>
+          </li>
+        </template>
+        <li v-if="authenticated" class="nav-item dropdown pointer">
+          <el-dropdown trigger="click" id="application-menu" @command="goToMenu" popper-class="jh-dropdown-menu">
+            <a
+              href="javascript:void(0)"
+              class="nav-link dropdown-toggle"
+              :class="{ 'is-active': subIsActive(['/metric-ai', '/data-api', '/analysis-dashboard', '/app-package']) }"
+            >
+              <span class="no-bold">数据应用</span>
+            </a>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="/metric-ai">
+                  <span>智能问数</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/data-api">
+                  <span>API 服务</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/analysis-dashboard">
+                  <span>分析看板</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/app-package">
+                  <span>应用市场</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </li>
+      </ul>
+      <ul class="navbar-nav jh-nav-utility ml-auto">
+        <notification-bell />
+        <li class="nav-item nav-divider" aria-hidden="true"></li>
+        <li class="nav-item dropdown pointer nav-item--account">
+          <el-dropdown trigger="click" id="account-menu" data-cy="accountMenu" @command="goToMenu" popper-class="jh-dropdown-menu">
+            <a
+              href="javascript:void(0)"
+              class="nav-link dropdown-toggle account-trigger"
+              :class="{ 'is-active': subIsActive(['/account', '/admin', '/service-config']) }"
+            >
+              <span class="account-avatar" aria-hidden="true">{{ accountInitial }}</span>
+              <span class="account-name">{{ accountLabel }}</span>
+            </a>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-if="authenticated" data-cy="settings" command="/account/settings">
+                  <font-awesome-icon icon="user" />
+                  <span>个人设置</span>
+                </el-dropdown-item>
+                <el-dropdown-item v-if="hasAnyAuthority('ROLE_ADMIN') && authenticated" command="/admin/user-management">
+                  <font-awesome-icon icon="users" />
+                  <span>用户管理</span>
+                </el-dropdown-item>
+
+                <el-dropdown-item
+                  v-for="item in extensionAccountMenuItems"
+                  :key="item.id"
+                  v-show="authenticated && isExtensionVisible(item) && (!item.authorities || hasAnyAuthority(item.authorities))"
+                  :command="item.route"
+                >
+                  <font-awesome-icon :icon="item.icon || 'building'" />
+                  <span>{{ item.label }}</span>
+                </el-dropdown-item>
+
+                <el-dropdown-item v-if="hasAnyAuthority('ROLE_ADMIN') && authenticated" command="/admin/role-management">
+                  <font-awesome-icon icon="users-cog" />
+                  <span>角色管理</span>
+                </el-dropdown-item>
+                <el-dropdown-item v-if="hasAnyAuthority('ROLE_ADMIN') && authenticated" command="/admin/role-data-scope">
+                  <font-awesome-icon icon="lock" />
+                  <span>数据权限</span>
+                </el-dropdown-item>
+                <el-dropdown-item v-if="hasAnyAuthority(['ROLE_ADMIN', 'ROLE_TENANT_ADMIN']) && authenticated" command="/service-config">
+                  <font-awesome-icon icon="cog" />
+                  <span>服务配置</span>
+                </el-dropdown-item>
+                <el-dropdown-item v-if="authenticated" data-cy="logout" id="logout" @click="logout()">
+                  <font-awesome-icon icon="sign-out-alt" />
+                  <span>退出</span>
+                </el-dropdown-item>
+                <el-dropdown-item v-if="!authenticated" data-cy="login" id="login" @click="showLogin()">
+                  <font-awesome-icon icon="sign-in-alt" />
+                  <span>登录</span>
+                </el-dropdown-item>
+                <el-dropdown-item v-if="!authenticated" command="/register" id="register">
+                  <font-awesome-icon icon="user-plus" />
+                  <span>注册</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </li>
+      </ul>
+    </div>
+  </nav>
+</template>
+
+<script lang="ts" src="./jhi-navbar.component.ts"></script>
+
+<!-- Add "scoped" attribute to limit CSS to this component only -->
+<style scoped>
+/* ==========================================================================
+    Navbar
+    ========================================================================== */
+.jh-navbar {
+  --jh-nav-height: 56px;
+  height: var(--jh-nav-height);
+  padding: 0 20px;
+  flex-wrap: nowrap;
+  background:
+    radial-gradient(1100px 130px at 10% -40%, rgba(92, 145, 255, 0.22), transparent 62%),
+    linear-gradient(100deg, #09162d 0%, #102248 52%, #132b59 100%);
+  border-bottom: 1px solid rgba(126, 166, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.jh-navbar .profile-image {
+  margin: -10px 0;
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+}
+
+/* --------------------------------------------------------------------------
+    Brand
+    -------------------------------------------------------------------------- */
+.navbar-brand.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--jh-nav-height);
+  margin: 0 24px 0 0;
+  padding: 0 24px 0 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.logo-mark {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  filter: drop-shadow(0 4px 10px rgba(47, 125, 246, 0.35));
+}
+
+.logo-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.15;
+}
+
+.navbar-title {
+  display: block;
+  color: #fff;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.logo-y {
+  color: #8ec5ff;
+}
+
+.logo-tagline {
+  margin-top: 2px;
+  color: rgba(210, 226, 255, 0.5);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+    Primary navigation
+    -------------------------------------------------------------------------- */
+.jh-navbar .navbar-collapse {
+  height: var(--jh-nav-height);
+  align-items: stretch;
+}
+
+.jh-navbar .navbar-nav {
+  align-items: stretch;
+  padding: 0;
+  margin: 0;
+}
+
+.jh-navbar .navbar-nav > .nav-item {
+  display: flex;
+  align-items: stretch;
+  margin: 0;
+}
+
+/* Element Plus dropdown wrapper resets font-size/line-height to 14px/1.
+   Stretch it to the full header height so the trigger fills the nav row. */
+.jh-navbar :deep(.el-dropdown) {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  vertical-align: baseline;
+}
+
+.jh-navbar .navbar-nav a.nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 14px;
+  border-radius: 0;
+  color: rgba(224, 235, 255, 0.72);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
+}
+
+.jh-navbar .navbar-nav a.nav-link:hover,
+.jh-navbar .navbar-nav a.nav-link:focus {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+  outline: none;
+}
+
+.jh-navbar .navbar-nav a.nav-link.is-active {
+  color: #fff;
+  background: rgba(122, 178, 255, 0.18);
+}
+
+.jh-navbar .navbar-nav a.nav-link.is-active::before {
+  content: '';
+  position: absolute;
+  right: 14px;
+  bottom: 0;
+  left: 14px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(90deg, #7bb8ff, #a5d4ff);
+}
+
+/* Caret: replace Bootstrap's solid triangle with a fine chevron. */
+.jh-navbar .navbar-nav a.nav-link.dropdown-toggle::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: -2px 0 0 1px;
+  border: 0;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: 0.55;
+  transform: rotate(45deg);
+  transition: opacity 0.18s ease;
+}
+
+.jh-navbar .navbar-nav a.nav-link.dropdown-toggle:hover::after,
+.jh-navbar .navbar-nav a.nav-link.dropdown-toggle.is-active::after {
+  opacity: 0.9;
+}
+
+.jh-navbar .navbar-nav > .nav-item.nav-divider {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 20px;
+  margin: 0 10px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.jh-navbar .nav-item--tenant {
+  margin-right: 2px;
+}
+
+.jh-navbar .tenant-trigger {
+  color: rgba(224, 235, 255, 0.82);
+}
+
+.jh-navbar .nav-label {
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jh-navbar .tenant-icon {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.jh-navbar .tenant-trigger:hover .tenant-icon {
+  opacity: 1;
+}
+
+/* --------------------------------------------------------------------------
+    Utility area
+    -------------------------------------------------------------------------- */
+.jh-navbar .jh-nav-utility {
+  align-items: stretch;
+}
+
+.jh-navbar .account-trigger {
+  padding-right: 8px !important;
+  padding-left: 12px !important;
+}
+
+.account-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3b82f6 0%, #7cb6ff 100%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.account-name {
+  max-width: 128px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+    Toggler (small screens)
+    -------------------------------------------------------------------------- */
+.jh-navbar .jh-navbar-toggler {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 1.25em;
+  padding: 8px 10px;
+}
+
+.jh-navbar .jh-navbar-toggler:hover {
+  color: #fff;
+}
+
+@media screen and (min-width: 768px) {
+  .jh-navbar-toggler {
+    display: none;
+  }
+}
+
+@media screen and (max-width: 1280px) {
+  .jh-navbar {
+    padding: 0 16px;
+  }
+
+  .navbar-brand.logo {
+    margin-right: 14px;
+    padding-right: 16px;
+  }
+
+  .jh-navbar .navbar-nav a.nav-link {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .jh-navbar .navbar-nav a.nav-link.is-active::before {
+    right: 10px;
+    left: 10px;
+  }
+}
+
+@media screen and (max-width: 1080px) {
+  .logo-tagline {
+    display: none;
+  }
+
+  .navbar-brand.logo {
+    margin-right: 8px;
+    padding-right: 10px;
+    border-right: none;
+  }
+
+  .jh-navbar .navbar-nav a.nav-link {
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
+
+  .jh-navbar .navbar-nav a.nav-link.is-active::before {
+    right: 8px;
+    left: 8px;
+  }
+
+  .account-name {
+    display: none;
+  }
+
+  .jh-navbar .nav-item.nav-divider {
+    margin: 0 6px;
+  }
+}
+
+@media screen and (max-width: 800px) {
+  .jh-navbar {
+    padding: 0 12px;
+  }
+
+  .navbar-brand.logo {
+    gap: 8px;
+    margin-right: 6px;
+    padding-right: 6px;
+  }
+
+  .logo-mark {
+    width: 28px;
+    height: 28px;
+  }
+
+  .navbar-title {
+    font-size: 18px;
+  }
+
+  .jh-navbar .navbar-nav a.nav-link {
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .jh-navbar .navbar-nav a.nav-link.is-active::before {
+    right: 6px;
+    left: 6px;
+  }
+
+  .jh-navbar .account-trigger {
+    padding-right: 4px !important;
+    padding-left: 6px !important;
+  }
+
+  .account-avatar {
+    width: 26px;
+    height: 26px;
+  }
+
+  .jh-navbar .nav-item.nav-divider {
+    margin: 0 4px;
+  }
+}
+</style>

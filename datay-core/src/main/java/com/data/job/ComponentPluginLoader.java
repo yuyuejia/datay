@@ -130,7 +130,7 @@ public final class ComponentPluginLoader {
                 return false;
             }
             String code = StrUtil.isBlank(annotation.value()) ? clazz.getSimpleName() : annotation.value();
-            ComponentFactory.registerComponent(code, clazz, annotation);
+            ComponentFactory.registerComponent(code, clazz, annotation, "plugin");
             return true;
         } catch (Throwable e) {
             // 插件中可能包含依赖缺失或当前 JDK 不兼容的类，跳过即可，不影响其他组件注册
