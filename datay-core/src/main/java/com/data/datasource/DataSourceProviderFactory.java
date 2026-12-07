@@ -30,6 +30,7 @@ import com.data.datasource.provider.VerticaDataSourceProvider;
 import com.data.datasource.provider.YMatrixDataSourceProvider;
 import com.data.datasource.provider.elasticsearch.ElasticsearchDataSourceProvider;
 import com.data.datasource.provider.influxdb.InfluxDbDataSourceProvider;
+import com.data.datasource.provider.milvus.MilvusDataSourceProvider;
 import com.data.datasource.provider.mongodb.MongoDataSourceProvider;
 import com.data.datasource.provider.redis.RedisDataSourceProvider;
 import com.data.job.DatasourceInfo;
@@ -114,6 +115,7 @@ public final class DataSourceProviderFactory {
         register(new MongoDataSourceProvider());
         register(new InfluxDbDataSourceProvider());
         register(new RedisDataSourceProvider());
+        register(new MilvusDataSourceProvider());
         register(new GenericJdbcDataSourceProvider());
     }
 

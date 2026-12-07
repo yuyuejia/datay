@@ -82,6 +82,10 @@ describe('db-url.util', () => {
       expect(buildSimpleUrl('REDIS', { hostname: '127.0.0.1', port: '6379', database: '' })).toBe('redis://127.0.0.1:6379');
     });
 
+    it('builds milvus url', () => {
+      expect(buildSimpleUrl('MILVUS', { hostname: '127.0.0.1', port: '19530', database: '' })).toBe('milvus://127.0.0.1:19530');
+    });
+
     it('builds trino url with catalog and optional schema', () => {
       expect(buildSimpleUrl('TRINO', { hostname: 'localhost', port: '8080', database: 'hive' })).toBe('jdbc:trino://localhost:8080/hive');
       expect(buildSimpleUrl('TRINO', { hostname: 'localhost', port: '8080', database: 'hive', schema: 'default' })).toBe(
@@ -211,6 +215,19 @@ describe('db-url.util', () => {
       expect(parseSimpleUrl('REDIS', 'rediss://redis.example.com:6380')).toEqual({
         hostname: 'redis.example.com',
         port: '6380',
+        database: '',
+      });
+    });
+
+    it('parses milvus url with milvus or http scheme', () => {
+      expect(parseSimpleUrl('MILVUS', 'milvus://127.0.0.1:19530')).toEqual({
+        hostname: '127.0.0.1',
+        port: '19530',
+        database: '',
+      });
+      expect(parseSimpleUrl('MILVUS', 'https://milvus.example.com:19530')).toEqual({
+        hostname: 'milvus.example.com',
+        port: '19530',
         database: '',
       });
     });

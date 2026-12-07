@@ -695,20 +695,20 @@
         <div class="ctx-divider"></div>
         <div class="ctx-item" @click="handleTableCommand('select', contextMenu.data)">
           <font-awesome-icon icon="code" />
-          <span>复制 SELECT</span>
+          <span>{{ isDocumentDataSource() ? '复制查询' : '复制 SELECT' }}</span>
         </div>
-        <div class="ctx-item" @click="handleTableCommand('insert', contextMenu.data)">
+        <div class="ctx-item" v-if="!isDocumentDataSource()" @click="handleTableCommand('insert', contextMenu.data)">
           <font-awesome-icon icon="pencil-alt" />
           <span>复制 INSERT</span>
         </div>
-        <div class="ctx-item" @click="handleTableCommand('ddl', contextMenu.data)">
+        <div class="ctx-item" v-if="!isDocumentDataSource()" @click="handleTableCommand('ddl', contextMenu.data)">
           <font-awesome-icon icon="file-code" />
           <span>复制 CREATE TABLE</span>
         </div>
         <div class="ctx-divider"></div>
         <div class="ctx-item" @click="handleTableCommand('toEditor', contextMenu.data)">
           <font-awesome-icon icon="arrow-right-to-bracket" />
-          <span>在 SQL 编辑器中打开</span>
+          <span>{{ isDocumentDataSource() ? '在编辑器中打开' : '在 SQL 编辑器中打开' }}</span>
         </div>
       </div>
     </teleport>

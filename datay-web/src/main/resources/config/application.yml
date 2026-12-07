@@ -238,6 +238,19 @@ datay:
     max-tool-calls-per-round: 8
     # 是否允许调用具备副作用的写工具，默认关闭；需与助手自身声明同时放行
     allow-mutating-tools: false
+    # 通用文本向量化服务（ETL「文本向量化」组件使用）
+    # base-url / api-key 留空时回退到 datay.ai.base-url / datay.ai.api-key
+    embedding:
+      enabled: ${DATAY_AI_EMBEDDING_ENABLED:true}
+      base-url: ${DATAY_AI_EMBEDDING_BASE_URL:}
+      api-key: ${DATAY_AI_EMBEDDING_API_KEY:}
+      model: ${DATAY_AI_EMBEDDING_MODEL:text-embedding-3-small}
+      # 已知向量维度时填写，可提前校验；0 表示按首次响应自动识别
+      dimensions: ${DATAY_AI_EMBEDDING_DIMENSIONS:0}
+      timeout-seconds: ${DATAY_AI_EMBEDDING_TIMEOUT_SECONDS:60}
+      batch-size: ${DATAY_AI_EMBEDDING_BATCH_SIZE:64}
+      retry-count: ${DATAY_AI_EMBEDDING_RETRY_COUNT:2}
+      retry-interval-millis: ${DATAY_AI_EMBEDDING_RETRY_INTERVAL_MILLIS:1000}
     # 指标问数知识库（RAG）：把指标、维度字段、维度成员向量化到独立 DuckDB，提升模糊匹配精度
     rag:
       enabled: true

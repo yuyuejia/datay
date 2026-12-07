@@ -1,5 +1,8 @@
 package com.data.datafusion.ai.rag.embedding;
 
+import com.data.ai.embedding.EmbeddingClient;
+import com.data.ai.embedding.LocalHashEmbeddingClient;
+import com.data.ai.embedding.OpenAiEmbeddingClient;
 import com.data.datafusion.ai.llm.LlmConfig;
 import com.data.datafusion.ai.llm.LlmConfigService;
 import com.data.datafusion.ai.rag.MetricRagProperties;

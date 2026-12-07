@@ -175,6 +175,34 @@ describe('DynamicComponentForm', () => {
     expect(updated[2].props('modelValue')).toEqual([]);
   });
 
+  it('未配置数据库字段时仍保留数据源回写的 schema', async () => {
+    const wrapper = mount(DynamicComponentForm, {
+      props: {
+        node: {
+          data: {
+            config: { sourceId: 'ds1', table: 't1' },
+          },
+        },
+        fields: fields.filter(field => field.key !== 'schema'),
+      },
+      global: {
+        stubs: {
+          DynamicField: DynamicFieldStub,
+        },
+      },
+    });
+    await nextTick();
+
+    const fieldComponents = wrapper.findAllComponents(DynamicFieldStub);
+    fieldComponents[0].vm.$emit('change', { value: 'ds1', extra: { schema: 'default' } });
+    await nextTick();
+
+    await (wrapper.vm as any).saveConfig();
+
+    const saved = wrapper.emitted('save')?.[0]?.[0] as Record<string, any>;
+    expect(saved.schema).toBe('default');
+  });
+
   it('同一数据源仅变更 Schema 时也清空下游表', async () => {
     const wrapper = createWrapper();
     await nextTick();

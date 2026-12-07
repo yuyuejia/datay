@@ -1,4 +1,4 @@
-package com.data.datafusion.ai.rag.embedding;
+package com.data.ai.embedding;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -6,24 +6,23 @@ import java.util.List;
 /**
  * 文本向量化客户端。
  *
- * <p>为指标知识库提供统一的 embedding 能力，屏蔽本地哈希向量与外部
- * OpenAI 兼容接口的差异。索引与查询必须使用同一实现，否则向量维度不一致。
+ * <p>索引与查询必须使用同一模型和维度，否则向量空间不一致。
  */
 public interface EmbeddingClient {
 
-    /** 提供方标识，用于索引元信息与一致性校验。 */
+    /** 提供方标识。 */
     String provider();
 
-    /** 向量维度。 */
+    /** 向量维度；未知时返回 0。 */
     int dimensions();
 
     /** 当前客户端是否可用。 */
     boolean available();
 
-    /** 将单段文本向量化为 L2 归一化向量。 */
+    /** 将单段文本向量化。 */
     float[] embed(String text);
 
-    /** 批量向量化，默认逐个调用。 */
+    /** 批量向量化。 */
     default List<float[]> embedAll(List<String> texts) {
         List<float[]> vectors = new ArrayList<>();
         if (texts == null) {

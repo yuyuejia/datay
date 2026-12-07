@@ -282,8 +282,12 @@ const fetchSchemas = async (dataSourceId: string | null = selectedDataSource.val
     schemas.value = Array.isArray(res.data) ? res.data : [];
 
     const preferredSchema = preferPropSchema && props.schema && schemas.value.includes(props.schema) ? props.schema : null;
+    const sourceSchema = selectedSource.value?.schemaName;
     if (preferredSchema) {
       selectedSchema.value = preferredSchema;
+    } else if (sourceSchema && schemas.value.includes(sourceSchema)) {
+      // 优先使用数据源自身配置的默认 Schema，避免用户再次选择数据库
+      selectedSchema.value = sourceSchema;
     } else if (selectedSchema.value && schemas.value.includes(selectedSchema.value)) {
       // 保留仍然有效的当前选择
     } else {

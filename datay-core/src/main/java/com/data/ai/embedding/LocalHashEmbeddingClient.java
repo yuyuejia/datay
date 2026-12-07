@@ -1,4 +1,4 @@
-package com.data.datafusion.ai.rag.embedding;
+package com.data.ai.embedding;
 
 import java.nio.charset.StandardCharsets;
 

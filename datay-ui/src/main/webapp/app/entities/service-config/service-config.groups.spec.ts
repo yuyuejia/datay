@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   llmGet: vi.fn(),
   llmSave: vi.fn(),
   llmTest: vi.fn(),
+  embeddingGet: vi.fn(),
+  embeddingSave: vi.fn(),
+  embeddingTest: vi.fn(),
   dsGet: vi.fn(),
   dsSave: vi.fn(),
 }));
@@ -38,6 +41,14 @@ vi.mock('./llm-config.service', () => ({
   },
 }));
 
+vi.mock('./embedding-config.service', () => ({
+  default: class {
+    getConfig = mocks.embeddingGet;
+    updateConfig = mocks.embeddingSave;
+    testConfig = mocks.embeddingTest;
+  },
+}));
+
 vi.mock('@/entities/data-source/data-source.service', () => ({
   default: class {
     getDefaultWarehouse = mocks.dsGet;
@@ -53,7 +64,14 @@ describe('service-config groups', () => {
   });
 
   it('declares the expected groups in order', () => {
-    expect(SERVICE_CONFIG_GROUPS.map(group => group.key)).toEqual(['data-warehouse', 'file-storage', 'status-storage', 'llm', 'decision']);
+    expect(SERVICE_CONFIG_GROUPS.map(group => group.key)).toEqual([
+      'data-warehouse',
+      'file-storage',
+      'status-storage',
+      'llm',
+      'embedding',
+      'decision',
+    ]);
   });
 
   it('delegates file storage load/save/test', async () => {
@@ -96,6 +114,20 @@ describe('service-config groups', () => {
 
     expect(mocks.llmSave).toHaveBeenCalledWith({ enabled: true, model: 'deepseek-chat' });
     expect(mocks.llmTest).toHaveBeenCalled();
+  });
+
+  it('delegates embedding load/save/test', async () => {
+    const group = SERVICE_CONFIG_GROUPS[4];
+    mocks.embeddingGet.mockResolvedValue({ enabled: true, model: 'text-embedding-3-small' });
+    mocks.embeddingSave.mockResolvedValue(undefined);
+    mocks.embeddingTest.mockResolvedValue({ success: true, dimensions: 1536 });
+
+    await expect(group.load()).resolves.toEqual({ enabled: true, model: 'text-embedding-3-small' });
+    await group.save({ enabled: true, model: 'text-embedding-3-small' });
+    await group.test?.();
+
+    expect(mocks.embeddingSave).toHaveBeenCalledWith({ enabled: true, model: 'text-embedding-3-small' });
+    expect(mocks.embeddingTest).toHaveBeenCalled();
   });
 
   it('loads and saves the default warehouse data source', async () => {

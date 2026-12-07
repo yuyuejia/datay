@@ -1,6 +1,6 @@
 package com.data.datafusion.ai.rag;
 
-import com.data.datafusion.ai.rag.embedding.EmbeddingClient;
+import com.data.ai.embedding.EmbeddingClient;
 import com.data.datafusion.domain.DataModel;
 import com.data.datafusion.domain.Metric;
 import com.data.datafusion.domain.ModelField;

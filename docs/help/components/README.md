@@ -20,6 +20,8 @@ ETL 组件是 DataY Core 数据处理流程中的节点。在 DataY Web 的可�
 | `SQLServerCDCInput` | SQL Server 内置 CDC 实时捕获变更（需 SQL Server Agent） | [SQLServerCDCInput](components/SQLServerCDCInput.md) |
 | `MqttConsumer` | 订阅 MQTT 主题，实时接收消息并转换为 FlowFile | [MqttConsumer](components/MqttConsumer.md) |
 | `RedisInput` | 按 key 模式扫描 Redis，读取 String/Hash/List/Set/ZSet/Stream | [RedisInput](components/RedisInput.md) |
+| `MilvusInput` | 从 Milvus collection 分批读取数据（主键游标分页） | [MilvusInput](components/MilvusInput.md) |
+| `DocumentInput` | 从文件管理读取文件或目录（TXT / Markdown / HTML），目录递归读取所有支持的文档 | [DocumentInput](components/DocumentInput.md) |
 
 ## 处理组件
 
@@ -32,6 +34,8 @@ ETL 组件是 DataY Core 数据处理流程中的节点。在 DataY Web 的可�
 | `JDBCLookup` | 跨库关联查询，支持同一数据源下多表顺序回填与链式 lookup | [JDBCLookup](components/JDBCLookup.md) |
 | `Join` | 多表关联，按配置生成 DuckDB Join SQL | [Join](components/Join.md) |
 | `RouteOnAttribute` | 属性路由，按 FlowFile 属性名 / 属性值 / 数据项与连线标签匹配自动分流，未匹配走 `other` 兜底 | [RouteOnAttribute](components/RouteOnAttribute.md) |
+| `TextSplitter` | 将文本切分为 chunk，生成确定性 chunk_id 与元数据 | [TextSplitter](components/TextSplitter.md) |
+| `EmbeddingComponent` | 按批调用 OpenAI 兼容 Embedding 接口，生成向量字段 | [EmbeddingComponent](components/EmbeddingComponent.md) |
 
 ## 输出组件
 
@@ -42,6 +46,7 @@ ETL 组件是 DataY Core 数据处理流程中的节点。在 DataY Web 的可�
 | `DorisStreamLoad` | 通过 Stream Load 协议把数据写入 Apache Doris | [DorisStreamLoad](components/DorisStreamLoad.md) |
 | `KafkaProducer` | 将上游数据逐条发送到 Kafka 主题，支持消息 key、指定分区与压缩 | [KafkaProducer](components/KafkaProducer.md) |
 | `RedisOutput` | 将上游数据按行写入 Redis，支持多数据结构、TTL 与批量写入 | [RedisOutput](components/RedisOutput.md) |
+| `MilvusOutput` | 将上游数据按批写入 Milvus collection（append / upsert / overwrite） | [MilvusOutput](components/MilvusOutput.md) |
 
 ## 其他组件
 

@@ -42,6 +42,7 @@ export const DB_TYPE_CATEGORY = {
   LIGHTWEIGHT: 'lightweight',
   TIMESERIES: 'timeseries',
   DOCUMENT: 'document',
+  VECTOR: 'vector',
   LAKEHOUSE: 'lakehouse',
   OTHER: 'other',
 } as const;
@@ -61,6 +62,7 @@ export const dbTypeCategories: DbTypeCategory[] = [
   { value: DB_TYPE_CATEGORY.LIGHTWEIGHT, label: '轻量数据库' },
   { value: DB_TYPE_CATEGORY.TIMESERIES, label: '时序数据库' },
   { value: DB_TYPE_CATEGORY.DOCUMENT, label: '文档检索' },
+  { value: DB_TYPE_CATEGORY.VECTOR, label: '向量数据库' },
   { value: DB_TYPE_CATEGORY.LAKEHOUSE, label: '数据湖' },
   { value: DB_TYPE_CATEGORY.OTHER, label: '其他' },
 ];
@@ -788,6 +790,53 @@ export const dbTypes: DbType[] = shallowReactive<DbType[]>([
         label: 'Token (2.x)',
         required: false,
         description: 'InfluxDB 2.x API Token；缺省且无 Org 时按 1.x（InfluxQL + 用户名/密码）连接',
+      },
+    ],
+  },
+  {
+    name: 'MILVUS',
+    tags: [DB_TYPE_CATEGORY.VECTOR],
+    displayName: 'Milvus',
+    jdbcUrlTemplate: 'milvus://{host}:{port}',
+    supportedVersions: ['2.4', '2.5', '2.6'],
+    defaultPort: '19530',
+    image: '/content/images/milvus.svg',
+    // 非 JDBC 向量数据库：通过 Milvus RESTful API v2 访问。
+    // database 作为 Schema，collection 作为表，field 作为字段；查询使用 JSON 信封。
+    jdbc: false,
+    // 仅使用自定义 URL 模式，便于填写 http:// / https:// / milvus:// 等多种端点。
+    network: false,
+    credentials: true,
+    credentialsOptional: true,
+    schemaEnabled: true,
+    databaseEnabled: false,
+    clearDatabaseOnSave: true,
+    extraParamsTemplate: [
+      {
+        key: 'milvus.token',
+        label: 'Token / API Key',
+        required: false,
+        description: '填写后使用 Bearer Token 认证；留空时使用上面的用户名/密码拼接为 username:password',
+      },
+      {
+        key: 'milvus.scheme',
+        label: '协议',
+        required: false,
+        defaultValue: 'http',
+        description: '当 URL 写为 milvus://host:port 时使用的协议，可选 http / https',
+      },
+      {
+        key: 'milvus.timeout_seconds',
+        label: '超时（秒）',
+        required: false,
+        defaultValue: '30',
+        description: 'REST 请求超时时间，默认 30 秒',
+      },
+      {
+        key: 'milvus.path_prefix',
+        label: 'Path Prefix',
+        required: false,
+        description: '反向代理下的路径前缀，例如 milvus',
       },
     ],
   },

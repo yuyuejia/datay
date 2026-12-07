@@ -2,6 +2,7 @@ import FileManagementService, { type FileStorageConfig } from '@/entities/file-m
 import EtlTaskStateService, { type IStatusStorageConfig } from '@/entities/etl-task/etl-task-state.service';
 import DataSourceService from '@/entities/data-source/data-source.service';
 import LlmConfigService, { type ILlmConfig } from './llm-config.service';
+import EmbeddingConfigService, { type IEmbeddingConfig } from './embedding-config.service';
 import DecisionConfigService, { type IDecisionConfig } from './decision-config.service';
 
 export type ConfigFieldType = 'text' | 'password' | 'select' | 'datasource' | 'number' | 'switch';
@@ -23,6 +24,8 @@ export interface ConfigField {
 export interface ConfigTestResult {
   success?: boolean;
   strategy?: string;
+  dimensions?: number;
+  model?: string;
   error?: string;
 }
 
@@ -146,6 +149,48 @@ const llmFields: ConfigField[] = [
   },
 ];
 
+const embeddingFields: ConfigField[] = [
+  {
+    key: 'enabled',
+    label: '启用向量化服务',
+    type: 'switch',
+    hint: '关闭后「文本向量化」组件不可用。',
+  },
+  {
+    key: 'baseUrl',
+    label: 'API 地址',
+    type: 'text',
+    placeholder: 'https://api.openai.com/v1',
+    hint: 'OpenAI 兼容的接口根地址，需包含版本段；留空时回退大模型配置（DeepSeek 默认不提供 embeddings 接口）。',
+  },
+  {
+    key: 'apiKey',
+    label: 'API Key',
+    type: 'password',
+    hint: '留空时回退大模型配置的 API Key；本地 Ollama 可留空。',
+  },
+  {
+    key: 'model',
+    label: 'Embedding 模型',
+    type: 'text',
+    placeholder: 'text-embedding-3-small',
+    hint: '必须与目标 Milvus collection 的向量维度匹配。',
+  },
+  {
+    key: 'dimensions',
+    label: '向量维度',
+    type: 'number',
+    min: 0,
+    max: 65536,
+    step: 1,
+    hint: '0 表示按首次响应自动识别；已知模型维度时建议填写以便提前校验。',
+  },
+  { key: 'timeoutSeconds', label: '请求超时（秒）', type: 'number', min: 1, max: 600, step: 1 },
+  { key: 'batchSize', label: '单批条数', type: 'number', min: 1, max: 2048, step: 1 },
+  { key: 'retryCount', label: '失败重试次数', type: 'number', min: 1, max: 10, step: 1 },
+  { key: 'retryIntervalMillis', label: '重试间隔（毫秒）', type: 'number', min: 0, max: 60000, step: 100 },
+];
+
 const decisionFields: ConfigField[] = [
   {
     key: 'enabled',
@@ -214,6 +259,16 @@ export const SERVICE_CONFIG_GROUPS: ConfigGroup[] = [
     load: () => new LlmConfigService().getConfig().then(cfg => ({ ...cfg })),
     save: values => new LlmConfigService().updateConfig(values as ILlmConfig),
     test: () => new LlmConfigService().testConfig(),
+  },
+  {
+    key: 'embedding',
+    label: '向量化',
+    description:
+      '配置当前租户的 OpenAI 兼容 Embedding 服务（「文本向量化」组件使用）；留空或未配置的项自动使用系统级配置，base-url / api-key 仍为空时回退大模型配置。',
+    fields: embeddingFields,
+    load: () => new EmbeddingConfigService().getConfig().then(cfg => ({ ...cfg })),
+    save: values => new EmbeddingConfigService().updateConfig(values as IEmbeddingConfig),
+    test: () => new EmbeddingConfigService().testConfig(),
   },
   {
     key: 'decision',

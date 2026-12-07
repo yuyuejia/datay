@@ -88,6 +88,12 @@
           <groupId>cn.hutool</groupId>
           <artifactId>hutool-all</artifactId>
       </dependency>
+      <!-- HTML 文档解析：DocumentInput -->
+      <dependency>
+          <groupId>org.jsoup</groupId>
+          <artifactId>jsoup</artifactId>
+          <version>1.17.2</version>
+      </dependency>
       <dependency>
           <groupId>com.zendesk</groupId>
           <artifactId>mysql-binlog-connector-java</artifactId>

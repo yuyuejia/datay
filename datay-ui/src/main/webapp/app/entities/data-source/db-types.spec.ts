@@ -5,7 +5,7 @@ import { DB_TYPE_CATEGORY, dbTypeCategories, dbTypes, filterDbTypes, mergeDataSo
 describe('db-types categories', () => {
   it('exposes the requested category filters', () => {
     const labels = dbTypeCategories.map(category => category.label);
-    expect(labels).toEqual(expect.arrayContaining(['全部', '分析型数据库', '轻量数据库', '时序数据库', '文档检索']));
+    expect(labels).toEqual(expect.arrayContaining(['全部', '分析型数据库', '轻量数据库', '时序数据库', '文档检索', '向量数据库']));
     expect(labels).not.toContain('数仓分析');
   });
 
@@ -23,6 +23,24 @@ describe('db-types categories', () => {
   it('filters document and search databases', () => {
     const names = filterDbTypes(DB_TYPE_CATEGORY.DOCUMENT).map(type => type.name);
     expect(names).toEqual(expect.arrayContaining(['MONGODB', 'ELASTICSEARCH']));
+  });
+
+  it('filters vector databases', () => {
+    const names = filterDbTypes(DB_TYPE_CATEGORY.VECTOR).map(type => type.name);
+    expect(names).toEqual(expect.arrayContaining(['MILVUS']));
+    expect(names).not.toContain('MYSQL');
+  });
+
+  it('configures Milvus as a non-JDBC vector database', () => {
+    const milvus = dbTypes.find(type => type.name === 'MILVUS');
+    expect(milvus).toBeDefined();
+    expect(milvus!.displayName).toBe('Milvus');
+    expect(milvus!.jdbcUrlTemplate).toBe('milvus://{host}:{port}');
+    expect(milvus!.defaultPort).toBe('19530');
+    expect(milvus!.jdbc).toBe(false);
+    expect(milvus!.schemaEnabled).toBe(true);
+    expect(milvus!.databaseEnabled).toBe(false);
+    expect(milvus!.tags).toEqual([DB_TYPE_CATEGORY.VECTOR]);
   });
 
   it('filters lightweight databases', () => {

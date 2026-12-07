@@ -51,7 +51,8 @@
 | 分类 | 数据源 |
 | --- | --- |
 | 关系型数据库 | MySQL、Oracle、PostgreSQL、SQL Server、MariaDB、人大金仓 KingbaseES、SAP HANA |
-| 时序数据库 | TDengine |
+| 时序数据库 | TDengine、InfluxDB |
+| 向量数据库 | Milvus |
 | 分析数据库 | DuckDB、Doris、ClickHouse、GreenPlum、YMatrix、Trino、Vertica |
 | 数据湖 | DuckLake、Apache Polaris（Iceberg REST Catalog） |
 | 文件系统 | 本地文件、MinIO 对象存储 |
@@ -73,6 +74,62 @@ Redis 作为非 JDBC 缓存 / KV 数据源接入，类型选择 `REDIS`：
 - 元数据浏览中，Redis key 会作为“表”展示，key 类型（string/hash/list/set/zset/stream）作为表类型。
 - ETL 读写使用 `RedisInput` 与 `RedisOutput` 组件，支持键级 JSON 往返、TTL 与批量写入。
 - 首版仅支持单机 Redis，暂不支持 Cluster / Sentinel。
+
+### Milvus 连接说明
+
+Milvus 作为向量数据库接入，类型选择 `MILVUS`，通过 Milvus RESTful API v2 访问，不依赖 gRPC / SDK。
+当前适配 Milvus 2.4 / 2.5 / 2.6。
+
+| 配置项 | 说明 |
+| --- | --- |
+| 连接 URL | `http://host:19530`、`https://host:19530` 或 `milvus://host:19530` |
+| 默认端口 | `19530` |
+| 用户名 / 密码 | 启用认证时填写，平台拼接为 `username:password` 作为 Bearer Token |
+| 默认 Schema | Milvus database，默认 `default` |
+| 额外参数 | `milvus.token`（API Key / Token）、`milvus.scheme`（`milvus://` 使用的协议）、`milvus.timeout_seconds`、`milvus.path_prefix` |
+
+元数据映射关系：
+
+- database → schema
+- collection → table
+- field → column
+- index → 表索引
+
+数据查询使用 JSON 信封。标量查询示例：
+
+```json
+{
+  "database": "default",
+  "collection": "docs",
+  "filter": "id > 0",
+  "outputFields": ["id", "title", "embedding"],
+  "limit": 100
+}
+```
+
+向量检索示例：
+
+```json
+{
+  "database": "default",
+  "collection": "docs",
+  "search": {
+    "vectors": [[0.1, 0.2, 0.3, 0.4]],
+    "annsField": "embedding",
+    "limit": 10,
+    "filter": "category == \"guide\"",
+    "outputFields": ["id", "title"]
+  }
+}
+```
+
+ETL 使用 `MilvusInput` / `MilvusOutput`：
+
+- `MilvusInput` 读取已存在的 collection，使用主键游标分页（`pk > 上一批主键`）规避 `limit + offset ≤ 16384` 限制；
+- `MilvusOutput` 写入已存在的 collection，支持 `APPEND`、`UPSERT`、`OVERWRITE`（2.6+ truncate，2.4/2.5 删除全部实体后写入）三种模式；
+- 首期不自动创建 collection，目标集合及其字段需要提前创建；
+- autoId collection 写入时会自动忽略主键字段；`UPSERT` 仅适用于非 autoId collection；
+- 查询前如果 collection 尚未加载，可在 `MilvusInput` 中开启「自动 Load」。
 
 ### TDengine 连接说明
 

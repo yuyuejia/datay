@@ -24,6 +24,7 @@ const HTTP_URL_PATTERN = /^(https?):\/\/([^:/]+)(?::(\d+))?/i;
 const MONGO_URL_PATTERN = /^mongodb(?:\+srv)?:\/\/(?:[^@/]*@)?([^:/?]+)(?::(\d+))?(?:\/([^?]*))?/i;
 const REDIS_URL_PATTERN = /^rediss?:\/\/(?:[^@/]*@)?([^:/?]+)(?::(\d+))?(?:\/([^?]*))?/i;
 const POLARIS_URL_PATTERN = /^polaris:\/\/([^:/]+)(?::(\d+))?(?:\/([^?]*))?/i;
+const MILVUS_URL_PATTERN = /^(?:milvus|https?):\/\/([^:/]+)(?::(\d+))?/i;
 const TRINO_URL_PATTERN = /^jdbc:trino:\/\/([^:/]+)(?::(\d+))?(?:\/([^?/]*)(?:\/([^?/]*))?)?/i;
 
 const isNetworkType = (type: string): boolean => {
@@ -53,6 +54,10 @@ export function buildSimpleUrl(type: string, fields: SimpleUrlFields, version?: 
 
   if (normalizedType === 'REDIS') {
     return `redis://${fields.hostname || '{host}'}:${fields.port || '{port}'}`;
+  }
+
+  if (normalizedType === 'MILVUS') {
+    return `milvus://${fields.hostname || '{host}'}:${fields.port || '{port}'}`;
   }
 
   // Trino：路径为 catalog[/schema]
@@ -146,6 +151,12 @@ export function parseSimpleUrl(type: string, url?: string | null): SimpleUrlFiel
     const match = REDIS_URL_PATTERN.exec(url);
     if (!match) return null;
     return { hostname: match[1], port: match[2] ?? '', database: match[3] ?? '' };
+  }
+
+  if (normalizedType === 'MILVUS') {
+    const match = MILVUS_URL_PATTERN.exec(url);
+    if (!match) return null;
+    return { hostname: match[1], port: match[2] ?? '', database: '' };
   }
 
   if (normalizedType === 'POLARIS') {

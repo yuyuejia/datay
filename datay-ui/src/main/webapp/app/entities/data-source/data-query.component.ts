@@ -873,7 +873,9 @@ export default defineComponent({
     const qualifiedName = (data: TableNode, quote: (id: string) => string) =>
       qualifiedTableName(quote, data.catalog, data.schema, data.name);
 
-    const isDocumentDataSource = () => (dataSourceType.value || '').toUpperCase().includes('MONGO');
+    const isMongoDataSource = () => (dataSourceType.value || '').toUpperCase().includes('MONGO');
+    const isMilvusDataSource = () => (dataSourceType.value || '').toUpperCase().includes('MILVUS');
+    const isDocumentDataSource = () => isMongoDataSource() || isMilvusDataSource();
 
     const buildSelectSql = (catalog: string | undefined, schema: string | undefined, tableName: string, limit = 100) => {
       const dialect = getDialect();
@@ -889,8 +891,19 @@ export default defineComponent({
       return JSON.stringify(envelope);
     };
 
+    const buildMilvusQuery = (schema: string | undefined, tableName: string, limit = 100) => {
+      const envelope: Record<string, unknown> = { collection: tableName, filter: '', outputFields: ['*'], limit };
+      if (schema) {
+        envelope.database = schema;
+      }
+      return JSON.stringify(envelope);
+    };
+
     const buildQueryStatement = (catalog: string | undefined, schema: string | undefined, tableName: string, limit = 100) => {
-      if (isDocumentDataSource()) {
+      if (isMilvusDataSource()) {
+        return buildMilvusQuery(schema, tableName, limit);
+      }
+      if (isMongoDataSource()) {
         return buildMongoQuery(schema, tableName, limit);
       }
       return buildSelectSql(catalog, schema, tableName, limit);
@@ -1015,7 +1028,7 @@ export default defineComponent({
 
     const copyTableSql = async (data: TableNode, kind: 'select' | 'insert' | 'ddl') => {
       if (kind === 'select') {
-        await copyToClipboard(buildQueryStatement(data.catalog, data.schema, data.name), 'SELECT 语句已复制');
+        await copyToClipboard(buildQueryStatement(data.catalog, data.schema, data.name), '查询语句已复制');
         return;
       }
       try {
@@ -1262,7 +1275,7 @@ export default defineComponent({
     };
 
     const copyPreviewSelect = (tab: PreviewTab) => {
-      copyToClipboard(buildQueryStatement(tab.catalog, tab.schema, tab.table, tab.limit), 'SELECT 语句已复制');
+      copyToClipboard(buildQueryStatement(tab.catalog, tab.schema, tab.table, tab.limit), '查询语句已复制');
     };
 
     const handleTabRemove = (name: string | number) => {
@@ -1316,15 +1329,17 @@ export default defineComponent({
     const formatSql = () => {
       const rawSql = getActiveSql();
       if (!rawSql) {
-        alertService.showWarning('请输入 SQL 语句');
+        alertService.showWarning(isDocumentDataSource() ? '请输入查询语句' : '请输入 SQL 语句');
         return;
       }
       try {
-        const formatted = format(rawSql, {
-          language: getFormatterDialect(),
-          keywordCase: 'upper',
-          linesBetweenQueries: 2,
-        });
+        const formatted = isDocumentDataSource()
+          ? JSON.stringify(JSON.parse(rawSql), null, 2)
+          : format(rawSql, {
+              language: getFormatterDialect(),
+              keywordCase: 'upper',
+              linesBetweenQueries: 2,
+            });
         if (editorView) {
           const sel = editorView.state.selection.main;
           if (!sel.empty) {
@@ -1340,7 +1355,9 @@ export default defineComponent({
           sqlCode.value = formatted;
         }
       } catch {
-        alertService.showError('SQL 格式化失败，请检查语法');
+        alertService.showError(
+          isDocumentDataSource() ? '查询 JSON 格式化失败，请检查语法' : 'SQL 格式化失败，请检查语法',
+        );
       }
     };
 
@@ -1467,6 +1484,7 @@ export default defineComponent({
       generateDataset,
       formatSql,
       formatTime,
+      isDocumentDataSource,
       previewTable,
       loadPreview,
       loadTableDetail,
