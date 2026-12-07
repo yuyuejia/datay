@@ -2183,6 +2183,32 @@ public class DashboardSpecValidator {
         filter.put("dateGranularity", granularity);
     }
 
+    /**
+     * 校验并规范化日期范围筛选器的动态默认值预设。
+     *
+     * <p>预设与固定默认值互斥：设置合法预设时移除 defaultValue，避免保存后语义冲突。</p>
+     */
+    private void normalizeDefaultPreset(String filterId, String type, Map<String, Object> filter) {
+        Object raw = filter.get("defaultPreset");
+        if (raw == null) {
+            filter.remove("defaultPreset");
+            return;
+        }
+        String preset = trimToNull(asString(raw));
+        if (preset == null) {
+            filter.remove("defaultPreset");
+            return;
+        }
+        if (!FILTER_DATE_RANGE.equals(type)) {
+            throw new IllegalArgumentException("筛选器 " + filterId + " 只有日期范围筛选器支持 defaultPreset");
+        }
+        if (!DashboardDateRangePreset.isSupported(preset)) {
+            throw new IllegalArgumentException("筛选器 " + filterId + " 的 defaultPreset 不受支持：" + preset);
+        }
+        filter.put("defaultPreset", preset);
+        filter.remove("defaultValue");
+    }
+
     private List<Map<String, Object>> normalizeFilters(
         Object raw,
         Set<String> datasetIds,
@@ -2206,6 +2232,7 @@ public class DashboardSpecValidator {
                 throw new IllegalArgumentException("不支持的筛选器类型：" + type);
             }
             normalizeDateGranularity(id, type, filter);
+            normalizeDefaultPreset(id, type, filter);
             if (filter.containsKey("datasetId") || filter.containsKey("field") || filter.containsKey("bindings")) {
                 throw new IllegalArgumentException("筛选器 " + id + " 使用了已废弃的 datasetId/field/bindings，请改用 targets");
             }

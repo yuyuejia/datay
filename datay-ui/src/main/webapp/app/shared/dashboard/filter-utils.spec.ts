@@ -1,3 +1,5 @@
+import { describe, expect, it, vi } from 'vitest';
+
 import { filtersFromQuery, initFilterValues } from './filter-utils';
 import type { DashboardFilter } from './types';
 
@@ -85,6 +87,33 @@ describe('filter-utils', () => {
     expect(initFilterValues(datetimeFilters)).toEqual({
       created: { start: '2026-01-01 00:00:00', end: '2026-01-31 23:59:59' },
     });
+  });
+
+  it('resolves dynamic date range presets before fixed defaults', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 7, 10, 0, 0));
+    try {
+      const presetFilters: DashboardFilter[] = [
+        { id: 'today', type: 'dateRange', defaultPreset: 'today' },
+        { id: 'yesterday', type: 'dateRange', defaultPreset: 'yesterday' },
+        { id: 'month', type: 'dateRange', dateGranularity: 'datetime', defaultPreset: 'thisMonth' },
+        {
+          id: 'fixed',
+          type: 'dateRange',
+          defaultPreset: 'today',
+          defaultValue: { start: '2020-01-01', end: '2020-01-02' },
+        },
+      ];
+
+      expect(initFilterValues(presetFilters)).toEqual({
+        today: { start: '2026-12-07', end: '2026-12-07' },
+        yesterday: { start: '2026-12-06', end: '2026-12-06' },
+        month: { start: '2026-12-01 00:00:00', end: '2026-12-07 23:59:59' },
+        fixed: { start: '2026-12-07', end: '2026-12-07' },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('restores JSON range and multi-select values from query string', () => {

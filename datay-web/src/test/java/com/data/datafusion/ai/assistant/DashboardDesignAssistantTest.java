@@ -366,6 +366,7 @@ class DashboardDesignAssistantTest {
             .contains("生成后请自检")
             .contains("透视表必须有 role=row")
             .contains("dateGranularity")
+            .contains("defaultPreset")
             .contains("refId");
     }
 

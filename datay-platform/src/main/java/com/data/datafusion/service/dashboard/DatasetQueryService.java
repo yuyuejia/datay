@@ -22,6 +22,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -1364,6 +1365,19 @@ public class DatasetQueryService {
         String id = asString(filter.get("id"));
         if (filterValues != null && filterValues.containsKey(id)) {
             return filterValues.get(id);
+        }
+        String type = asString(filter.get("type"));
+        Object preset = filter.get("defaultPreset");
+        if (preset != null && DashboardSpecValidator.FILTER_DATE_RANGE.equals(type)) {
+            String granularity = asString(filter.get("dateGranularity"));
+            Map<String, String> resolved = DashboardDateRangePreset.resolve(
+                asString(preset),
+                granularity == null ? DashboardSpecValidator.DATE_GRANULARITY_DATE : granularity,
+                LocalDate.now()
+            );
+            if (resolved != null) {
+                return resolved;
+            }
         }
         return filter.get("defaultValue");
     }

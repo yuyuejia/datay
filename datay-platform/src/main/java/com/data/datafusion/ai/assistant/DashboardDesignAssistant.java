@@ -176,6 +176,7 @@ public class DashboardDesignAssistant implements AiAssistant {
         sb.append("     SQL 数据集如需把筛选下推到 SQL，用 targets:[{datasetId, mode:\"server\", pushdown:{kind:\"sqlParam\", param:\"起始参数名\", paramEnd:\"结束参数名\"}}]；\n");
         sb.append("     SQL 数据集直接字段范围筛选若起止字段不同，用 targets:[{datasetId, field:\"起始字段\", fieldEnd:\"结束字段\", mode:\"server\"}]；\n");
         sb.append("     dateRange 默认按日期过滤；需要时分秒时在筛选器上设置 dateGranularity:\"datetime\"，值格式为 YYYY-MM-DD HH:mm:ss，日期粒度用 date 或省略；\n");
+        sb.append("     需要“今天/昨天/最近7天/本月”等动态默认值时，设置 defaultPreset，可选值：today / yesterday / last7Days / last30Days / thisWeek / lastWeek / thisMonth / lastMonth / thisYear / lastYear，不要再写死日期；\n");
         sb.append("   - 字段 field 必须是该数据集真实存在的列名/维度展示字段；\n");
         sb.append("   - 若存在时间维度，默认增加时间范围筛选（指标数据集按上一条用 metricTime pushdown），默认时间范围为空，显示所有数据；\n");
         sb.append("   - 若含常用业务维度（区域/品类/门店/渠道等），按需加 select/multiSelect；\n");

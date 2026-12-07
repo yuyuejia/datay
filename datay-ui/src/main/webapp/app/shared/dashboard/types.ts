@@ -63,6 +63,19 @@ export type FilterType = 'dateRange' | 'select' | 'multiSelect' | 'input' | 'num
 /** 日期范围筛选器取值粒度；缺省按日期处理。 */
 export type DateGranularity = 'date' | 'datetime';
 
+/** 日期范围筛选器的动态默认值预设；每次加载/重置时按当前日期解析。 */
+export type DateRangePreset =
+  | 'today'
+  | 'yesterday'
+  | 'last7Days'
+  | 'last30Days'
+  | 'thisWeek'
+  | 'lastWeek'
+  | 'thisMonth'
+  | 'lastMonth'
+  | 'thisYear'
+  | 'lastYear';
+
 export type BindingKind = 'metricTime' | 'metricDimension' | 'metricFactField' | 'sqlParam';
 
 /** 看板展示模式：standard 为自适应画布，screen 为固定分辨率大屏。 */
@@ -617,6 +630,8 @@ export interface DashboardFilter {
   type: FilterType;
   label?: string;
   defaultValue?: any;
+  /** 日期范围筛选器的动态默认值预设；设置后优先于 defaultValue，仅 dateRange 有效。 */
+  defaultPreset?: DateRangePreset;
   options?: FilterOptions;
   /** 日期范围筛选器的时间粒度；缺省为 date，仅 dateRange 有效。 */
   dateGranularity?: DateGranularity;

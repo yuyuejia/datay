@@ -118,7 +118,7 @@ type DesignerVm = {
       props?: any;
       layout: WidgetLayout;
     }>;
-    filters: Array<{ id: string; type?: string; defaultValue?: any; dateGranularity?: string; targets: any[] }>;
+    filters: Array<{ id: string; type?: string; defaultValue?: any; defaultPreset?: string; dateGranularity?: string; targets: any[] }>;
     datasets: Array<{ id: string; type?: string; refId?: string }>;
   };
   canUndo: boolean;
@@ -147,6 +147,8 @@ type DesignerVm = {
   addFilter: () => void;
   filterDefaultText: string;
   filterDefaultDraft: string;
+  filterDefaultPresetPreview: string;
+  onFilterDefaultPresetChange: (value: unknown) => void;
   commitFilterDefault: () => void;
   filterValues: Record<string, any>;
   onFilterSearch: (values: Record<string, any>) => Promise<void>;
@@ -1060,6 +1062,70 @@ describe('AnalysisDashboardDesigner history', () => {
     expect(filter.defaultValue).toEqual({ min: 10, max: 20 });
     expect(vm.filterValues.filter1).toEqual({ min: 10, max: 20 });
     expect(vm.filterDefaultText).toBe('10,20');
+  });
+
+  it('日期范围筛选器可选择动态默认值并按当前日期解析', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 7, 10, 0, 0));
+    try {
+      vm.addFilter();
+      await vm.$nextTick();
+      const filter = vm.spec.filters[0];
+      filter.type = 'dateRange';
+
+      (vm as any).onFilterDefaultPresetChange('today');
+
+      expect(filter.defaultPreset).toBe('today');
+      expect(filter.defaultValue).toBeUndefined();
+      expect(vm.filterValues.filter1).toEqual({ start: '2026-12-07', end: '2026-12-07' });
+      expect((vm as any).filterDefaultPresetPreview).toBe('2026-12-07 ~ 2026-12-07');
+      expect(vm.filterDefaultDraft).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('动态默认值切回固定值时预填当前解析范围', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 7, 10, 0, 0));
+    try {
+      vm.addFilter();
+      await vm.$nextTick();
+      const filter = vm.spec.filters[0];
+      filter.type = 'dateRange';
+
+      (vm as any).onFilterDefaultPresetChange('yesterday');
+      (vm as any).onFilterDefaultPresetChange('');
+
+      expect(filter.defaultPreset).toBeUndefined();
+      expect(filter.defaultValue).toEqual({ start: '2026-12-06', end: '2026-12-06' });
+      expect(vm.filterValues.filter1).toEqual({ start: '2026-12-06', end: '2026-12-06' });
+      expect(vm.filterDefaultDraft).toBe('2026-12-06,2026-12-06');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('日期范围动态默认值在切换时间粒度时重新解析', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 7, 10, 0, 0));
+    try {
+      vm.addFilter();
+      await vm.$nextTick();
+      const filter = vm.spec.filters[0];
+      filter.type = 'dateRange';
+
+      (vm as any).onFilterDefaultPresetChange('today');
+      (vm as any).onFilterDateGranularityChange('datetime');
+
+      expect(filter.defaultPreset).toBe('today');
+      expect(vm.filterValues.filter1).toEqual({
+        start: '2026-12-07 00:00:00',
+        end: '2026-12-07 23:59:59',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('SQL 数据集字段下拉支持 SQL 参数选项', async () => {

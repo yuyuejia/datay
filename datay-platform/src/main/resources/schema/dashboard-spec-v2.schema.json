@@ -458,6 +458,21 @@
           "default": "date",
           "description": "日期范围筛选器取值粒度；datetime 表示精确到时分秒，缺省按日期处理。"
         },
+        "defaultPreset": {
+          "enum": [
+            "today",
+            "yesterday",
+            "last7Days",
+            "last30Days",
+            "thisWeek",
+            "lastWeek",
+            "thisMonth",
+            "lastMonth",
+            "thisYear",
+            "lastYear"
+          ],
+          "description": "日期范围筛选器的动态默认值；每次加载/重置时按当前日期解析，设置后优先于 defaultValue。"
+        },
         "defaultValue": {},
         "options": {
           "type": "object"

@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { ElDatePicker } from 'element-plus';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import DashboardFilters from './DashboardFilters.vue';
 import type { DashboardFilter, FilterValues } from './types';
@@ -138,5 +138,31 @@ describe('DashboardFilters date range', () => {
     expect(wrapper.emitted('search')).toEqual([[{ created: { start: '2026-01-01 00:00:00', end: '2026-01-31 23:59:59' } }]]);
 
     wrapper.unmount();
+  });
+
+  it('重置时按当前日期解析动态默认值', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 7, 9, 0, 0));
+    try {
+      const filter: DashboardFilter = {
+        id: 'created',
+        type: 'dateRange',
+        defaultPreset: 'today',
+        targets: [],
+      };
+      const wrapper = mountFilters({
+        manualQuery: true,
+        filters: [filter],
+        modelValue: { created: { start: '2026-01-01', end: '2026-01-02' } },
+      });
+
+      await findButton(wrapper, '重置')!.trigger('click');
+
+      expect(wrapper.emitted('search')).toEqual([[{ created: { start: '2026-12-07', end: '2026-12-07' } }]]);
+
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

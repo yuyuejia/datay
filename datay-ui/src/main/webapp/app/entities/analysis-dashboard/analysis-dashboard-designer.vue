@@ -154,7 +154,10 @@
               >
                 <div class="designer-list-main">
                   <div class="designer-list-title">{{ filter.label || filter.id }}</div>
-                  <div class="designer-list-sub">{{ filter.type }} · {{ filterTargetLabel(filter) }}</div>
+                  <div class="designer-list-sub">
+                    {{ filter.type }} · {{ filterTargetLabel(filter) }}
+                    <template v-if="filter.defaultPreset"> · 默认{{ dateRangePresetLabel(filter.defaultPreset) }}</template>
+                  </div>
                 </div>
                 <el-button text size="small" type="danger" @click.stop="removeFilter(filter.id)">删除</el-button>
               </div>
@@ -1703,8 +1706,23 @@
               <el-input v-model="filterOptionsText" type="textarea" :rows="3" placeholder="华东,华南,华北" />
             </template>
 
-            <label>{{ filterDefaultHint.label }}</label>
-            <el-input v-model="filterDefaultDraft" :placeholder="filterDefaultHint.placeholder" @change="commitFilterDefault" />
+            <template v-if="selectedFilter.type === 'dateRange'">
+              <label>默认值方式</label>
+              <el-select :model-value="selectedFilter.defaultPreset || ''" @change="onFilterDefaultPresetChange">
+                <el-option value="" label="固定值" />
+                <el-option v-for="preset in dateRangePresetOptions" :key="preset.value" :value="preset.value" :label="preset.label" />
+              </el-select>
+            </template>
+
+            <template v-if="selectedFilter.type !== 'dateRange' || !selectedFilter.defaultPreset">
+              <label>{{ filterDefaultHint.label }}</label>
+              <el-input v-model="filterDefaultDraft" :placeholder="filterDefaultHint.placeholder" @change="commitFilterDefault" />
+            </template>
+            <template v-else>
+              <label>当前解析范围</label>
+              <el-input :model-value="filterDefaultPresetPreview" readonly />
+              <div class="designer-hint">动态默认值会在每次打开看板或点击“重置”时按当前日期重新计算。</div>
+            </template>
 
             <div class="designer-hint">筛选值会直接作用于所选数据集字段。</div>
           </div>

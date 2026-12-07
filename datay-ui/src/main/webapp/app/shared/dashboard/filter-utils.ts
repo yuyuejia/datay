@@ -1,4 +1,5 @@
 import type { DashboardFilter, DateGranularity, FilterValues } from './types';
+import { resolveDateRangePreset } from './date-range-preset';
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_PREFIX_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:[ T].*)?$/;
@@ -47,12 +48,15 @@ export function normalizeDateRangeValue(value: unknown, granularity: DateGranula
 }
 
 /**
- * 依筛选器定义生成初始值：优先 defaultValue，否则按类型给空值。
+ * 依筛选器定义生成初始值：动态预设优先，其次 defaultValue，否则按类型给空值。
  */
 export function initFilterValues(filters?: DashboardFilter[]): FilterValues {
   const values: FilterValues = {};
   for (const filter of filters ?? []) {
-    if (filter.defaultValue !== undefined) {
+    if (filter.type === 'dateRange' && filter.defaultPreset) {
+      const resolved = resolveDateRangePreset(filter.defaultPreset, filter.dateGranularity ?? 'date');
+      values[filter.id] = resolved ?? normalizeDateRangeValue(filter.defaultValue, filter.dateGranularity ?? 'date');
+    } else if (filter.defaultValue !== undefined) {
       values[filter.id] =
         filter.type === 'dateRange' ? normalizeDateRangeValue(filter.defaultValue, filter.dateGranularity ?? 'date') : filter.defaultValue;
     } else if (filter.type === 'multiSelect') {

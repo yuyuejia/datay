@@ -622,6 +622,79 @@ class DashboardSpecValidatorTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepDefaultPresetForDateRangeFilter() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "METRIC", "metricQuery": { "metricCodes": ["m1"] } } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                {
+                  "id": "f1",
+                  "type": "dateRange",
+                  "defaultPreset": "today",
+                  "defaultValue": { "start": "2026-01-01", "end": "2026-01-31" },
+                  "targets": [ { "datasetId": "ds1", "mode": "server", "pushdown": { "kind": "metricTime" } } ]
+                }
+              ]
+            }
+            """;
+        Map<String, Object> normalized = validator.validateAndNormalize(spec);
+        List<Map<String, Object>> filters = (List<Map<String, Object>>) normalized.get("filters");
+        assertThat(filters.get(0))
+            .containsEntry("defaultPreset", "today")
+            .doesNotContainKey("defaultValue");
+    }
+
+    @Test
+    void shouldRejectUnsupportedDefaultPreset() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "METRIC", "metricQuery": { "metricCodes": ["m1"] } } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                {
+                  "id": "f1",
+                  "type": "dateRange",
+                  "defaultPreset": "tomorrow",
+                  "targets": [ { "datasetId": "ds1", "mode": "server", "pushdown": { "kind": "metricTime" } } ]
+                }
+              ]
+            }
+            """;
+        assertThatThrownBy(() -> validator.validateAndNormalize(spec))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("defaultPreset 不受支持");
+    }
+
+    @Test
+    void shouldRejectDefaultPresetForNonDateRangeFilter() {
+        String spec =
+            """
+            {
+              "version": 2,
+              "datasets": [ { "id": "ds1", "type": "METRIC", "metricQuery": { "metricCodes": ["m1"] } } ],
+              "widgets": [ { "id": "w1", "type": "table", "layout": { "x":0,"y":0,"w":6,"h":4 }, "datasetId": "ds1" } ],
+              "filters": [
+                {
+                  "id": "f1",
+                  "type": "select",
+                  "defaultPreset": "today",
+                  "targets": [ { "datasetId": "ds1", "field": "region" } ]
+                }
+              ]
+            }
+            """;
+        assertThatThrownBy(() -> validator.validateAndNormalize(spec))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("只有日期范围筛选器支持 defaultPreset");
+    }
+
+    @Test
     void shouldRejectFieldEndForNonRangeFilter() {
         String spec =
             """

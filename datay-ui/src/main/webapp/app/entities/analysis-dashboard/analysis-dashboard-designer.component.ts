@@ -9,6 +9,12 @@ import DatasetService from '@/shared/dataset/dataset.service';
 import type { AnalysisDataset } from '@/shared/dataset/types';
 import DashboardService from '@/shared/dashboard/dashboard.service';
 import type { AnalysisDashboard } from '@/shared/dashboard/dashboard.service';
+import {
+  DATE_RANGE_PRESET_OPTIONS,
+  dateRangePresetLabel,
+  isDateRangePreset,
+  resolveDateRangePreset,
+} from '@/shared/dashboard/date-range-preset';
 import { initFilterValues, normalizeDateRangeBound, normalizeDateRangeValue } from '@/shared/dashboard/filter-utils';
 import {
   DARK_SCREEN_BACKGROUND,
@@ -3337,6 +3343,10 @@ export default defineComponent({
     };
 
     const applyDateGranularityConversion = (filter: DashboardFilter, granularity: DateGranularity) => {
+      if (filter.defaultPreset) {
+        filterValues.value[filter.id] = resolveDateRangePreset(filter.defaultPreset, granularity);
+        return;
+      }
       if (filter.defaultValue !== undefined) {
         filter.defaultValue = normalizeDateRangeValue(filter.defaultValue, granularity);
       }
@@ -3527,6 +3537,7 @@ export default defineComponent({
       }
       // 类型切换后旧默认值（如文本/数组/区间对象）形态不再匹配，清空避免保存校验失败。
       delete filter.defaultValue;
+      delete filter.defaultPreset;
       filterValues.value[filter.id] = undefined;
       dateGranularityOverrides.delete(filter.id);
       if (filter.type !== 'dateRange') {
@@ -3666,6 +3677,9 @@ export default defineComponent({
       get: () => {
         const filter = selectedFilter.value;
         const value = filter?.defaultValue;
+        if (filter?.type === 'dateRange' && filter.defaultPreset) {
+          return '';
+        }
         if (value === undefined || value === null) {
           return '';
         }
@@ -3743,16 +3757,57 @@ export default defineComponent({
       filterDefaultDraft.value = filterDefaultText.value;
     };
 
-    watch(() => [selectedFilterId.value, selectedFilter.value?.type, selectedFilter.value?.defaultValue] as const, syncFilterDefaultDraft, {
-      deep: true,
-      immediate: true,
-    });
+    watch(
+      () =>
+        [
+          selectedFilterId.value,
+          selectedFilter.value?.type,
+          selectedFilter.value?.defaultPreset,
+          selectedFilter.value?.defaultValue,
+        ] as const,
+      syncFilterDefaultDraft,
+      {
+        deep: true,
+        immediate: true,
+      },
+    );
 
     const commitFilterDefault = () => {
       if (filterDefaultText.value !== filterDefaultDraft.value) {
         filterDefaultText.value = filterDefaultDraft.value;
       }
     };
+
+    /** 切换日期范围默认值方式：空字符串表示固定值，其它为动态预设。 */
+    const onFilterDefaultPresetChange = (value: unknown) => {
+      const filter = selectedFilter.value;
+      if (!filter || filter.type !== 'dateRange') {
+        return;
+      }
+      const preset = normalizeFilterFieldValue(value);
+      if (preset && isDateRangePreset(preset)) {
+        filter.defaultPreset = preset;
+        delete filter.defaultValue;
+        filterValues.value[filter.id] = resolveDateRangePreset(preset, filter.dateGranularity ?? 'date');
+      } else {
+        const resolved = filter.defaultPreset ? resolveDateRangePreset(filter.defaultPreset, filter.dateGranularity ?? 'date') : null;
+        delete filter.defaultPreset;
+        // 切回固定值时把当前解析结果预填为固定值，便于继续微调。
+        filter.defaultValue = resolved ?? undefined;
+        filterValues.value[filter.id] = filter.defaultValue;
+      }
+      syncFilterDefaultDraft();
+      commitHistory();
+    };
+
+    const filterDefaultPresetPreview = computed(() => {
+      const filter = selectedFilter.value;
+      if (!filter?.defaultPreset) {
+        return '';
+      }
+      const resolved = resolveDateRangePreset(filter.defaultPreset, filter.dateGranularity ?? 'date');
+      return resolved ? `${resolved.start} ~ ${resolved.end}` : '';
+    });
 
     const save = async () => {
       commitFilterDefault();
@@ -4139,6 +4194,10 @@ export default defineComponent({
       filterDefaultText,
       filterDefaultHint,
       filterDefaultDraft,
+      filterDefaultPresetPreview,
+      dateRangePresetOptions: DATE_RANGE_PRESET_OPTIONS,
+      dateRangePresetLabel,
+      onFilterDefaultPresetChange,
       commitFilterDefault,
       fieldCandidates,
       isSqlDataset,
