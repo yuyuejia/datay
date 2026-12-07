@@ -49,6 +49,12 @@ public class DriverResource {
         for (DBType dbType : DBType.values()) {
             result.add(buildStatus(dbType, null));
         }
+        // 未登记到 DBType、但由 Provider 描述的新数据源同样展示驱动状态
+        for (DataSourceTypeDescriptor descriptor : DataSourceProviderFactory.descriptors()) {
+            if (descriptor != null && descriptor.isJdbc() && DBType.fromString(descriptor.getType()) == null) {
+                result.add(buildProviderStatus(descriptor, null));
+            }
+        }
         result.add(buildGenericStatus(null, null));
         return ResponseEntity.ok(result);
     }
@@ -204,7 +210,7 @@ public class DriverResource {
 
     private Map<String, Object> buildProviderStatus(DataSourceTypeDescriptor descriptor, String version) {
         List<String> supportedVersions = descriptor.getSupportedVersions();
-        String defaultVersion = supportedVersions.isEmpty() ? "default" : supportedVersions.get(0);
+        String defaultVersion = descriptor.getDefaultVersion();
         String resolvedVersion = version == null || version.isBlank() ? defaultVersion : version;
         String type = descriptor.getType().toUpperCase(Locale.ROOT);
         List<File> jars = DriverStore.listJars(type);
@@ -221,7 +227,7 @@ public class DriverResource {
         status.put("installed", preinstalled || !jars.isEmpty());
         status.put("jars", jars.stream().map(File::getName).toList());
         status.put("driverDir", DriverStore.getDriverDir(type).getAbsolutePath());
-        status.put("suggestedJar", null);
+        status.put("suggestedJar", descriptor.getDriverJarForVersion(resolvedVersion));
         return status;
     }
 

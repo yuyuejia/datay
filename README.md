@@ -219,9 +219,9 @@ java -jar datay-core/target/datay-core-*-jar-with-dependencies.jar taskConfig.js
 
 ## 支持的数据源
 
-- **关系型数据库**: MySQL系, Oracle, PostgreSQL系, SQL Server, MariaDB, 达梦（DM）, 人大金仓（KingbaseES）, SAP HANA
+- **关系型数据库**: MySQL系, Oracle, PostgreSQL系, SQL Server, MariaDB, 达梦（DM）, 人大金仓（KingbaseES）, SAP HANA, Vertica
 - **时序数据库**: TDengine（WebSocket / REST / 原生三种连接方式）
-- **分析数据库**: DuckDB, Doris, ClickHouse, GreenPlum, YMatrix
+- **分析数据库**: DuckDB, Doris, ClickHouse, GreenPlum, YMatrix, Trino, Vertica
 - **数据湖**: DuckLake, Apache Polaris（Iceberg REST Catalog）
 - **文件系统**: 本地文件、MinIO对象存储、FTP / FTPS、CSV、EXCEL、Parquet、JSON、文本文件
 - **缓存 / KV**: Redis

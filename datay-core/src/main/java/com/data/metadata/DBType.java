@@ -439,6 +439,41 @@ public enum DBType {
             "trino-jdbc-482.jar"
         ),
         false
+    ),
+
+    /**
+     * Vertica 列式分析型数据库。
+     *
+     * <p>JDBC 驱动未随平台预置，需用户上传 {@code vertica-jdbc-<version>.jar}
+     * （见 {@link com.data.metadata.util.DriverStore}）。连接串形如
+     * {@code jdbc:vertica://host:5433/database}，默认 SQL 端口为 {@code 5433}。
+     *
+     * <p>Vertica 的 SQL 语法与 PostgreSQL 接近（双引号标识符、{@code LIMIT}、
+     * {@code TRUNCATE}、{@code COMMENT ON}），但不支持 {@code ON CONFLICT}，因此
+     * UPSERT/REPLACE 由方言明确拒绝；二进制类型使用 {@code VARBINARY} 而非 {@code BYTEA}。
+     */
+    VERTICA(
+        "Vertica",
+        Arrays.asList("12.0.4", "23.3.0", "23.4.0", "24.1.0", "24.2.0", "24.3.0", "24.4.0"),
+        "com.vertica.jdbc.Driver",
+        "jdbc:vertica://{host}:{port}/{database}",
+        Map.of(
+            "12.0.4",
+            "vertica-jdbc-12.0.4.jar",
+            "23.3.0",
+            "vertica-jdbc-23.3.0.jar",
+            "23.4.0",
+            "vertica-jdbc-23.4.0.jar",
+            "24.1.0",
+            "vertica-jdbc-24.1.0.jar",
+            "24.2.0",
+            "vertica-jdbc-24.2.0.jar",
+            "24.3.0",
+            "vertica-jdbc-24.3.0.jar",
+            "24.4.0",
+            "vertica-jdbc-24.4.0.jar"
+        ),
+        false
     );
 
     private final String displayName;
@@ -568,7 +603,8 @@ public enum DBType {
             KINGBASE,
             HANA,
             TDENGINE,
-            TRINO
+            TRINO,
+            VERTICA
         );
     }
 

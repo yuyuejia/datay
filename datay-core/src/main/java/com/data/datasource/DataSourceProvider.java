@@ -70,6 +70,31 @@ public interface DataSourceProvider {
     }
 
     /**
+     * 由 Provider 主动贡献的方言转换器。注册 Provider 时会按它声明的所有类型自动注册，
+     * 新增数据源无需再修改 {@code DatabaseConverter} 的中心注册表。
+     *
+     * <p>默认不贡献；需要独立方言的 Provider 覆写本方法。复用已有方言时仍可通过
+     * {@link #typeConverter(String)} 返回共享转换器。</p>
+     */
+    default TypeConverter createTypeConverter() {
+        return null;
+    }
+
+    /**
+     * 从连接地址解析主机、端口、库名等信息。默认返回 {@code null}，表示由通用解析逻辑处理。
+     *
+     * <p>URL 格式简单的数据源无需覆写：{@code JdbcDataSourceProvider} 会基于
+     * {@link DataSourceTypeDescriptor#getJdbcUrlTemplate()} 做模板化解析。只有 Oracle SID、
+     * SQL Server {@code databaseName} 等特殊格式才需要覆写。</p>
+     *
+     * @param info 原始数据源配置
+     * @return 解析结果；返回 {@code null} 表示未处理
+     */
+    default DatasourceInfo parseConnectionUrl(DatasourceInfo info) {
+        return null;
+    }
+
+    /**
      * 注册优先级，值越大越优先。企业连接器与内置连接器同类型时，只有显式
      * {@link #override()} 为 {@code true} 才允许覆盖。
      */

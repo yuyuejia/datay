@@ -2,6 +2,7 @@ import { defineComponent, inject, onMounted, ref, onBeforeUnmount, computed, nex
 import { useRoute, useRouter } from 'vue-router';
 import DataSourceService from './data-source.service';
 import DataQueryService from './data-query.service';
+import { findDbType } from './db-types';
 import { useAlertService } from '@/shared/alert/alert.service';
 
 import { EditorState } from '@codemirror/state';
@@ -13,7 +14,7 @@ import { foldKeymap } from '@codemirror/language';
 import { format } from 'sql-formatter';
 import DataQueryAi from './data-query-ai.vue';
 import TableLineage from './TableLineage.vue';
-import { getSqlDialect, qualifiedTableName } from '@/shared/sql/sql-dialect';
+import { getSqlDialect, getSqlEditorDialect, getSqlFormatterDialect, qualifiedTableName } from '@/shared/sql/sql-dialect';
 import { sqlEditorBaseExtensions } from '@/shared/sql/sql-editor-theme';
 
 interface TableNode {
@@ -401,32 +402,16 @@ export default defineComponent({
     };
 
     const getSqlDialectSpec = () => {
-      const type = (dataSourceType.value || '').toUpperCase();
-      if (
-        type.includes('MYSQL') ||
-        type.includes('TIDB') ||
-        type.includes('DORIS') ||
-        type.includes('CLICKHOUSE') ||
-        type.includes('TDENGINE')
-      ) {
-        return MySQL;
+      switch (getSqlEditorDialect(dataSourceType.value)) {
+        case 'mysql':
+        case 'mariadb':
+          return MySQL;
+        case 'postgresql':
+        case 'duckdb':
+          return PostgreSQL;
+        default:
+          return StandardSQL;
       }
-      if (type.includes('ORACLE') || type.includes('SQLSERVER') || type.includes('MSSQL')) {
-        return StandardSQL;
-      }
-      if (
-        type.includes('POSTGRESQL') ||
-        type.includes('DUCKDB') ||
-        type.includes('DUCKLAKE') ||
-        type.includes('POLARIS') ||
-        type.includes('GREENPLUM') ||
-        type.includes('YMATRIX') ||
-        type.includes('KINGBASE') ||
-        type.includes('TRINO')
-      ) {
-        return PostgreSQL;
-      }
-      return StandardSQL;
     };
 
     const initEditor = () => {
@@ -561,10 +546,7 @@ export default defineComponent({
       return message.length > 300 ? `${message.slice(0, 300)}…` : message;
     };
 
-    const supportsCatalogTree = () => {
-      const type = (dataSourceType.value || '').toUpperCase();
-      return type.includes('DUCKDB') || type.includes('DUCKLAKE') || type.includes('POLARIS') || type.includes('TRINO');
-    };
+    const supportsCatalogTree = () => findDbType(dataSourceType.value)?.catalogTree === true;
 
     const buildSchemaNodes = (schemas: any[], catalog?: string) =>
       (Array.isArray(schemas) ? schemas : []).map((item: any) => {
@@ -1329,34 +1311,7 @@ export default defineComponent({
       }
     };
 
-    const getFormatterDialect = (): string => {
-      const type = (dataSourceType.value || '').toUpperCase();
-      if (type.includes('MYSQL') || type.includes('TIDB') || type.includes('DORIS') || type.includes('TDENGINE')) {
-        return 'mysql';
-      }
-      if (type.includes('CLICKHOUSE')) {
-        return 'clickhouse';
-      }
-      if (
-        type.includes('POSTGRESQL') ||
-        type.includes('DUCKDB') ||
-        type.includes('DUCKLAKE') ||
-        type.includes('POLARIS') ||
-        type.includes('GREENPLUM') ||
-        type.includes('YMATRIX') ||
-        type.includes('KINGBASE') ||
-        type.includes('TRINO')
-      ) {
-        return 'postgresql';
-      }
-      if (type.includes('SQLSERVER') || type.includes('MSSQL')) {
-        return 'transactsql';
-      }
-      if (type.includes('ORACLE')) {
-        return 'plsql';
-      }
-      return 'postgresql';
-    };
+    const getFormatterDialect = (): string => getSqlFormatterDialect(dataSourceType.value);
 
     const formatSql = () => {
       const rawSql = getActiveSql();

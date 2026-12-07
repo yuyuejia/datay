@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DB_TYPE_CATEGORY, dbTypeCategories, dbTypes, filterDbTypes } from './db-types';
+import { DB_TYPE_CATEGORY, dbTypeCategories, dbTypes, filterDbTypes, mergeDataSourceTypeDescriptors } from './db-types';
 
 describe('db-types categories', () => {
   it('exposes the requested category filters', () => {
@@ -32,9 +32,7 @@ describe('db-types categories', () => {
 
   it('filters analytical databases', () => {
     const analytical = filterDbTypes(DB_TYPE_CATEGORY.ANALYTICAL).map(type => type.name);
-    expect(analytical).toEqual(
-      expect.arrayContaining(['CLICKHOUSE', 'DORIS', 'DUCKDB', 'STARROCKS', 'GREENPLUM', 'POLARIS', 'TRINO']),
-    );
+    expect(analytical).toEqual(expect.arrayContaining(['CLICKHOUSE', 'DORIS', 'DUCKDB', 'STARROCKS', 'GREENPLUM', 'POLARIS', 'TRINO']));
   });
 
   it('configures Trino with catalog and schema fields', () => {
@@ -79,6 +77,16 @@ describe('db-types categories', () => {
     expect(kingbase!.tags).toEqual(expect.arrayContaining([DB_TYPE_CATEGORY.RELATIONAL]));
   });
 
+  it('configures Vertica as a relational and analytical database', () => {
+    const vertica = dbTypes.find(type => type.name === 'VERTICA');
+    expect(vertica).toBeDefined();
+    expect(vertica!.displayName).toBe('Vertica');
+    expect(vertica!.jdbcUrlTemplate).toBe('jdbc:vertica://{host}:{port}/{database}');
+    expect(vertica!.defaultPort).toBe('5433');
+    expect(vertica!.schemaEnabled).toBe(true);
+    expect(vertica!.tags).toEqual(expect.arrayContaining([DB_TYPE_CATEGORY.RELATIONAL, DB_TYPE_CATEGORY.ANALYTICAL]));
+  });
+
   it('configures Redis as a non-JDBC key-value datasource', () => {
     const redis = dbTypes.find(type => type.name === 'REDIS');
     expect(redis).toBeDefined();
@@ -96,5 +104,34 @@ describe('db-types categories', () => {
       expect(type.tags!.length, `${type.name} 分类标签为空`).toBeGreaterThan(0);
       type.tags!.forEach(tag => expect(knownTags.has(tag), `${type.name} 使用了未知分类 ${tag}`).toBe(true));
     });
+  });
+
+  it('merges a backend descriptor without requiring a frontend static entry', () => {
+    mergeDataSourceTypeDescriptors([
+      {
+        type: 'EXTDEMO',
+        displayName: 'Extension Demo',
+        jdbc: true,
+        jdbcUrlTemplate: 'jdbc:extdemo://{host}:{port}/{database}',
+        supportedVersions: ['1.0', '2.0'],
+        defaultPort: '9999',
+        categories: ['relational'],
+        sqlDialect: 'postgresql',
+        sqlFormatterDialect: 'postgresql',
+        ui: { schemaEnabled: true, databaseLabel: 'DB' },
+      },
+    ]);
+
+    const added = dbTypes.find(type => type.name === 'EXTDEMO');
+    expect(added).toBeDefined();
+    expect(added!.displayName).toBe('Extension Demo');
+    expect(added!.jdbcUrlTemplate).toBe('jdbc:extdemo://{host}:{port}/{database}');
+    expect(added!.defaultPort).toBe('9999');
+    expect(added!.tags).toEqual([DB_TYPE_CATEGORY.RELATIONAL]);
+    expect(added!.sqlDialect).toBe('postgresql');
+    expect(added!.sqlFormatterDialect).toBe('postgresql');
+    expect(added!.schemaEnabled).toBe(true);
+    expect(added!.databaseLabel).toBe('DB');
+    expect(added!.image).toBe('/content/images/jdbc.svg');
   });
 });

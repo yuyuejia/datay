@@ -15,6 +15,7 @@ import cn.hutool.crypto.digest.DigestUtil;
 import com.alibaba.fastjson2.JSONObject;
 import com.data.datasource.DataSourceProvider;
 import com.data.datasource.DataSourceProviderFactory;
+import com.data.datasource.DataSourceTypeDescriptor;
 import com.data.datasource.provider.JdbcDataSourceProvider;
 import com.data.datasource.provider.jdbc.JdbcMetadata;
 import com.data.job.DatasourceInfo;
@@ -1465,7 +1466,7 @@ public class DBUtils {
     public static String getDBType(String declaredType, String jdbcUrl) {
         if (declaredType != null && !declaredType.trim().isEmpty()) {
             String normalized = declaredType.trim().toUpperCase(Locale.ROOT);
-            if (DatabaseConverter.getConverter(normalized) != null) {
+            if (DatabaseConverter.getConverter(normalized) != null || DataSourceProviderFactory.hasType(normalized)) {
                 return normalized;
             }
         }
@@ -1504,6 +1505,13 @@ public class DBUtils {
             return DBType.SQLITE.toString();
         } else if (jdbcUrl.startsWith("jdbc:trino:")) {
             return DBType.TRINO.toString();
+        } else if (jdbcUrl.startsWith("jdbc:vertica:")) {
+            return DBType.VERTICA.toString();
+        }
+        // 未在中心表中登记的新 Provider：按声明的 URL 模板/前缀识别
+        DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(jdbcUrl);
+        if (descriptor != null && descriptor.getType() != null && !descriptor.getType().isBlank()) {
+            return descriptor.getType().toUpperCase(Locale.ROOT);
         }
         return "Unknown";
     }
@@ -1548,6 +1556,13 @@ public class DBUtils {
             return DBType.SQLITE;
         } else if (jdbcUrl.startsWith("jdbc:trino:")) {
             return DBType.TRINO;
+        } else if (jdbcUrl.startsWith("jdbc:vertica:")) {
+            return DBType.VERTICA;
+        }
+        // 新 Provider 尚未登记 DBType 时返回 null，调用方应改用字符串类型/descriptor 路径
+        DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(jdbcUrl);
+        if (descriptor != null && descriptor.getType() != null) {
+            return DBType.fromString(descriptor.getType());
         }
         return null;
     }
@@ -1696,6 +1711,34 @@ public class DBUtils {
                 }
             }
         }
+        // Vertica URL格式: jdbc:vertica://hostname:port/database
+        else if (urlLower.startsWith("jdbc:vertica:")) {
+            Pattern pattern = Pattern.compile("jdbc:vertica://([^:/?]+)(?::(\\d+))?(?:/([^?]+))?");
+            Matcher matcher = pattern.matcher(datasourceInfo.getUrl());
+            if (matcher.find()) {
+                info.setHostname(matcher.group(1));
+                info.setPort(matcher.group(2));
+                if (matcher.group(3) != null && !matcher.group(3).isEmpty()) {
+                    info.setDatabase(matcher.group(3));
+                }
+            }
+        }
+
+        // 未在中心分支/DBType 中登记的 Provider：按声明的 JDBC URL 模板通用解析。
+        // 已知类型（如 DuckDB 的 {database} 实际是文件路径）继续走各自分支，避免改变既有语义。
+        if (
+            info.getHostname() == null &&
+            info.getDbschema() == null &&
+            DBType.fromString(getDBType(datasourceInfo.getUrl())) == null
+        ) {
+            DataSourceProvider provider = DataSourceProviderFactory.providerForUrl(datasourceInfo.getUrl());
+            if (provider != null) {
+                DatasourceInfo parsed = provider.parseConnectionUrl(datasourceInfo);
+                if (parsed != null) {
+                    return parsed;
+                }
+            }
+        }
 
         return info;
     }
@@ -1711,6 +1754,10 @@ public class DBUtils {
         if (dbType != null) {
             return dbType.getDriverClassName();
         }
+        DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(url);
+        if (descriptor != null && descriptor.getDriverClassName() != null && !descriptor.getDriverClassName().isBlank()) {
+            return descriptor.getDriverClassName();
+        }
         return "Unknown";
     }
 
@@ -1725,6 +1772,10 @@ public class DBUtils {
         if (dbType != null) {
             return dbType.getDriverClassNameForVersion(version);
         }
+        DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(url);
+        if (descriptor != null && descriptor.getDriverClassName() != null && !descriptor.getDriverClassName().isBlank()) {
+            return descriptor.getDriverClassName();
+        }
         return "Unknown";
     }
 
@@ -1736,7 +1787,8 @@ public class DBUtils {
         if (dbType != null) {
             return dbType.getDriverJarForVersion(version);
         }
-        return null;
+        DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(url);
+        return descriptor == null ? null : descriptor.getDriverJarForVersion(version);
     }
 
     /**
@@ -1747,7 +1799,8 @@ public class DBUtils {
         if (dbType != null) {
             return dbType.isVersionSupported(version);
         }
-        return false;
+        DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(url);
+        return descriptor != null && !descriptor.getSupportedVersions().isEmpty() && descriptor.isVersionSupported(version);
     }
 
     /**
@@ -1758,7 +1811,8 @@ public class DBUtils {
         if (dbType != null) {
             return dbType.getSupportedVersions();
         }
-        return Collections.emptyList();
+        DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(url);
+        return descriptor == null ? Collections.emptyList() : descriptor.getSupportedVersions();
     }
 
     /**
@@ -1780,6 +1834,10 @@ public class DBUtils {
         if (dbType != null) {
             return dbType.getDefaultVersion();
         }
+        DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(url);
+        if (descriptor != null && !descriptor.getSupportedVersions().isEmpty()) {
+            return descriptor.getDefaultVersion();
+        }
         return "default";
     }
 
@@ -1790,6 +1848,10 @@ public class DBUtils {
         DBType dbType = getDBTypeEnum(url);
         if (dbType != null) {
             return dbType.getDisplayName();
+        }
+        DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(url);
+        if (descriptor != null && descriptor.getDisplayName() != null && !descriptor.getDisplayName().isBlank()) {
+            return descriptor.getDisplayName();
         }
         return "Unknown";
     }

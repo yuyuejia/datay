@@ -52,7 +52,7 @@
 | --- | --- |
 | 关系型数据库 | MySQL、Oracle、PostgreSQL、SQL Server、MariaDB、人大金仓 KingbaseES、SAP HANA |
 | 时序数据库 | TDengine |
-| 分析数据库 | DuckDB、Doris、ClickHouse、GreenPlum、YMatrix、Trino |
+| 分析数据库 | DuckDB、Doris、ClickHouse、GreenPlum、YMatrix、Trino、Vertica |
 | 数据湖 | DuckLake、Apache Polaris（Iceberg REST Catalog） |
 | 文件系统 | 本地文件、MinIO 对象存储 |
 | 缓存 / KV | Redis |
@@ -94,7 +94,7 @@ TDengine 是一种时序数据库，DataY 支持数据源管理、元数据浏�
 
 ### JDBC 驱动上传
 
-平台不再自动从 Maven 仓库下载 JDBC 驱动。对于驱动未预置的数据源（如达梦、人大金仓、SAP HANA、SQL Server、ClickHouse、TDengine、Trino、通用 JDBC），新建或编辑数据源时会出现「JDBC 驱动」区域：
+平台不再自动从 Maven 仓库下载 JDBC 驱动。对于驱动未预置的数据源（如达梦、人大金仓、SAP HANA、SQL Server、ClickHouse、TDengine、Trino、Vertica、通用 JDBC），新建或编辑数据源时会出现「JDBC 驱动」区域：
 
 1. 点击「选择并上传」，选择一个或多个 `.jar` 文件（选择后自动开始上传）；
 2. 上传成功后驱动会保存到运行目录的 `drivers/<type>/default/`，并自动刷新该类型的连接池，无需重启。
@@ -128,6 +128,23 @@ KingbaseES 在 PostgreSQL 兼容模式下使用 PostgreSQL 协议语义，DataY 
 - V8R3 在 `--case-insensitive` 模式下默认 schema 在元数据中显示为 `PUBLIC`，按元数据中实际展示的值选择即可；SQL 中写 `public` 或 `PUBLIC` 均可正常访问。
 - `INSERT ... ON CONFLICT` UPSERT 已实测在 V8R3（8.2.x 驱动）上可用；V8R6 / V9R1 请使用对应版本驱动，如遇不支持请改用 insert/append 写入模式。
 - CDC 暂未接入 Kingbase 逻辑复制，实时同步场景可先使用 JDBC 增量同步。
+
+### Vertica 连接说明
+
+Vertica 是列式分析型数据库，DataY 通过 Vertica JDBC 驱动接入，支持数据源管理、元数据浏览、SQL 查询与 ETL 读写。新建数据源时类型选择 `VERTICA`：
+
+| 配置项 | 说明 |
+| --- | --- |
+| 连接 URL | `jdbc:vertica://host:5433/database` |
+| 默认端口 | `5433` |
+| 驱动类 | `com.vertica.jdbc.Driver` |
+| 用户名 | Vertica 数据库账号，通常为 `dbadmin` 或业务账号 |
+| 默认 Schema | 目标 Schema，一般为 `public`，也可使用业务 Schema |
+
+- JDBC 驱动未随平台预置，新建数据源时请上传与 Vertica 服务端版本匹配的 `vertica-jdbc-<version>.jar`，保存到 `drivers/vertica/default/`。
+- 元数据层级为 `database → schema → table → column`，左侧元数据树按该层级浏览。
+- Vertica 的 SQL 语法与 PostgreSQL 接近（双引号标识符、`LIMIT`、`TRUNCATE`、`COMMENT ON`），自动建表复用 PostgreSQL 风格的类型映射，并将 `BYTEA`、`MONEY`、`JSONB`、几何类型等转换为 Vertica 支持的 `VARBINARY`、`NUMERIC`、`LONG VARCHAR`。
+- Vertica 不支持 `ON CONFLICT`，因此 `update`（UPSERT）写入模式会明确报错；请使用 `insert`/`append`、`delete` 或 `SqlSink`。`overwrite` 模式使用 `TRUNCATE TABLE` 清空目标表。
 
 ### YMatrix 连接说明
 
@@ -243,6 +260,48 @@ DuckLake 支持的运维操作：
 标记为 `CATALOG` 的操作会作用于整个 DuckLake Catalog，而不是单张表。快照过期/文件清理会丢失时间旅行能力或删除存储文件，请先使用演练模式确认。
 
 Apache Polaris / Iceberg 表目前支持「刷新元数据」。DuckDB 的 Iceberg 扩展尚未提供 `rewrite_data_files`、`expire_snapshots`、`rewrite_manifests`、`remove_orphan_files` 等维护过程，页面会将这些操作置灰并提示使用 Spark 或 Floe 执行。
+
+## 扩展新的数据源
+
+新增数据源时，优先通过 Provider 扩展，而不是修改中心化的类型开关。
+
+### 最小步骤
+
+1. 新增一个 `DataSourceProvider`。JDBC 数据源继承 `JdbcDataSourceProvider`，并实现 `descriptor()`：
+
+```java
+@DataSourceRegister("exampledb")
+public class ExampleDataSourceProvider extends JdbcDataSourceProvider {
+    @Override
+    protected DataSourceTypeDescriptor descriptor() {
+        return new DataSourceTypeDescriptor()
+            .setType("EXAMPLEDB")
+            .setDisplayName("Example DB")
+            .setJdbc(true)
+            .setDefaultPort("9000")
+            .setDriverClassName("com.example.jdbc.Driver")
+            .setJdbcUrlTemplate("jdbc:example://{host}:{port}/{database}")
+            .setSupportedVersions(List.of("1.0"))
+            .setDriverJars(Map.of("1.0", "example-jdbc-1.0.jar"))
+            .setCategory("relational")
+            .setSqlDialect("postgresql")
+            .setIcon("/content/images/example.svg");
+    }
+}
+```
+
+2. （可选）如果方言与现有转换器不同，实现 `createTypeConverter()` 并返回独立 `TypeConverter`。Provider 注册时会自动注册该方言，无需修改 `DatabaseConverter`。
+3. （可选）如果 URL 格式特殊，覆写 `parseConnectionUrl()`；标准 `{host}/{port}/{database}` 模板无需覆写。
+4. （可选）把图标放到 `datay-ui/src/main/webapp/content/images/`，在 `descriptor().setIcon(...)` 中引用；未提供图标时前端使用通用 JDBC 图标。
+
+### 自动生效的能力
+
+- `GET /api/data-sources/types` 会把 Provider 的 descriptor 返回给前端，前端登录后自动合并，无需再维护静态类型表。
+- URL 识别、驱动类名、版本列表、默认版本、驱动 jar 提示、连接信息解析、ETL 源表名引用等均优先从 descriptor/Provider 获取。
+- 前端 SQL 编辑器与格式化方言由 descriptor 的 `sqlDialect` / `sqlFormatterDialect` 决定；取值参考 `mysql`、`mariadb`、`postgresql`、`duckdb`、`transactsql`、`plsql`、`sql`。
+- `categories` / `ui` 可分别提供类型选择器分类和前端表单元数据（如 `network`、`credentials`、`schemaEnabled`）。
+
+> `DBType` 仍用于兼容历史驱动与已知内置类型；只有需要复用现有 `DBType` 元数据时才扩展它，新增数据源不强制登记。
 
 ## 下一步
 

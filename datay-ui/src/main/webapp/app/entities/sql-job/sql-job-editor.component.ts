@@ -7,7 +7,7 @@ import { type IDataSource } from '@/shared/model/data-source.model';
 import { type IETLTaskDirectory } from '@/shared/model/etl-task-directory.model';
 import { useAlertService } from '@/shared/alert/alert.service';
 import DataQueryAi from '@/entities/data-source/data-query-ai.vue';
-import { getSqlDialect, qualifiedTableName } from '@/shared/sql/sql-dialect';
+import { getSqlDialect, getSqlEditorDialect, getSqlFormatterDialect, qualifiedTableName } from '@/shared/sql/sql-dialect';
 
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
@@ -225,31 +225,16 @@ export default defineComponent({
     };
 
     const getSqlDialectSpec = () => {
-      const type = (dataSourceType.value || '').toUpperCase();
-      if (
-        type.includes('MYSQL') ||
-        type.includes('TIDB') ||
-        type.includes('DORIS') ||
-        type.includes('CLICKHOUSE') ||
-        type.includes('TDENGINE')
-      ) {
-        return MySQL;
+      switch (getSqlEditorDialect(dataSourceType.value)) {
+        case 'mysql':
+        case 'mariadb':
+          return MySQL;
+        case 'postgresql':
+        case 'duckdb':
+          return PostgreSQL;
+        default:
+          return StandardSQL;
       }
-      if (type.includes('ORACLE') || type.includes('SQLSERVER') || type.includes('MSSQL')) {
-        return StandardSQL;
-      }
-      if (
-        type.includes('POSTGRESQL') ||
-        type.includes('DUCKDB') ||
-        type.includes('DUCKLAKE') ||
-        type.includes('POLARIS') ||
-        type.includes('GREENPLUM') ||
-        type.includes('YMATRIX') ||
-        type.includes('KINGBASE')
-      ) {
-        return PostgreSQL;
-      }
-      return StandardSQL;
     };
 
     const initEditor = () => {
@@ -528,33 +513,7 @@ export default defineComponent({
       }
     };
 
-    const getFormatterDialect = (): string => {
-      const type = (dataSourceType.value || '').toUpperCase();
-      if (type.includes('MYSQL') || type.includes('TIDB') || type.includes('DORIS') || type.includes('TDENGINE')) {
-        return 'mysql';
-      }
-      if (type.includes('CLICKHOUSE')) {
-        return 'clickhouse';
-      }
-      if (
-        type.includes('POSTGRESQL') ||
-        type.includes('DUCKDB') ||
-        type.includes('DUCKLAKE') ||
-        type.includes('POLARIS') ||
-        type.includes('GREENPLUM') ||
-        type.includes('YMATRIX') ||
-        type.includes('KINGBASE')
-      ) {
-        return 'postgresql';
-      }
-      if (type.includes('SQLSERVER') || type.includes('MSSQL')) {
-        return 'transactsql';
-      }
-      if (type.includes('ORACLE')) {
-        return 'plsql';
-      }
-      return 'postgresql';
-    };
+    const getFormatterDialect = (): string => getSqlFormatterDialect(dataSourceType.value);
 
     const formatSql = () => {
       const rawSql = getActiveSql();

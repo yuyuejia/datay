@@ -1,3 +1,5 @@
+import { findDbType } from '@/entities/data-source/db-types';
+
 /**
  * 各数据库方言的 SQL 生成辅助。
  *
@@ -8,6 +10,9 @@
  *   <li>Oracle：双引号 + {@code FETCH FIRST n ROWS ONLY}</li>
  *   <li>PostgreSQL / DuckDB 等：双引号 + {@code LIMIT n}</li>
  * </ul>
+ *
+ * <p>新数据源可在后端 descriptor 中声明 {@code sqlDialect} / {@code sqlFormatterDialect}，
+ * 前端通过 {@code /api/data-sources/types} 动态获取，无需再修改下面的类型列表。
  */
 export interface SqlDialect {
   /** 引用标识符（表名、字段名、schema 名）。 */
@@ -59,6 +64,10 @@ export type SqlEditorDialect = 'duckdb' | 'mariadb' | 'mysql' | 'plsql' | 'postg
  * @param type 数据源类型，如 SQLSERVER、MYSQL、POSTGRESQL、DUCKDB、ORACLE
  */
 export function getSqlEditorDialect(type?: string | null): SqlEditorDialect {
+  const configured = findDbType(type)?.sqlDialect;
+  if (configured) {
+    return configured as SqlEditorDialect;
+  }
   const normalized = (type || '').toUpperCase();
   if (normalized.includes('MARIADB')) {
     return 'mariadb';
@@ -75,7 +84,8 @@ export function getSqlEditorDialect(type?: string | null): SqlEditorDialect {
     normalized.includes('GREENPLUM') ||
     normalized.includes('YMATRIX') ||
     normalized.includes('KINGBASE') ||
-    normalized.includes('TRINO')
+    normalized.includes('TRINO') ||
+    normalized.includes('VERTICA')
   ) {
     return 'postgresql';
   }
@@ -89,15 +99,42 @@ export function getSqlEditorDialect(type?: string | null): SqlEditorDialect {
 }
 
 /**
+ * 根据数据源类型返回 sql-formatter 使用的语言。
+ *
+ * <p>优先使用 descriptor 的 {@code sqlFormatterDialect}，否则按编辑器方言推导。</p>
+ */
+export function getSqlFormatterDialect(type?: string | null): string {
+  const configured = findDbType(type)?.sqlFormatterDialect;
+  if (configured) {
+    return configured;
+  }
+  const normalized = (type || '').toUpperCase();
+  if (normalized.includes('CLICKHOUSE')) {
+    return 'clickhouse';
+  }
+  switch (getSqlEditorDialect(type)) {
+    case 'mysql':
+    case 'mariadb':
+      return 'mysql';
+    case 'transactsql':
+      return 'transactsql';
+    case 'plsql':
+      return 'plsql';
+    default:
+      return 'postgresql';
+  }
+}
+
+/**
  * 根据数据源类型返回对应的方言辅助方法。
  *
  * @param type 数据源类型，如 SQLSERVER、MYSQL、POSTGRESQL、ORACLE
  */
 export function getSqlDialect(type?: string | null): SqlDialect {
-  const normalized = (type || '').toUpperCase();
-  const isBacktick = BACKTICK_TYPES.some(t => normalized.includes(t));
-  const isBracket = BRACKET_TYPES.some(t => normalized.includes(t));
-  const isOracle = normalized.includes('ORACLE');
+  const editorDialect = getSqlEditorDialect(type);
+  const isBacktick = editorDialect === 'mysql' || editorDialect === 'mariadb';
+  const isBracket = editorDialect === 'transactsql';
+  const isOracle = editorDialect === 'plsql';
 
   return {
     quote: (identifier: string) => {

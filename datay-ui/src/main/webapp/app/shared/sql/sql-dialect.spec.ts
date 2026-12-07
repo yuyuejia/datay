@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { getSqlDialect, getSqlEditorDialect, qualifiedTableName } from './sql-dialect';
+import { mergeDataSourceTypeDescriptors } from '@/entities/data-source/db-types';
+import { getSqlDialect, getSqlEditorDialect, getSqlFormatterDialect, qualifiedTableName } from './sql-dialect';
 
 describe('getSqlDialect', () => {
   it('SQL Server 使用方括号并生成 SELECT TOP 语句', () => {
@@ -41,6 +42,26 @@ describe('getSqlEditorDialect', () => {
     expect(getSqlEditorDialect('SQLSERVER')).toBe('transactsql');
     expect(getSqlEditorDialect('ORACLE')).toBe('plsql');
     expect(getSqlEditorDialect('')).toBe('sql');
+  });
+
+  it('优先使用后端 descriptor 声明的新类型方言', () => {
+    mergeDataSourceTypeDescriptors([
+      {
+        type: 'EXTDB',
+        displayName: 'External DB',
+        jdbc: true,
+        jdbcUrlTemplate: 'jdbc:extdb://{host}:{port}/{database}',
+        supportedVersions: [],
+        defaultPort: '',
+        categories: ['relational'],
+        sqlDialect: 'mysql',
+        sqlFormatterDialect: 'clickhouse',
+      },
+    ]);
+
+    expect(getSqlEditorDialect('EXTDB')).toBe('mysql');
+    expect(getSqlDialect('EXTDB').quote('t')).toBe('`t`');
+    expect(getSqlFormatterDialect('EXTDB')).toBe('clickhouse');
   });
 });
 

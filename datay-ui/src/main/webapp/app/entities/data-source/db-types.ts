@@ -1,3 +1,6 @@
+import { shallowReactive } from 'vue';
+import axios from 'axios';
+
 export interface ExtraParamDef {
   key: string;
   label: string;
@@ -104,6 +107,12 @@ export interface DbType {
   defaultConnectionMode?: string;
   /** 该类型是否为 JDBC 数据源（决定是否展示 JDBC 驱动上传入口）。默认 true */
   jdbc?: boolean;
+  /** 表目录是否按 catalog/schema 两级展示（DuckDB / Trino / Polaris 等）。默认 false */
+  catalogTree?: boolean;
+  /** SQL 编辑器方言；新数据源由后端 descriptor 下发，前端无需再维护类型列表 */
+  sqlDialect?: string;
+  /** SQL 格式化方言（sql-formatter language）；为空时按 sqlDialect 推导 */
+  sqlFormatterDialect?: string;
 }
 
 /**
@@ -166,6 +175,109 @@ export function findDbType(type?: string | null): DbType | undefined {
   return dbTypes.find(db => db.name.toUpperCase() === normalized);
 }
 
+/**
+ * 后端 {@code GET /api/data-sources/types} 返回的数据源类型描述。
+ *
+ * <p>新增数据源只需要后端 Provider 声明该结构（并可选提供图标），前端不再需要维护
+ * 静态类型表；静态表仅作为离线/测试兜底和 UI 覆盖。</p>
+ */
+export interface DataSourceTypeDescriptorDto {
+  type: string;
+  displayName?: string;
+  jdbc?: boolean;
+  supportedVersions?: string[];
+  defaultPort?: string;
+  driverClassName?: string;
+  jdbcUrlTemplate?: string;
+  driverPreinstalled?: boolean;
+  driverJars?: Record<string, string>;
+  category?: string;
+  categories?: string[];
+  vendor?: string;
+  icon?: string;
+  sqlDialect?: string;
+  sqlFormatterDialect?: string;
+  /** 前端表单/展示配置，直接合并到 DbType（network/credentials/schemaEnabled 等）。 */
+  ui?: Partial<DbType> & Record<string, unknown>;
+  capabilities?: Record<string, unknown>;
+  formFields?: unknown[];
+}
+
+const JDBC_FALLBACK_ICON = '/content/images/jdbc.svg';
+const NON_JDBC_FALLBACK_ICON = '/content/images/sql.svg';
+
+function resolveDbTypeIcon(icon: string | undefined, jdbc: boolean): string {
+  if (icon) {
+    if (icon.startsWith('/') || /^https?:\/\//i.test(icon)) return icon;
+    if (/\.(svg|png|jpe?g|webp)$/i.test(icon)) return `/content/images/${icon}`;
+    return `/content/images/${icon}.svg`;
+  }
+  return jdbc ? JDBC_FALLBACK_ICON : NON_JDBC_FALLBACK_ICON;
+}
+
+function descriptorTags(descriptor: DataSourceTypeDescriptorDto): DbTypeCategoryValue[] | undefined {
+  const categories = descriptor.categories?.length ? descriptor.categories : descriptor.category ? [descriptor.category] : [];
+  const known = new Set<string>(dbTypeCategories.map(item => item.value));
+  const tags = categories.filter((tag): tag is DbTypeCategoryValue => known.has(tag));
+  return tags.length ? tags : undefined;
+}
+
+/**
+ * 把后端类型描述合并到 {@link dbTypes}。
+ *
+ * <p>技术字段（URL 模板、版本、端口、方言）以 descriptor 为准；静态表中的 UI 扩展字段
+ * （network、credentials、connectionModes 等）在没有 descriptor 覆盖时保留。新增类型会
+ * 自动追加到类型选择器，图标缺省使用通用 JDBC 图标。</p>
+ */
+export function mergeDataSourceTypeDescriptors(descriptors: DataSourceTypeDescriptorDto[] = []): void {
+  descriptors.forEach(descriptor => {
+    const name = descriptor?.type?.trim().toUpperCase();
+    if (!name) return;
+    const index = dbTypes.findIndex(item => item.name.toUpperCase() === name);
+    const existing = index >= 0 ? dbTypes[index] : undefined;
+    const jdbc = descriptor.jdbc ?? existing?.jdbc ?? true;
+    const ui = descriptor.ui ?? {};
+    const merged: DbType = {
+      ...(existing ?? {}),
+      ...(ui as Partial<DbType>),
+      name,
+      displayName: descriptor.displayName || existing?.displayName || name,
+      jdbc,
+      jdbcUrlTemplate: descriptor.jdbcUrlTemplate || existing?.jdbcUrlTemplate || '',
+      supportedVersions: descriptor.supportedVersions?.length ? descriptor.supportedVersions : (existing?.supportedVersions ?? []),
+      defaultPort: descriptor.defaultPort || existing?.defaultPort || '',
+      image: existing?.image || resolveDbTypeIcon(descriptor.icon, jdbc),
+      tags: descriptorTags(descriptor) ?? existing?.tags,
+      sqlDialect: descriptor.sqlDialect || existing?.sqlDialect,
+      sqlFormatterDialect: descriptor.sqlFormatterDialect || existing?.sqlFormatterDialect,
+    };
+    if (index >= 0) {
+      dbTypes[index] = merged;
+    } else {
+      dbTypes.push(merged);
+    }
+  });
+}
+
+let dbTypesLoadPromise: Promise<void> | null = null;
+
+/**
+ * 登录后从后端加载数据源类型描述并合并到静态表；只请求一次，失败时保留静态配置。
+ */
+export function loadDbTypesFromServer(): Promise<void> {
+  if (!dbTypesLoadPromise) {
+    dbTypesLoadPromise = axios
+      .get('api/data-sources/types')
+      .then(response => {
+        mergeDataSourceTypeDescriptors(Array.isArray(response.data) ? response.data : []);
+      })
+      .catch(() => {
+        // 后端不可用时保留静态配置，数据源页面仍可打开
+      });
+  }
+  return dbTypesLoadPromise;
+}
+
 export function resolveDbFormConfig(dbType?: DbType | null): DbFormConfig {
   if (!dbType) return DEFAULT_FORM_CONFIG;
   return {
@@ -184,7 +296,7 @@ export function resolveDbFormConfig(dbType?: DbType | null): DbFormConfig {
   };
 }
 
-export const dbTypes: DbType[] = [
+export const dbTypes: DbType[] = shallowReactive<DbType[]>([
   {
     name: 'MYSQL',
     tags: [DB_TYPE_CATEGORY.RELATIONAL],
@@ -335,6 +447,8 @@ export const dbTypes: DbType[] = [
     supportedVersions: ['0.8', '0.9', '1.0'],
     defaultPort: '',
     image: '/content/images/DuckDB.svg',
+    // DuckDB 支持 ATTACH 多个 catalog，表树按 catalog/schema 两级展示
+    catalogTree: true,
     network: false,
     credentials: false,
     databaseEnabled: false,
@@ -379,6 +493,7 @@ export const dbTypes: DbType[] = [
     supportedVersions: ['0.4'],
     defaultPort: '',
     image: '/content/images/DuckLake.svg',
+    catalogTree: true,
     network: false,
     credentials: false,
     databaseEnabled: false,
@@ -401,6 +516,7 @@ export const dbTypes: DbType[] = [
     supportedVersions: ['1.0'],
     defaultPort: '8181',
     image: '/content/images/Polaris.svg',
+    catalogTree: true,
     // Iceberg REST Catalog：通过 DuckDB iceberg 扩展读写，用户名/密码为 OAuth2 Client ID / Secret
     network: true,
     credentials: true,
@@ -508,8 +624,21 @@ export const dbTypes: DbType[] = [
     supportedVersions: ['443', '451', '458', '468', '475', '482'],
     defaultPort: '8080',
     image: '/content/images/trino.svg',
+    // Trino 的 catalog/schema 两级命名空间
+    catalogTree: true,
     // Trino 的数据库名对应 catalog，schema 通过默认 Schema 单独维护
     databaseLabel: 'Catalog',
+    schemaEnabled: true,
+  },
+  {
+    name: 'VERTICA',
+    tags: [DB_TYPE_CATEGORY.RELATIONAL, DB_TYPE_CATEGORY.ANALYTICAL],
+    displayName: 'Vertica',
+    jdbcUrlTemplate: 'jdbc:vertica://{host}:{port}/{database}',
+    supportedVersions: ['12.0.4', '23.3.0', '23.4.0', '24.1.0', '24.2.0', '24.3.0', '24.4.0'],
+    defaultPort: '5433',
+    image: '/content/images/vertica.svg',
+    // Vertica 以「数据库 + schema」定位表，需维护默认 Schema
     schemaEnabled: true,
   },
   {
@@ -662,7 +791,7 @@ export const dbTypes: DbType[] = [
       },
     ],
   },
-];
+]);
 
 /**
  * 按分类标签过滤数据源类型；传空或 {@link DB_TYPE_CATEGORY.ALL} 时返回全部。

@@ -26,12 +26,15 @@ import com.data.datasource.provider.StarRocksDataSourceProvider;
 import com.data.datasource.provider.TdengineDataSourceProvider;
 import com.data.datasource.provider.TidbDataSourceProvider;
 import com.data.datasource.provider.TrinoDataSourceProvider;
+import com.data.datasource.provider.VerticaDataSourceProvider;
 import com.data.datasource.provider.YMatrixDataSourceProvider;
 import com.data.datasource.provider.elasticsearch.ElasticsearchDataSourceProvider;
 import com.data.datasource.provider.influxdb.InfluxDbDataSourceProvider;
 import com.data.datasource.provider.mongodb.MongoDataSourceProvider;
 import com.data.datasource.provider.redis.RedisDataSourceProvider;
 import com.data.job.DatasourceInfo;
+import com.data.metadata.DatabaseConverter;
+import com.data.metadata.TypeConverter;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -106,6 +109,7 @@ public final class DataSourceProviderFactory {
         register(new HanaDataSourceProvider());
         register(new TdengineDataSourceProvider());
         register(new TrinoDataSourceProvider());
+        register(new VerticaDataSourceProvider());
         register(new ElasticsearchDataSourceProvider());
         register(new MongoDataSourceProvider());
         register(new InfluxDbDataSourceProvider());
@@ -193,6 +197,20 @@ public final class DataSourceProviderFactory {
             PROVIDERS_BY_TYPE.put(key, provider);
             DESCRIPTORS_BY_TYPE.put(key, descriptor);
         }
+
+        // Provider 贡献的方言自动注册，新增数据源无需再修改 DatabaseConverter 的中心注册表。
+        try {
+            TypeConverter converter = provider.createTypeConverter();
+            if (converter != null) {
+                for (DataSourceTypeDescriptor descriptor : descriptors) {
+                    if (descriptor != null && !StrUtil.isBlank(descriptor.getType())) {
+                        DatabaseConverter.registerIfAbsent(descriptor.getType(), converter);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("注册数据源方言失败: " + provider.getClass().getName() + " - " + e.getMessage());
+        }
     }
 
     /**
@@ -240,6 +258,44 @@ public final class DataSourceProviderFactory {
             }
         }
         return null;
+    }
+
+    /**
+     * 按连接地址解析数据源类型描述。用于 URL 推断类型、驱动类名、方言等场景，
+     * 让新增 Provider 无需再修改 {@code DBUtils} 的中心分支。
+     */
+    public static DataSourceTypeDescriptor descriptorForUrl(String url) {
+        DataSourceProvider provider = providerForUrl(url);
+        if (provider == null) {
+            return null;
+        }
+        List<DataSourceTypeDescriptor> descriptors = provider.descriptors();
+        if (descriptors == null || descriptors.isEmpty()) {
+            return null;
+        }
+        if (descriptors.size() == 1) {
+            return descriptors.get(0);
+        }
+        // 多描述 Provider：优先返回 URL 模板前缀与地址匹配的描述。
+        for (DataSourceTypeDescriptor descriptor : descriptors) {
+            String prefix = descriptor == null ? null : urlPrefix(descriptor.getJdbcUrlTemplate());
+            if (prefix != null && url.startsWith(prefix)) {
+                return descriptor;
+            }
+        }
+        return descriptors.get(0);
+    }
+
+    private static String urlPrefix(String jdbcUrlTemplate) {
+        if (StrUtil.isBlank(jdbcUrlTemplate)) {
+            return null;
+        }
+        int first = jdbcUrlTemplate.indexOf(':');
+        if (first < 0) {
+            return null;
+        }
+        int second = jdbcUrlTemplate.indexOf(':', first + 1);
+        return second < 0 ? jdbcUrlTemplate.substring(0, first + 1) : jdbcUrlTemplate.substring(0, second + 1);
     }
 
     /**

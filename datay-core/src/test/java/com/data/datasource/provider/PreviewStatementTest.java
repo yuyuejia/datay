@@ -129,6 +129,7 @@ class PreviewStatementTest {
             doubleQuoteCase("YMATRIX", postgresUrl()),
             doubleQuoteCase("GAUSSDB", postgresUrl()),
             doubleQuoteCase("KINGBASE", "jdbc:kingbase8://localhost:54321/demo"),
+            doubleQuoteCase("VERTICA", "jdbc:vertica://localhost:5433/demo"),
             doubleQuoteCase("DUCKDB", "jdbc:duckdb:/tmp/preview.duckdb"),
             doubleQuoteCase("SQLITE", "jdbc:sqlite:/tmp/preview.db"),
             doubleQuoteCase("DM", "jdbc:dm://localhost:5236/demo"),

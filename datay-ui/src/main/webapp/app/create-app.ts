@@ -19,7 +19,7 @@ import JhiSortIndicatorComponent from '@/shared/sort/jhi-sort-indicator.vue';
 import { useLoginModal } from '@/account/login-modal';
 import AccountService from '@/account/account.service';
 import { communityExtension } from './community-extension';
-import { registerDbTypes } from '@/entities/data-source/db-types';
+import { registerDbTypes, loadDbTypesFromServer } from '@/entities/data-source/db-types';
 import { installExtensionRoutes, registerUiExtensions } from './extension/registry';
 import type { DataYUiExtension } from './extension/types';
 
@@ -64,6 +64,10 @@ export function createDataYApp(options: CreateDataYAppOptions = {}) {
       router.beforeResolve(async (to, from, next) => {
         if (!store.authenticated) {
           await accountService.update();
+        }
+        if (store.authenticated) {
+          // 登录后合并后端 Provider 声明的数据源类型，新增数据源无需再改前端静态表。
+          await loadDbTypesFromServer();
         }
         if (to.name === 'Login' && store.authenticated) {
           next({ path: '/' });

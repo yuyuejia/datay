@@ -35,6 +35,17 @@ public class PostgresqlDataSourceProvider extends JdbcDataSourceProvider {
     }
 
     /**
+     * PostgreSQL 会把未加引号的标识符折叠为小写；混合大小写源表需要加双引号。
+     */
+    @Override
+    public String quoteSourceTableName(String tableName) {
+        if (tableName == null || tableName.isBlank() || tableName.matches("[a-z_][a-z0-9_$]*")) {
+            return tableName;
+        }
+        return quoteSourceIdentifier(tableName);
+    }
+
+    /**
      * PostgreSQL 除普通表和视图外，还支持通过 FDW 定义外部表（foreign table）。
      * JDBC 将其报告为 {@code FOREIGN TABLE}，需显式加入表类型，否则整库/整 schema 同步时会被漏掉。
      */

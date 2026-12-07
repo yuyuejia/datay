@@ -23,8 +23,8 @@ export default defineComponent({
     const previousState = () => router.go(-1);
     const dataSource: Ref<IDataSource> = ref({});
 
-    // DuckDB / DuckLake 通过本地文件或挂载方式访问，无需用户名密码
-    const requiresCredentials = computed(() => !['DUCKDB', 'DUCKLAKE'].includes((dataSource.value.type ?? '').toUpperCase()));
+    // 通过类型元数据判断是否需要账号密码（DuckDB / DuckLake / SQLite 等本地文件类型无需凭证）
+    const requiresCredentials = computed(() => findDbType(dataSource.value.type)?.credentials !== false);
 
     const retrieveDataSource = async dataSourceId => {
       try {

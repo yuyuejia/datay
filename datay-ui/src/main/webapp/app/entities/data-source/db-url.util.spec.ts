@@ -72,14 +72,18 @@ describe('db-url.util', () => {
       );
     });
 
+    it('builds vertica url', () => {
+      expect(buildSimpleUrl('VERTICA', { hostname: '127.0.0.1', port: '5433', database: 'analytics' })).toBe(
+        'jdbc:vertica://127.0.0.1:5433/analytics',
+      );
+    });
+
     it('builds redis url', () => {
       expect(buildSimpleUrl('REDIS', { hostname: '127.0.0.1', port: '6379', database: '' })).toBe('redis://127.0.0.1:6379');
     });
 
     it('builds trino url with catalog and optional schema', () => {
-      expect(buildSimpleUrl('TRINO', { hostname: 'localhost', port: '8080', database: 'hive' })).toBe(
-        'jdbc:trino://localhost:8080/hive',
-      );
+      expect(buildSimpleUrl('TRINO', { hostname: 'localhost', port: '8080', database: 'hive' })).toBe('jdbc:trino://localhost:8080/hive');
       expect(buildSimpleUrl('TRINO', { hostname: 'localhost', port: '8080', database: 'hive', schema: 'default' })).toBe(
         'jdbc:trino://localhost:8080/hive/default',
       );
@@ -123,6 +127,14 @@ describe('db-url.util', () => {
         hostname: 'localhost',
         port: '54321',
         database: 'test',
+      });
+    });
+
+    it('parses vertica url', () => {
+      expect(parseSimpleUrl('VERTICA', 'jdbc:vertica://localhost:5433/analytics')).toEqual({
+        hostname: 'localhost',
+        port: '5433',
+        database: 'analytics',
       });
     });
 

@@ -52,11 +52,29 @@ public class DatabaseConverter {
         // YMatrix 在 PostgreSQL/Greenplum 之上扩展了 MARS3、ORDER BY 与分布策略
         converters.put("ymatrix", new YmatrixConverter());
         converters.put("sqlite", new SqliteConverter());
+        converters.put("vertica", new VerticaConverter());
     }
 
     // 注册数据库类型转换器
     public static synchronized void register(String dbType, TypeConverter converter) {
         converters.put(dbType.toLowerCase(), converter);
+    }
+
+    /**
+     * 注册数据库类型转换器；已存在时不覆盖，避免 Provider 自动注册覆盖手工注册的方言。
+     *
+     * @return 是否实际注册
+     */
+    public static synchronized boolean registerIfAbsent(String dbType, TypeConverter converter) {
+        if (dbType == null || converter == null) {
+            return false;
+        }
+        String key = dbType.toLowerCase();
+        if (converters.containsKey(key)) {
+            return false;
+        }
+        converters.put(key, converter);
+        return true;
     }
 
     /**
@@ -154,7 +172,10 @@ public class DatabaseConverter {
 
     // 新增DDL生成入口方法
     public static String generateTableDDL(String dbType, TableMeta table) {
-        TypeConverter converter = converters.get(dbType.toLowerCase());
+        TypeConverter converter = dbType == null ? null : converters.get(dbType.toLowerCase());
+        if (converter == null) {
+            throw new IllegalArgumentException("未注册的数据库类型转换器: " + dbType);
+        }
         return converter.generateTableDDL(table);
     }
 

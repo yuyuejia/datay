@@ -8,9 +8,7 @@ import com.data.job.FlowComponent;
 import com.data.job.FlowFile;
 import com.data.job.util.TablePartitionPlanner;
 import com.data.metadata.ColumnMeta;
-import com.data.metadata.DatabaseConverter;
 import com.data.metadata.TableMeta;
-import com.data.metadata.TypeConverter;
 import com.data.metadata.util.DBUtils;
 
 import java.math.BigDecimal;
@@ -355,17 +353,8 @@ public abstract class AbstractJdbcInput extends FlowComponent {
         if (tableName == null || tableName.isBlank() || datasource == null) {
             return tableName;
         }
-        String dbType = DBUtils.getDBType(datasource.getType(), datasource.getUrl());
-        boolean needsQuoting = switch (dbType) {
-            case "POSTGRESQL", "GREENPLUM", "YMATRIX", "KINGBASE" -> !tableName.matches("[a-z_][a-z0-9_$]*");
-            case "ORACLE", "DM" -> !tableName.matches("[A-Z_][A-Z0-9_$#]*");
-            default -> false;
-        };
-        if (!needsQuoting) {
-            return tableName;
-        }
-        TypeConverter converter = DatabaseConverter.getConverter(dbType);
-        return converter == null ? tableName : converter.quoteIdentifier(tableName);
+        JdbcDataSourceProvider provider = resolveSourceProvider();
+        return provider == null ? tableName : provider.quoteSourceTableName(tableName);
     }
 
     private String qualifyTable(TableMeta table) {

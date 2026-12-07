@@ -21,6 +21,17 @@ public class DmDataSourceProvider extends JdbcDataSourceProvider {
         return descriptorOf(DBType.DM);
     }
 
+    /**
+     * 达梦兼容 Oracle 语义，未加引号的标识符折叠为大写；混合大小写源表需要加双引号。
+     */
+    @Override
+    public String quoteSourceTableName(String tableName) {
+        if (tableName == null || tableName.isBlank() || tableName.matches("[A-Z_][A-Z0-9_$#]*")) {
+            return tableName;
+        }
+        return quoteSourceIdentifier(tableName);
+    }
+
     @Override
     public TableMeta getTableMeta(Connection conn, String schema, String table) throws SQLException {
         TableMeta tableMeta = JdbcMetadata.readTableMeta(conn, null, schema, table);

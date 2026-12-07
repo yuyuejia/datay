@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -160,6 +161,30 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
      */
     public String normalizeTargetTableName(DatasourceInfo info, String tableName) {
         return tableName;
+    }
+
+    /**
+     * 按源端方言引用需要保留大小写的表名。
+     *
+     * <p>默认原样返回；会把未加引号的标识符折叠为统一大小写的数据库（PostgreSQL / Oracle /
+     * Vertica 等）由对应 Provider 覆写。新增数据源无需再修改 ETL 输入组件的中心 switch。</p>
+     *
+     * @param tableName 源表名（不含 schema）
+     * @return 可直接拼入 SQL 的表名
+     */
+    public String quoteSourceTableName(String tableName) {
+        return tableName;
+    }
+
+    /**
+     * 使用当前数据源方言引用标识符，供 Provider 实现 {@link #quoteSourceTableName(String)} 时复用。
+     */
+    protected String quoteSourceIdentifier(String identifier) {
+        TypeConverter converter = typeConverter(typeName());
+        if (converter != null) {
+            return converter.quoteIdentifier(identifier);
+        }
+        return "\"" + (identifier == null ? "" : identifier.replace("\"", "\"\"")) + "\"";
     }
 
     /**
@@ -388,12 +413,13 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     }
 
     /**
-     * 驱动 jar 所在目录。默认按 {@link #descriptor()} 类型推导的 {@link DBType} 计算
-     * （{@code drivers/<type>/default}）。返回 {@code null} 表示无需自定义类加载。
+     * 驱动 jar 所在目录。默认按 {@link #descriptor()} 声明的类型直接计算
+     * （{@code drivers/<type>/default}），不再依赖 {@link DBType} 是否登记。
+     * 返回 {@code null} 表示无需自定义类加载。
      */
     public File driverDirectory(String version) {
-        DBType dbType = resolveDbType();
-        return dbType == null ? null : DriverStore.getDriverDir(dbType);
+        String type = descriptor().getType();
+        return type == null || type.isBlank() ? null : DriverStore.getDriverDir(type);
     }
 
     /**
@@ -615,9 +641,103 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     }
 
     /**
+     * 基于声明式 JDBC URL 模板解析主机、端口、库名。
+     *
+     * <p>例如模板 {@code jdbc:example://{host}:{port}/{database}} 可直接解析
+     * {@code jdbc:example://db.example.com:1234/demo}。复杂 URL（Oracle SID、SQL Server
+     * {@code databaseName}、多级 catalog/schema）由具体 Provider 覆写。</p>
+     */
+    @Override
+    public DatasourceInfo parseConnectionUrl(DatasourceInfo info) {
+        if (info == null || info.getUrl() == null || info.getUrl().isBlank()) {
+            return null;
+        }
+        String template = descriptor().getJdbcUrlTemplate();
+        if (template == null || template.isBlank()) {
+            return null;
+        }
+        int queryIndex = template.indexOf('?');
+        String baseTemplate = queryIndex < 0 ? template : template.substring(0, queryIndex);
+        if (
+            !baseTemplate.contains("{host}") &&
+            !baseTemplate.contains("{file}") &&
+            !baseTemplate.contains("{database}")
+        ) {
+            return null;
+        }
+        List<String> placeholders = new ArrayList<>();
+        Matcher matcher = compileUrlTemplate(baseTemplate, placeholders).matcher(info.getUrl());
+        if (!matcher.find()) {
+            return null;
+        }
+        DatasourceInfo parsed = copyConnectionInfo(info);
+        for (int i = 0; i < placeholders.size(); i++) {
+            String value = matcher.group(i + 1);
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            switch (placeholders.get(i)) {
+                case "host" -> parsed.setHostname(value);
+                case "port" -> parsed.setPort(value);
+                case "database", "file" -> parsed.setDatabase(value);
+                default -> {
+                    // 未知占位符不处理
+                }
+            }
+        }
+        return parsed;
+    }
+
+    private static DatasourceInfo copyConnectionInfo(DatasourceInfo info) {
+        DatasourceInfo copy = new DatasourceInfo();
+        copy.setType(info.getType());
+        copy.setUrl(info.getUrl());
+        copy.setUsername(info.getUsername());
+        copy.setPassword(info.getPassword());
+        copy.setExtraParams(info.getExtraParams());
+        copy.setDbschema(info.getDbschema());
+        return copy;
+    }
+
+    /**
+     * 把 {@code {host}} / {@code {port}} / {@code {database}} / {@code {file}} 模板编译为正则，
+     * 并记录占位符顺序，便于按捕获组回填。
+     */
+    private static Pattern compileUrlTemplate(String template, List<String> placeholders) {
+        StringBuilder regex = new StringBuilder("^");
+        Matcher placeholderMatcher = Pattern.compile("\\{(host|port|database|file)\\}").matcher(template);
+        boolean network = template.contains("://");
+        int last = 0;
+        while (placeholderMatcher.find()) {
+            regex.append(Pattern.quote(template.substring(last, placeholderMatcher.start())));
+            String name = placeholderMatcher.group(1);
+            placeholders.add(name);
+            switch (name) {
+                case "host" -> regex.append("([^:/?;]+)");
+                case "port" -> regex.append("(\\d+)");
+                case "database" -> regex.append(network ? "([^?/;]+)" : "(.+)");
+                case "file" -> regex.append("(.+)");
+                default -> regex.append("(.+?)");
+            }
+            last = placeholderMatcher.end();
+        }
+        regex.append(Pattern.quote(template.substring(last)));
+        // 允许模板未声明的 JDBC 连接参数（;key=value 或 ?key=value）
+        regex.append("(?:[?;].*)?$");
+        return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE);
+    }
+
+    /**
      * 由 {@link DBType} 元数据构建类型描述，供内置 JDBC Provider 复用。
      */
     public static DataSourceTypeDescriptor descriptorOf(DBType dbType) {
+        Map<String, String> driverJars = new LinkedHashMap<>();
+        for (String version : dbType.getSupportedVersions()) {
+            String jar = dbType.getDriverJarForVersion(version);
+            if (jar != null) {
+                driverJars.put(version, jar);
+            }
+        }
         return new DataSourceTypeDescriptor()
             .setType(dbType.name())
             .setDisplayName(dbType.getDisplayName())
@@ -625,7 +745,8 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
             .setSupportedVersions(dbType.getSupportedVersions())
             .setDriverClassName(dbType.getDriverClassName())
             .setJdbcUrlTemplate(dbType.getJdbcUrlTemplate())
-            .setDriverPreinstalled(dbType.isDriverPreinstalled());
+            .setDriverPreinstalled(dbType.isDriverPreinstalled())
+            .setDriverJars(driverJars);
     }
 
     /**

@@ -47,6 +47,17 @@ public class OracleDataSourceProvider extends JdbcDataSourceProvider {
     }
 
     /**
+     * Oracle 会把未加引号的标识符折叠为大写；混合大小写源表需要加双引号。
+     */
+    @Override
+    public String quoteSourceTableName(String tableName) {
+        if (tableName == null || tableName.isBlank() || tableName.matches("[A-Z_][A-Z0-9_$#]*")) {
+            return tableName;
+        }
+        return quoteSourceIdentifier(tableName);
+    }
+
+    /**
      * Oracle 的 {@code TIMESTAMP WITH [LOCAL] TIME ZONE} 在旧驱动下返回
      * {@code oracle.sql.TIMESTAMPTZ}/{@code TIMESTAMPLTZ} 专有类型，默认 toString 是对象地址。
      * 这里统一读取为 {@link OffsetDateTime}（或退回 {@link java.sql.Timestamp}），让查询预览可读。
