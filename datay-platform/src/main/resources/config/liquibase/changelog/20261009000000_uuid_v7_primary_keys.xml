@@ -37,6 +37,37 @@
         </sql>
     </changeSet>
 
+    <!--
+        达梦不允许直接修改自增列的数据类型，需要先去除 IDENTITY 属性。
+        达梦的 DROP IDENTITY 语法与 H2 不同，因此单独分支。
+    -->
+    <changeSet id="20261009000000-1-drop-identity-dm" author="datafusion" dbms="dm">
+        <sql>
+            ALTER TABLE dp_analysis_dashboard DROP IDENTITY;
+            ALTER TABLE dp_app_package DROP IDENTITY;
+            ALTER TABLE dp_app_package_instance DROP IDENTITY;
+            ALTER TABLE dp_data_api DROP IDENTITY;
+            ALTER TABLE model_directory DROP IDENTITY;
+            ALTER TABLE data_model DROP IDENTITY;
+            ALTER TABLE model_field DROP IDENTITY;
+            ALTER TABLE dp_datasource DROP IDENTITY;
+            ALTER TABLE dp_data_sync DROP IDENTITY;
+            ALTER TABLE dp_sync_table_config DROP IDENTITY;
+            ALTER TABLE dp_table DROP IDENTITY;
+            ALTER TABLE dp_etl_component DROP IDENTITY;
+            ALTER TABLE dp_etl_edge DROP IDENTITY;
+            ALTER TABLE dp_etl_node DROP IDENTITY;
+            ALTER TABLE dp_etl_task DROP IDENTITY;
+            ALTER TABLE dp_job DROP IDENTITY;
+            ALTER TABLE dp_job_depend DROP IDENTITY;
+            ALTER TABLE dp_job_instance DROP IDENTITY;
+            ALTER TABLE dp_metric DROP IDENTITY;
+            ALTER TABLE dp_metric_directory DROP IDENTITY;
+            ALTER TABLE dp_role_data_scope DROP IDENTITY;
+            ALTER TABLE dp_service_config DROP IDENTITY;
+        </sql>
+    </changeSet>
+
     <changeSet id="20261009000000-2-uuid-columns" author="datafusion">
         <modifyDataType tableName="dp_analysis_dashboard" columnName="id" newDataType="${uuidType}"/>
         <modifyDataType tableName="dp_analysis_dashboard" columnName="data_source_id" newDataType="${uuidType}"/>

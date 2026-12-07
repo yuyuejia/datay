@@ -12,9 +12,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,13 +48,18 @@ public class DriverResource {
     @GetMapping("")
     public ResponseEntity<List<Map<String, Object>>> listDrivers() {
         List<Map<String, Object>> result = new ArrayList<>();
-        for (DBType dbType : DBType.values()) {
-            result.add(buildStatus(dbType, null));
-        }
-        // 未登记到 DBType、但由 Provider 描述的新数据源同样展示驱动状态
+        // Provider 描述是数据源元数据的单一来源（包括企业版覆盖的驱动预置状态）；
+        // 未注册 Provider 的历史 DBType 仍作为兜底展示。
+        Set<String> coveredTypes = new LinkedHashSet<>();
         for (DataSourceTypeDescriptor descriptor : DataSourceProviderFactory.descriptors()) {
-            if (descriptor != null && descriptor.isJdbc() && DBType.fromString(descriptor.getType()) == null) {
+            if (descriptor != null && descriptor.isJdbc()) {
                 result.add(buildProviderStatus(descriptor, null));
+                coveredTypes.add(descriptor.getType().toUpperCase(Locale.ROOT));
+            }
+        }
+        for (DBType dbType : DBType.values()) {
+            if (!coveredTypes.contains(dbType.name())) {
+                result.add(buildStatus(dbType, null));
             }
         }
         result.add(buildGenericStatus(null, null));
@@ -77,13 +84,13 @@ public class DriverResource {
                 return ResponseEntity.badRequest().body(error(e.getMessage()));
             }
         }
-        DBType dbType = DBType.fromString(type);
-        if (dbType != null) {
-            return ResponseEntity.ok(buildStatus(dbType, version));
-        }
         DataSourceTypeDescriptor providerDescriptor = DataSourceProviderFactory.descriptor(type);
         if (providerDescriptor != null && providerDescriptor.isJdbc()) {
             return ResponseEntity.ok(buildProviderStatus(providerDescriptor, version));
+        }
+        DBType dbType = DBType.fromString(type);
+        if (dbType != null) {
+            return ResponseEntity.ok(buildStatus(dbType, version));
         }
         return ResponseEntity.badRequest().body(error(INVALID_TYPE + "：" + type));
     }

@@ -4,7 +4,8 @@
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <changeSet id="20250907000000001" author="system">
+    <!-- 达梦自增列禁止 UPDATE，系统租户由企业 ent-master.xml 的 dm changeset 写入。 -->
+    <changeSet id="20250907000000001" author="system" dbms="!dm">
         <!--
           该 changeset 后续调整过种子插入方式，内容已变化；
           放行历史开发库中已记录的老校验和，避免升级时报“校验和不匹配”。
@@ -84,5 +85,4 @@
             <column name="is_default" valueBoolean="true"/>
         </insert>
     </changeSet>
-
 </databaseChangeLog>

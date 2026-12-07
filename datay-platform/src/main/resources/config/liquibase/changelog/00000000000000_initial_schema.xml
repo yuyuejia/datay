@@ -11,6 +11,8 @@
         The initial schema has the '00000000000001' id, so that it is over-written if we re-generate it.
     -->
     <changeSet id="00000000000001" author="jhipster">
+        <!-- 达梦需要 IDENTITY_INSERT 才能写入种子用户 id=1/2；其他数据库跳过。 -->
+        <validCheckSum>ANY</validCheckSum>
         <createTable tableName="jhi_user">
             <column name="id" type="bigint" autoIncrement="true" startWith="1050">
                 <constraints primaryKey="true" nullable="false"/>
@@ -82,6 +84,7 @@
                   usePreparedStatements="true">
             <column name="name" type="string"/>
         </loadData>
+        <sql dbms="dm">SET IDENTITY_INSERT jhi_user ON</sql>
         <loadData
                   file="config/liquibase/data/user.csv"
                   separator=";"
@@ -90,6 +93,7 @@
             <column name="activated" type="boolean"/>
             <column name="created_date" type="timestamp"/>
         </loadData>
+        <sql dbms="dm">SET IDENTITY_INSERT jhi_user OFF</sql>
         <loadData
                   file="config/liquibase/data/user_authority.csv"
                   separator=";"

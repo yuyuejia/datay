@@ -19,7 +19,8 @@
       2) 限定在 dev / faker 上下文：这两个 Token 的明文随仓库公开，只在本地开发库激活，
          prod 保持原样，避免把一个公开已知的 Token 变成可用的管理员凭据。
     -->
-    <changeSet id="20261005000000-1" author="datay" context="dev, faker">
+    <changeSet id="20261005000000-1" author="datay" context="dev, faker" dbms="!dm">
+        <validCheckSum>ANY</validCheckSum>
         <sql>
             UPDATE jhi_user
             SET mcp_token_hash = '$2a$10$m9z4BrF9f3cLgKMvANJhxOq8T3sqQa7rwmtNQkei176iFi5oASD4u'
@@ -34,4 +35,5 @@
             <!-- 回滚会重新引入「明文 Token 无法通过校验」的缺陷，故不做处理 -->
         </rollback>
     </changeSet>
+
 </databaseChangeLog>
