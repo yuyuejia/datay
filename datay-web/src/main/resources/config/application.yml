@@ -290,6 +290,20 @@ datay:
       # 是否允许调用具备副作用的写工具（创建/修改/删除/运行任务等）。
       # 默认开启，因为该端点面向平台管理；生产环境如需只读，可设为 false 或注入 DATAY_MCP_HARNESS_ALLOW_MUTATING_TOOLS=false。
       allow-mutating-tools: ${DATAY_MCP_HARNESS_ALLOW_MUTATING_TOOLS:true}
+  # 数据地图：基于采集元数据与平台对象构建全域资产检索与关系图
+  data-map:
+    enabled: ${DATAY_DATA_MAP_ENABLED:true}
+    db-file: ${DATAY_DATA_MAP_DB_FILE:./data/data-map.duckdb}
+    provider: ${DATAY_DATA_MAP_PROVIDER:duckdb}
+    top-k: 50
+    max-full-nodes: ${DATAY_DATA_MAP_MAX_FULL_NODES:8000}
+    max-full-edges: ${DATAY_DATA_MAP_MAX_FULL_EDGES:30000}
+    max-subgraph-nodes: 500
+    max-depth: 3
+    auto-build: ${DATAY_DATA_MAP_AUTO_BUILD:true}
+    rebuild-on-metadata-collect: true
+    include-columns: false
+
 # ===================================================================
 # 部署与执行配置（development.*）
 # ===================================================================

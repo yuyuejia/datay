@@ -10,6 +10,17 @@ const DataSourceQuery = () => import("@/entities/data-source/data-query.vue");
 
 const FileManagement = () => import("@/entities/file-management/file-management.vue");
 
+const DataMap = () => import("@/entities/data-map/data-map.vue");
+
+const DataQualityRuleList = () =>
+  import("@/entities/data-quality-rule/data-quality-rule.vue");
+const DataQualityRuleEdit = () =>
+  import("@/entities/data-quality-rule/data-quality-rule-update.vue");
+const DataQualityTaskList = () =>
+  import("@/entities/data-quality-task/data-quality-task.vue");
+const DataQualityTaskEdit = () =>
+  import("@/entities/data-quality-task/data-quality-task-update.vue");
+
 const JobInstance = () => import("@/entities/job-instance/job-instance.vue");
 const JobInstanceUpdate = () =>
   import("@/entities/job-instance/job-instance-update.vue");
@@ -161,6 +172,52 @@ export default {
       name: "FileManagement",
       component: FileManagement,
       meta: { listPage: true, authorities: [Authority.USER] },
+    },
+    {
+      path: "data-map",
+      name: "DataMap",
+      component: DataMap,
+      meta: { authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality",
+      redirect: "/data-quality/rule",
+    },
+    {
+      path: "data-quality/rule",
+      name: "DataQualityRule",
+      component: DataQualityRuleList,
+      meta: { listPage: true, authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality/rule/new",
+      name: "DataQualityRuleCreate",
+      component: DataQualityRuleEdit,
+      meta: { authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality/rule/:id/edit",
+      name: "DataQualityRuleEdit",
+      component: DataQualityRuleEdit,
+      meta: { authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality/task",
+      name: "DataQualityTask",
+      component: DataQualityTaskList,
+      meta: { listPage: true, authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality/task/new",
+      name: "DataQualityTaskCreate",
+      component: DataQualityTaskEdit,
+      meta: { authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality/task/:id/edit",
+      name: "DataQualityTaskEdit",
+      component: DataQualityTaskEdit,
+      meta: { authorities: [Authority.USER] },
     },
     {
       path: "job-instance",

@@ -4,6 +4,7 @@ import com.data.datafusion.domain.AnalysisDashboard;
 import com.data.datafusion.domain.AnalysisDataset;
 import com.data.datafusion.domain.DataApi;
 import com.data.datafusion.domain.DataCompareTask;
+import com.data.datafusion.domain.DataQualityTask;
 import com.data.datafusion.domain.DataModel;
 import com.data.datafusion.domain.DataSync;
 import com.data.datafusion.domain.DataSyncTableConfig;
@@ -16,6 +17,7 @@ import com.data.datafusion.repository.AnalysisDashboardRepository;
 import com.data.datafusion.repository.AnalysisDatasetRepository;
 import com.data.datafusion.repository.DataApiRepository;
 import com.data.datafusion.repository.DataCompareTaskRepository;
+import com.data.datafusion.repository.DataQualityTaskRepository;
 import com.data.datafusion.repository.DataModelRepository;
 import com.data.datafusion.repository.DataSyncRepository;
 import com.data.datafusion.repository.DataSyncTableConfigRepository;
@@ -53,6 +55,9 @@ public class DataSourceReferenceService {
     private final DataSyncTableConfigRepository dataSyncTableConfigRepository;
 
     private final DataCompareTaskRepository dataCompareTaskRepository;
+
+    @Autowired(required = false)
+    private DataQualityTaskRepository dataQualityTaskRepository;
 
     @Autowired(required = false)
     private List<DataSourceReferenceContributor> dataSourceReferenceContributors = List.of();
@@ -174,6 +179,12 @@ public class DataSourceReferenceService {
 
         for (DataModel model : dataModelRepository.findAllByDataSourceId(dataSourceId)) {
             put(references, new DataSourceReferenceDTO("DATA_MODEL", "数据模型", model.getId(), model.getName()));
+        }
+
+        if (dataQualityTaskRepository != null) {
+            for (DataQualityTask task : dataQualityTaskRepository.findByDataSourceId(dataSourceId)) {
+                put(references, new DataSourceReferenceDTO("DATA_QUALITY", "数据质量任务", task.getId(), task.getTaskName()));
+            }
         }
 
         for (DataSourceReferenceContributor contributor : dataSourceReferenceContributors) {

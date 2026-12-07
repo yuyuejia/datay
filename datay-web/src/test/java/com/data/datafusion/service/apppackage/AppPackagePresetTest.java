@@ -9,6 +9,7 @@ import com.data.datafusion.domain.AnalysisDataset;
 import com.data.datafusion.job.TaskConstants;
 import com.data.datafusion.repository.AnalysisDatasetRepository;
 import com.data.datafusion.service.apppackage.model.AppPackageContent;
+import com.data.datafusion.service.apppackage.model.AppPackageDataQualityTask;
 import com.data.datafusion.service.apppackage.model.AppPackageEtlTask;
 import com.data.datafusion.service.apppackage.model.AppPackageMetric;
 import com.data.datafusion.service.apppackage.model.AppPackageModel;
@@ -61,6 +62,17 @@ class AppPackagePresetTest {
             assertEtlFieldLengths(file, content);
             assertDataSourceFieldLengths(file, content);
         }
+    }
+
+    @Test
+    void quickstartIncludesDataQualityTask() throws IOException {
+        AppPackageContent content = load("app-packages/datay-quickstart-app.json");
+        assertThat(content.getDataQualityTasks()).isNotEmpty();
+        AppPackageDataQualityTask task = content.getDataQualityTasks().get(0);
+        assertThat(task.taskName).isNotBlank();
+        assertThat(task.dataSourceId).isNotBlank();
+        assertThat(task.rules).isNotEmpty();
+        assertThat(task.rules.get(0).getRuleType()).isNotBlank();
     }
 
     @Test
@@ -311,6 +323,13 @@ class AppPackagePresetTest {
                 if (modelId != null && modelId.canConvertToLong()) {
                     assertThat(modelIds).as("%s: etl node %s modelId", file, node.label).contains(modelId.asText());
                 }
+            }
+        }
+
+        // 数据质量任务的数据源引用
+        for (AppPackageDataQualityTask task : content.getDataQualityTasks()) {
+            if (task.dataSourceId != null) {
+                assertThat(dataSourceIds).as("%s: dataQualityTask %s dataSourceId", file, task.taskName).contains(task.dataSourceId);
             }
         }
 
