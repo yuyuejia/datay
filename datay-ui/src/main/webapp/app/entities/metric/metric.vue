@@ -31,13 +31,13 @@
           >
             <template #default="{ node, data }">
               <span class="custom-tree-node">
-                <span v-if="data.type === 'directory'">
+                <span v-if="data.type === 'directory'" class="node-main">
                   <font-awesome-icon icon="folder" class="tree-icon folder-icon" />
-                  <span>{{ node.label }}</span>
+                  <span class="node-label" :title="node.label">{{ node.label }}</span>
                 </span>
-                <span v-else>
+                <span v-else class="node-main">
                   <font-awesome-icon icon="chart-line" class="tree-icon metric-icon" />
-                  <span>{{ node.label }}</span>
+                  <span class="node-label" :title="node.label">{{ node.label }}</span>
                 </span>
                 <span class="tree-node-actions">
                   <el-button
@@ -70,29 +70,21 @@
                   >
                     <font-awesome-icon icon="pencil-alt" />
                   </el-button>
-                  <el-button
-                    v-if="data.type === 'directory'"
-                    link
-                    type="primary"
-                    size="small"
-                    title="上移"
-                    :disabled="!canMoveDirectory(data.data, -1)"
-                    @click.stop="moveDirectory(data.data, -1)"
-                  >
-                    <font-awesome-icon icon="arrow-up" />
-                  </el-button>
-                  <el-button
-                    v-if="data.type === 'directory'"
-                    link
-                    type="primary"
-                    size="small"
-                    title="下移"
-                    :disabled="!canMoveDirectory(data.data, 1)"
-                    @click.stop="moveDirectory(data.data, 1)"
-                  >
-                    <font-awesome-icon icon="arrow-down" />
-                  </el-button>
-                  <el-button link type="danger" size="small" title="删除" @click.stop="handleDeleteNode(data)">
+                  <span v-if="data.type === 'directory'" class="tree-more-action" @click.stop>
+                    <el-dropdown trigger="click" @command="command => handleDirectoryCommand(command, data)">
+                      <el-button link type="primary" size="small" title="更多操作">
+                        <font-awesome-icon icon="ellipsis-vertical" />
+                      </el-button>
+                      <template #dropdown>
+                        <el-dropdown-menu>
+                          <el-dropdown-item command="move-up" :disabled="!canMoveDirectory(data.data, -1)">上移</el-dropdown-item>
+                          <el-dropdown-item command="move-down" :disabled="!canMoveDirectory(data.data, 1)">下移</el-dropdown-item>
+                          <el-dropdown-item command="delete" divided>删除目录</el-dropdown-item>
+                        </el-dropdown-menu>
+                      </template>
+                    </el-dropdown>
+                  </span>
+                  <el-button v-else link type="danger" size="small" title="删除" @click.stop="handleDeleteNode(data)">
                     <font-awesome-icon icon="trash" />
                   </el-button>
                 </span>
@@ -636,11 +628,28 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   font-size: 14px;
   padding-right: 8px;
+  min-width: 0;
+}
+
+.node-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.node-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tree-icon {
+  flex-shrink: 0;
   margin-right: 6px;
 }
 
@@ -656,16 +665,23 @@
   display: none;
   gap: 0;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .tree-node-actions :deep(.el-button) {
   height: 20px;
   margin-left: 0;
-  padding: 0 2px;
+  padding: 0 1px;
 }
 
 .tree-node-actions :deep(.el-button + .el-button) {
   margin-left: 0;
+}
+
+.tree-more-action {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
 }
 
 .custom-tree-node:hover .tree-node-actions {

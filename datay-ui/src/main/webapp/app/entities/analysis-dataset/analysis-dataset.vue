@@ -27,9 +27,9 @@
           >
             <template #default="{ node, data }">
               <span class="custom-tree-node">
-                <span>
+                <span class="node-main">
                   <font-awesome-icon icon="folder" class="tree-icon folder-icon" />
-                  <span>{{ node.label }}</span>
+                  <span class="node-label" :title="node.label">{{ node.label }}</span>
                 </span>
                 <span class="tree-node-actions">
                   <el-button link type="primary" size="small" title="新增子目录" @click.stop="showAddDirectoryDialog(data.id)">
@@ -43,29 +43,20 @@
                   <el-button link type="primary" size="small" title="重命名" @click.stop="showEditDirectoryDialog(data.data)">
                     <font-awesome-icon icon="pen" />
                   </el-button>
-                  <el-button
-                    link
-                    type="primary"
-                    size="small"
-                    title="上移"
-                    :disabled="!canMoveDirectory(data.data, -1)"
-                    @click.stop="moveDirectory(data.data, -1)"
-                  >
-                    <font-awesome-icon icon="arrow-up" />
-                  </el-button>
-                  <el-button
-                    link
-                    type="primary"
-                    size="small"
-                    title="下移"
-                    :disabled="!canMoveDirectory(data.data, 1)"
-                    @click.stop="moveDirectory(data.data, 1)"
-                  >
-                    <font-awesome-icon icon="arrow-down" />
-                  </el-button>
-                  <el-button link type="danger" size="small" title="删除目录" @click.stop="deleteDirectory(data.data)">
-                    <font-awesome-icon icon="trash" />
-                  </el-button>
+                  <span class="tree-more-action" @click.stop>
+                    <el-dropdown trigger="click" @command="command => handleDirectoryCommand(command, data.data)">
+                      <el-button link type="primary" size="small" title="更多操作">
+                        <font-awesome-icon icon="ellipsis-vertical" />
+                      </el-button>
+                      <template #dropdown>
+                        <el-dropdown-menu>
+                          <el-dropdown-item command="move-up" :disabled="!canMoveDirectory(data.data, -1)">上移</el-dropdown-item>
+                          <el-dropdown-item command="move-down" :disabled="!canMoveDirectory(data.data, 1)">下移</el-dropdown-item>
+                          <el-dropdown-item command="delete" divided>删除目录</el-dropdown-item>
+                        </el-dropdown-menu>
+                      </template>
+                    </el-dropdown>
+                  </span>
                 </span>
               </span>
             </template>
@@ -441,11 +432,28 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   font-size: 14px;
   padding-right: 8px;
+  min-width: 0;
+}
+
+.node-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.node-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tree-icon {
+  flex-shrink: 0;
   margin-right: 6px;
 }
 
@@ -457,12 +465,13 @@
   display: none;
   gap: 0;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .tree-node-actions :deep(.el-button) {
   height: 20px;
   margin-left: 0;
-  padding: 0 2px;
+  padding: 0 1px;
 }
 
 .tree-node-actions :deep(.el-button + .el-button) {
@@ -471,6 +480,12 @@
 
 .tree-node-actions :deep(a) {
   display: inline-flex;
+  margin: 0;
+}
+
+.tree-more-action {
+  display: inline-flex;
+  align-items: center;
   margin: 0;
 }
 

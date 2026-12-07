@@ -246,6 +246,23 @@ export default defineComponent({
       }
     };
 
+    /** 目录节点「更多」下拉：上移 / 下移 / 删除。 */
+    const handleDirectoryCommand = (command: string, directory: IETLTaskDirectory) => {
+      switch (command) {
+        case 'move-up':
+          moveDirectory(directory, -1);
+          break;
+        case 'move-down':
+          moveDirectory(directory, 1);
+          break;
+        case 'delete':
+          deleteDirectory(directory);
+          break;
+        default:
+          break;
+      }
+    };
+
     const moveDialogVisible = ref(false);
     const moveDashboard: Ref<AnalysisDashboard | null> = ref(null);
     const moveTargetDirectoryId: Ref<string | null> = ref(null);
@@ -420,6 +437,7 @@ export default defineComponent({
       showAddDirectoryDialog,
       showEditDirectoryDialog,
       saveDirectory,
+      handleDirectoryCommand,
       deleteDirectory,
       canMoveDirectory,
       moveDirectory,

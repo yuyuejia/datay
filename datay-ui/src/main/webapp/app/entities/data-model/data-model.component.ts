@@ -958,6 +958,23 @@ export default defineComponent({
       deleteDialogVisible.value = true;
     };
 
+    /** 目录节点「更多」下拉：上移 / 下移 / 删除。 */
+    const handleDirectoryCommand = (command: string, node: TreeNode) => {
+      switch (command) {
+        case 'move-up':
+          moveDirectory(node.data, -1);
+          break;
+        case 'move-down':
+          moveDirectory(node.data, 1);
+          break;
+        case 'delete':
+          handleDeleteNode(node);
+          break;
+        default:
+          break;
+      }
+    };
+
     const prepareRemove = (model: IDataModel) => {
       deleteTarget.value = { id: model.id, label: model.name, type: "model" };
       deleteType.value = "model";
@@ -1099,6 +1116,7 @@ export default defineComponent({
       showAddModelDialog,
       canMoveDirectory,
       moveDirectory,
+      handleDirectoryCommand,
       handleDeleteNode,
       prepareRemove,
       confirmDelete,
