@@ -35,7 +35,7 @@
   position: relative;
   display: flex;
   align-items: stretch;
-  height: 40px;
+  height: 32px;
   padding: 0 16px;
   background: #fff;
   user-select: none;
@@ -153,8 +153,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 4px;
   color: #57657a;
   cursor: pointer;

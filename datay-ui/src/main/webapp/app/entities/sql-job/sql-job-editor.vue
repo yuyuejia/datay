@@ -414,6 +414,7 @@
 }
 
 .result-tabs {
+  --el-tabs-header-height: 32px;
   flex: 1;
   display: flex;
   flex-direction: column;
