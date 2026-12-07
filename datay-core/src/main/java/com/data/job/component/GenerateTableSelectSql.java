@@ -74,7 +74,7 @@ public class GenerateTableSelectSql extends FlowComponent {
                 }
 
                 // 获取完整的表元数据（包含主键信息）
-                TableMeta fullTableMeta = DBUtils.getTableMetaData(conn, schema, tableName);
+                TableMeta fullTableMeta = DBUtils.getTableMetaData(datasource, conn, schema, tableName);
                 
                 // 生成select语句
                 List<String> selectSqlList = generateSelectSql(fullTableMeta, conn);
@@ -109,7 +109,7 @@ public class GenerateTableSelectSql extends FlowComponent {
                 tableName = tableName.trim();
                 if (!tableName.isEmpty()) {
                     try {
-                        TableMeta tableMeta = DBUtils.getTableMetaData(conn, schema, tableName);
+                        TableMeta tableMeta = DBUtils.getTableMetaData(datasource, conn, schema, tableName);
                         if (tableMeta != null) {
                             tableList.add(new TableMeta(tableName, tableMeta.columns()));
                             logInfo("找到指定表: " + tableName);

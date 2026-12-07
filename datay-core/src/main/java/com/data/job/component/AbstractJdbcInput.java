@@ -150,7 +150,7 @@ public abstract class AbstractJdbcInput extends FlowComponent {
                     TableReadTask task;
                     // 元数据/分区统计只用短连接，避免把连接一直占着；分区 SQL 执行时再单独获取连接。
                     try (Connection metaConn = getSourceConnection()) {
-                        srcTable = DBUtils.getTableMetaData(metaConn, sourceSchema, trimmedTable);
+                        srcTable = DBUtils.getTableMetaData(datasource, metaConn, sourceSchema, trimmedTable);
                         // 表结构元数据不包含表注释，补充后随 flowfile 传给输出组件，自动建表时才能保留表注释
                         String tableComment = DBUtils.getTableComment(metaConn, null, sourceSchema, trimmedTable);
                         if (tableComment != null && !tableComment.isBlank()) {
