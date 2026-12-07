@@ -58,10 +58,60 @@ public final class TablePartitionPlanner {
     }
 
     /**
+     * 查询分区列的统计信息：最小值、最大值和满足条件的行数。
+     *
+     * @param conn           数据库连接
+     * @param qualifiedTable 已带 schema 的表名
+     * @param columnName     分区列
+     * @param condition      统计条件（如 where / 增量条件），为空时统计整表
+     * @return 统计信息；查询失败或无结果时返回 {@code null}
+     */
+    public static Stats queryStats(Connection conn, String qualifiedTable, String columnName, String condition)
+            throws SQLException {
+        StringBuilder sql = new StringBuilder();
+        sql.append("SELECT MIN(").append(columnName).append("), MAX(").append(columnName)
+            .append("), COUNT(*) FROM ").append(qualifiedTable);
+        if (condition != null && !condition.trim().isEmpty()) {
+            sql.append(" WHERE ").append(condition);
+        }
+        try (PreparedStatement stmt = conn.prepareStatement(sql.toString());
+             ResultSet rs = stmt.executeQuery()) {
+            if (rs.next()) {
+                return new Stats(rs.getObject(1), rs.getObject(2), rs.getLong(3));
+            }
+        }
+        return null;
+    }
+
+    /**
      * 判断列类型是否支持分区。
      */
     public static boolean supports(ColumnMeta column) {
         return column != null && (isNumericType(column.getType()) || isStringType(column.getType()));
+    }
+
+    /**
+     * 按行数和每分区行数生成分区方案。
+     *
+     * <p>分区数 = {@code ceil(rowCount / splitSize)}；行数不超过一个分区、或无法生成有效区间时返回空方案。</p>
+     *
+     * @param column    分区列
+     * @param minValue  分区列最小值
+     * @param maxValue  分区列最大值
+     * @param rowCount  待读取行数
+     * @param splitSize 每个分区的目标行数
+     * @return 分区方案；不需要或不可分区时返回空方案
+     */
+    public static Plan planByRowCount(ColumnMeta column, Object minValue, Object maxValue,
+                                      long rowCount, int splitSize) {
+        if (column == null || minValue == null || maxValue == null || rowCount <= 0 || splitSize <= 0) {
+            return Plan.empty();
+        }
+        long partitionCount = rowCount / splitSize + (rowCount % splitSize == 0 ? 0 : 1);
+        if (partitionCount <= 1) {
+            return Plan.empty();
+        }
+        return plan(column, minValue, maxValue, (int) Math.min(Integer.MAX_VALUE, partitionCount));
     }
 
     /**
@@ -131,10 +181,10 @@ public final class TablePartitionPlanner {
             return Plan.empty();
         }
 
-        // 实际分区数不超过区间大小，避免生成大量空区间
+        // 实际分区数不超过区间可容纳的整数个数，避免生成大量空区间；range 为 2 时可容纳 1、2、3 三个整数
         int count = partitionCount;
         if (range.compareTo(BigDecimal.valueOf(partitionCount)) < 0) {
-            count = Math.max(1, range.intValue());
+            count = Math.max(1, range.intValue() + 1);
         }
         BigDecimal partitionSize = range.divide(BigDecimal.valueOf(count), 0, RoundingMode.FLOOR);
         if (partitionSize.signum() <= 0) {
@@ -239,6 +289,39 @@ public final class TablePartitionPlanner {
 
     private static String quote(String text) {
         return "'" + text + "'";
+    }
+
+    /**
+     * 分区列统计信息。
+     */
+    public static final class Stats {
+
+        private final Object min;
+        private final Object max;
+        private final long count;
+
+        public Stats(Object min, Object max, long count) {
+            this.min = min;
+            this.max = max;
+            this.count = count;
+        }
+
+        public Object getMin() {
+            return min;
+        }
+
+        public Object getMax() {
+            return max;
+        }
+
+        public long getCount() {
+            return count;
+        }
+
+        public boolean hasRange() {
+            return min != null && max != null
+                && !min.toString().isEmpty() && !max.toString().isEmpty();
+        }
     }
 
     /**

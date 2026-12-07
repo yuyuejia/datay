@@ -8,6 +8,8 @@ import com.data.job.DatasourceInfo;
 import com.data.job.FlowFile;
 import com.data.metadata.TableMeta;
 import com.data.metadata.util.DBUtils;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -23,6 +25,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -64,12 +68,13 @@ class StreamJdbcInputPartitionIntegrationTest extends ComponentTestBase {
         input.setTable(table);
         input.setIncrColumn("id");
         input.setParallelism(4);
+        input.setSplitSize(25);
 
         runWorkers(input, 4);
 
         assertEquals(TOTAL_ROWS, input.ids.size(), "4 个线程读取行数之和应等于总行数");
         assertEquals(TOTAL_ROWS, new HashSet<>(input.ids).size(), "主键不应重复");
-        assertEquals(4, input.queries.size(), "每个线程应各执行一次查询");
+        assertEquals(4, input.queries.size(), "100 行按 splitSize=25 应生成 4 个分区查询");
         input.queries.forEach(sql -> assertTrue(sql.contains("id >="), "分区 SQL 应包含区间条件: " + sql));
 
         Object lastIncrValue = input.getLastIncrValue(table);
@@ -88,6 +93,7 @@ class StreamJdbcInputPartitionIntegrationTest extends ComponentTestBase {
         input.setSchema(SCHEMA);
         input.setTable(table);
         input.setParallelism(4);
+        input.setSplitSize(25);
 
         runWorkers(input, 4);
 
@@ -95,6 +101,28 @@ class StreamJdbcInputPartitionIntegrationTest extends ComponentTestBase {
         assertEquals(TOTAL_ROWS, new HashSet<>(input.ids).size(), "主键不应重复");
         assertEquals(4, input.queries.size(), "未配置增量字段时应自动使用单列主键分区");
         input.queries.forEach(sql -> assertTrue(sql.contains("id >="), "分区 SQL 应包含区间条件: " + sql));
+    }
+
+    @Test
+    void eachPartitionAcquiresAndClosesItsOwnConnection() throws Exception {
+        String table = "partition_orders_conn";
+        prepareTable(table);
+
+        CapturingStreamJdbcInput input = new CapturingStreamJdbcInput();
+        initComponent(input, "partition-conn-input", "StreamJdbcInput");
+        input.setDatasource(datasource);
+        input.setSchema(SCHEMA);
+        input.setTable(table);
+        input.setParallelism(1);
+        input.setSplitSize(25);
+
+        runWorkers(input, 1);
+
+        assertEquals(4, input.queries.size(), "100 行按 splitSize=25 应生成 4 个分区查询");
+        assertEquals(5, input.connectionAcquisitions.get(),
+            "单表 4 个分区应获取 1 次元数据连接 + 4 次分区连接");
+        assertEquals(input.connectionAcquisitions.get(), input.connectionCloses.get(),
+            "所有源端连接都应在使用后关闭，避免连接长期占用");
     }
 
     @Test
@@ -109,6 +137,7 @@ class StreamJdbcInputPartitionIntegrationTest extends ComponentTestBase {
         input.setTable(table);
         input.setIncrColumn("update_time");
         input.setParallelism(4);
+        input.setSplitSize(25);
 
         runWorkers(input, 4);
 
@@ -137,12 +166,13 @@ class StreamJdbcInputPartitionIntegrationTest extends ComponentTestBase {
         input.setSchema(SCHEMA);
         input.setTable(table);
         input.setParallelism(4);
+        input.setSplitSize(25);
 
         runWorkers(input, 4);
 
         assertEquals(TOTAL_ROWS, input.ids.size());
         assertEquals(TOTAL_ROWS, new HashSet<>(input.ids).size());
-        assertEquals(1, input.queries.size(), "没有可用分区字段时单表只应由一个线程读取");
+        assertEquals(1, input.queries.size(), "没有可用主键时整表只作为一个分区读取");
     }
 
     private void runWorkers(CapturingStreamJdbcInput input, int workers) throws Exception {
@@ -224,20 +254,40 @@ class StreamJdbcInputPartitionIntegrationTest extends ComponentTestBase {
 
         private final List<String> queries = new ArrayList<>();
         private final List<Integer> ids = new ArrayList<>();
+        private final AtomicInteger connectionAcquisitions = new AtomicInteger();
+        private final AtomicInteger connectionCloses = new AtomicInteger();
 
         @Override
-        protected String buildQuery(TableMeta srcTable, String tableIncrColumn, FlowFile flowFile) {
-            String sql = super.buildQuery(srcTable, tableIncrColumn, flowFile);
-            addQuery(sql);
-            return sql;
+        protected Connection getSourceConnection() throws SQLException {
+            connectionAcquisitions.incrementAndGet();
+            return countClose(super.getSourceConnection());
+        }
+
+        /**
+         * 包装连接以便统计 close 次数；close 仍然委托给连接池，不会影响连接复用。
+         */
+        private Connection countClose(Connection delegate) {
+            AtomicBoolean closed = new AtomicBoolean();
+            return (Connection) Proxy.newProxyInstance(
+                Connection.class.getClassLoader(),
+                new Class<?>[]{Connection.class},
+                (proxy, method, args) -> {
+                    if ("close".equals(method.getName()) && closed.compareAndSet(false, true)) {
+                        connectionCloses.incrementAndGet();
+                    }
+                    try {
+                        return method.invoke(delegate, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
         }
 
         @Override
-        protected String buildQuery(TableMeta srcTable, String tableIncrColumn, FlowFile flowFile,
-                                    String partitionPredicate) {
-            String sql = super.buildQuery(srcTable, tableIncrColumn, flowFile, partitionPredicate);
-            addQuery(sql);
-            return sql;
+        protected void migrateDataByQuery(Connection srcConn, TableMeta srcTable, String tableIncrColumn,
+                                          String srcQuery) throws SQLException {
+            addQuery(srcQuery);
+            super.migrateDataByQuery(srcConn, srcTable, tableIncrColumn, srcQuery);
         }
 
         private synchronized void addQuery(String sql) {

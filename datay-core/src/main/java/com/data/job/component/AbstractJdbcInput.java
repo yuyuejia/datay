@@ -30,7 +30,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -56,8 +59,14 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     // 流式读取配置
     protected static final int FETCH_SIZE = 10000;
 
+    // 默认每个分区的目标行数
+    protected static final int DEFAULT_SPLIT_SIZE = 100000;
+
     // 每个 FlowFile 承载的记录数；<= 0 表示未配置，回退为 maxRowsPerPartition 或 FETCH_SIZE
     protected int batchSize = 0;
+
+    // 每个分区的目标行数；<= 0 时回退默认值
+    protected int splitSize = DEFAULT_SPLIT_SIZE;
 
     // 兼容旧任务的每批行数配置；<= 0 表示未配置
     protected int maxRowsPerPartition = -1;
@@ -68,14 +77,11 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     // 本次运行启动时加载的历史增量水位，用于构建查询条件；运行期间不随读取推进
     protected final Map<String, Object> loadedIncrValues = new ConcurrentHashMap<>();
 
-    // 分区方案缓存，避免每个并发线程重复查询 MIN/MAX
-    private final Map<String, TablePartitionPlanner.Plan> partitionPlanCache = new ConcurrentHashMap<>();
-
-    // 每张表尚未完成的并发线程数，最后一个完成的线程负责落盘增量水位
-    private final Map<String, AtomicInteger> tablePendingWorkers = new ConcurrentHashMap<>();
-
     // 增量水位是否已加载：并发线程只加载一次，避免读到本次运行中途推进的水位
     private boolean incrStatusLoaded = false;
+
+    // 每张表的分区任务缓存：先生成全部区块查询 SQL，供所有并发线程共享消费
+    private final Map<String, TableReadTask> tableReadTasks = new ConcurrentHashMap<>();
 
     // 任一并发线程读取失败时，禁止推进增量水位
     private volatile boolean partitionReadFailed = false;
@@ -132,56 +138,45 @@ public abstract class AbstractJdbcInput extends FlowComponent {
         // 加载增量同步状态
         loadIncrStatus(incrColumns);
 
-        try (Connection srcConn = getSourceConnection()) {
+        try {
             beforeProcess();
             try {
                 String sourceDBType = DBUtils.getDBType(datasource.getType(), datasource.getUrl());
-                for (int tableIndex = 0; tableIndex < tables.size(); tableIndex++) {
-                    String tableName = tables.get(tableIndex);
+                for (String tableName : tables) {
+                    String trimmedTable = tableName.trim();
                     String sourceSchema = resolveSchema();
-                    TableMeta srcTable = DBUtils.getTableMetaData(srcConn, sourceSchema, tableName.trim());
-                    // 表结构元数据不包含表注释，补充后随 flowfile 传给输出组件，自动建表时才能保留表注释
-                    String tableComment = DBUtils.getTableComment(srcConn, null, sourceSchema, tableName.trim());
-                    if (tableComment != null && !tableComment.isBlank()) {
-                        srcTable.setComment(tableComment);
-                    }
-                    srcTable.setDbType(sourceDBType);
 
-                    String tableIncrColumn = incrColumns.get(tableName.trim());
-                    boolean success = false;
-                    try {
+                    TableMeta srcTable;
+                    TableReadTask task;
+                    // 元数据/分区统计只用短连接，避免把连接一直占着；分区 SQL 执行时再单独获取连接。
+                    try (Connection metaConn = getSourceConnection()) {
+                        srcTable = DBUtils.getTableMetaData(metaConn, sourceSchema, trimmedTable);
+                        // 表结构元数据不包含表注释，补充后随 flowfile 传给输出组件，自动建表时才能保留表注释
+                        String tableComment = DBUtils.getTableComment(metaConn, null, sourceSchema, trimmedTable);
+                        if (tableComment != null && !tableComment.isBlank()) {
+                            srcTable.setComment(tableComment);
+                        }
+                        srcTable.setDbType(sourceDBType);
+
+                        String tableIncrColumn = incrColumns.get(trimmedTable);
+
                         // 调试模式仅保留 0 号线程采样，避免并发线程重复采样
                         if (isDebugMode() && getParallelism() > 1 && getWorkerIndex() != 0) {
-                            logInfo("调试模式：当前线程 " + getWorkerIndex() + " 不参与采样，表 " + tableName);
-                            success = true;
+                            logInfo("调试模式：当前线程 " + getWorkerIndex() + " 不参与采样，表 " + trimmedTable);
                             continue;
                         }
-                        TablePartitionPlanner.Plan plan = resolvePartitionPlan(srcConn, srcTable, tableIncrColumn);
-                        if (plan.isPartitionable()) {
-                            String partitionPredicate = plan.predicate(getWorkerIndex());
-                            if (partitionPredicate == null) {
-                                logInfo("表 " + tableName + " 实际分区数 " + plan.size()
-                                    + " 小于并发数 " + getParallelism()
-                                    + "，当前线程 " + getWorkerIndex() + " 没有对应分区，跳过");
-                                success = true;
-                                continue;
-                            }
-                            beforeMigrateTable(srcTable);
-                            migrateData(srcConn, srcTable, tableIncrColumn, flowFile, partitionPredicate);
-                        } else if (shouldHandleWholeTable(tableIndex)) {
-                            beforeMigrateTable(srcTable);
-                            migrateData(srcConn, srcTable, tableIncrColumn, flowFile);
-                        } else {
-                            logInfo("表 " + tableName + " 不可分区，由线程 "
-                                + (tableIndex % Math.max(1, getParallelism())) + " 读取，当前线程 "
-                                + getWorkerIndex() + " 跳过");
-                        }
-                        success = true;
+
+                        // 每张表只生成一次分区 SQL，所有并发线程共享同一个任务队列
+                        TableMeta tableMeta = srcTable;
+                        task = tableReadTasks.computeIfAbsent(
+                            trimmedTable, key -> buildTableReadTask(metaConn, tableMeta, tableIncrColumn, flowFile));
+                    }
+
+                    try {
+                        executePartitions(task);
                     } catch (SQLException e) {
-                        logInfo("处理表 " + tableName + " 时发生错误: " + e.getMessage());
+                        logInfo("处理表 " + trimmedTable + " 时发生错误: " + e.getMessage());
                         throw new RuntimeException("数据迁移失败", e);
-                    } finally {
-                        finishTable(srcTable, success);
                     }
                 }
             } finally {
@@ -202,59 +197,89 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     }
 
     /**
-     * 判断当前线程是否负责整表读取（表不可分区时的兜底：按表序号分发）。
+     * 消费当前表的分区队列：所有并发线程共享同一个队列，每次取一条分区 SQL 执行。
+     *
+     * <p>每个分区单独获取并关闭源端连接，避免一个连接被长时间占用（例如大表全量同步或
+     * 服务端/中间网络设备主动 reset 空闲连接）。连接池本身仍会复用底层连接，因此不会为
+     * 每个分区创建新的物理连接。</p>
      */
-    private boolean shouldHandleWholeTable(int tableIndex) {
-        int parallelism = Math.max(1, getParallelism());
-        return parallelism <= 1 || tableIndex % parallelism == getWorkerIndex();
+    private void executePartitions(TableReadTask task) throws SQLException {
+        String sql;
+        while ((sql = task.partitionSqls.poll()) != null) {
+            boolean success = false;
+            try (Connection partitionConn = getSourceConnection()) {
+                beforeMigrateTable(task.srcTable);
+                migrateDataByQuery(partitionConn, task.srcTable, task.tableIncrColumn, sql);
+                success = true;
+            } finally {
+                task.complete(success);
+            }
+        }
     }
 
     /**
-     * 解析当前表的分区方案。
-     * <p>并发数大于 1 时自动尝试分区，分区字段按默认策略选择：优先增量字段，其次单列主键；
-     * 并发数为 1、调试模式或没有可用分区字段时返回空方案（由调用方回退为普通查询 / 按表分发）。</p>
+     * 为单表生成分区查询 SQL。
+     *
+     * <p>有单列主键时按 {@code splitSize} 计算分区数并生成主键区间查询；没有可用主键时整表作为
+     * 一个分区。所有 SQL 只生成一次，供并发线程共享执行。</p>
      */
-    private TablePartitionPlanner.Plan resolvePartitionPlan(Connection conn, TableMeta srcTable, String tableIncrColumn) {
-        if (getParallelism() <= 1 || isDebugMode()) {
-            return TablePartitionPlanner.Plan.empty();
+    private TableReadTask buildTableReadTask(Connection conn, TableMeta srcTable, String tableIncrColumn,
+                                             FlowFile flowFile) {
+        String condition = buildCondition(srcTable, tableIncrColumn, flowFile);
+        List<String> queries = new ArrayList<>();
+
+        if (isDebugMode()) {
+            queries.add(buildSelectQuery(srcTable, condition, null));
+            return new TableReadTask(srcTable, tableIncrColumn, queries);
         }
-        ColumnMeta column = resolvePartitionColumn(srcTable, tableIncrColumn);
-        if (column == null) {
-            logInfo("表 " + srcTable.getTable() + " 没有可用的分区字段，使用普通查询");
-            return TablePartitionPlanner.Plan.empty();
+
+        ColumnMeta primaryKey = resolveSinglePrimaryKey(srcTable);
+        if (primaryKey == null) {
+            queries.add(buildSelectQuery(srcTable, condition, null));
+            logInfo("表 " + srcTable.getTable() + " 没有可用的单列主键，整表作为一个分区读取");
+            return new TableReadTask(srcTable, tableIncrColumn, queries);
         }
-        String qualifiedTable = qualifyTable(srcTable);
-        String cacheKey = qualifiedTable + "|" + column.getName() + "|" + getParallelism();
-        return partitionPlanCache.computeIfAbsent(cacheKey, key -> {
-            try {
-                Object[] minMax = TablePartitionPlanner.queryMinMax(conn, qualifiedTable, column.getName());
-                if (minMax == null) {
-                    logInfo("表 " + srcTable.getTable() + " 的分区字段 " + column.getName() + " 范围为空，使用普通查询");
-                    return TablePartitionPlanner.Plan.empty();
-                }
-                TablePartitionPlanner.Plan plan =
-                    TablePartitionPlanner.plan(column, minMax[0], minMax[1], getParallelism());
-                logInfo("表 " + srcTable.getTable() + " 使用字段 " + column.getName()
-                    + " 分区，范围 " + minMax[0] + " - " + minMax[1]
-                    + "，实际分区数 " + plan.size());
-                return plan;
-            } catch (SQLException e) {
-                logInfo("获取表 " + srcTable.getTable() + " 分区范围失败: " + e.getMessage());
-                return TablePartitionPlanner.Plan.empty();
+
+        int effectiveSplitSize = effectiveSplitSize();
+        TablePartitionPlanner.Stats stats = null;
+        try {
+            stats = TablePartitionPlanner.queryStats(
+                conn, qualifyTable(srcTable), primaryKey.getName(), condition);
+        } catch (SQLException e) {
+            logInfo("获取表 " + srcTable.getTable() + " 分区统计失败: " + e.getMessage() + "，整表读取");
+        }
+
+        if (stats == null || !stats.hasRange() || stats.getCount() <= 0
+            || stats.getCount() <= effectiveSplitSize) {
+            queries.add(buildSelectQuery(srcTable, condition, null));
+            if (stats != null) {
+                logInfo("表 " + srcTable.getTable() + " 待读取 " + stats.getCount()
+                    + " 行，不超过 splitSize " + effectiveSplitSize + "，整表读取");
             }
-        });
+            return new TableReadTask(srcTable, tableIncrColumn, queries);
+        }
+
+        TablePartitionPlanner.Plan plan = TablePartitionPlanner.planByRowCount(
+            primaryKey, stats.getMin(), stats.getMax(), stats.getCount(), effectiveSplitSize);
+        if (!plan.isPartitionable()) {
+            queries.add(buildSelectQuery(srcTable, condition, null));
+            logInfo("表 " + srcTable.getTable() + " 无法按主键生成有效区间，整表读取");
+            return new TableReadTask(srcTable, tableIncrColumn, queries);
+        }
+
+        for (int i = 0; i < plan.size(); i++) {
+            queries.add(buildSelectQuery(srcTable, condition, plan.predicate(i)));
+        }
+        logInfo("表 " + srcTable.getTable() + " 使用主键 " + primaryKey.getName()
+            + " 分区，待读取 " + stats.getCount() + " 行，splitSize " + effectiveSplitSize
+            + "，实际分区数 " + plan.size());
+        return new TableReadTask(srcTable, tableIncrColumn, queries);
     }
 
     /**
-     * 按默认策略选择分区字段：优先增量字段，其次单列主键；没有可用字段时返回 null。
+     * 选择单列主键作为分区字段；复合主键或类型不支持时返回 {@code null}。
      */
-    private ColumnMeta resolvePartitionColumn(TableMeta srcTable, String tableIncrColumn) {
-        if (tableIncrColumn != null && !tableIncrColumn.trim().isEmpty()) {
-            ColumnMeta incr = findColumn(srcTable, tableIncrColumn.trim());
-            if (incr != null && TablePartitionPlanner.supports(incr)) {
-                return incr;
-            }
-        }
+    private ColumnMeta resolveSinglePrimaryKey(TableMeta srcTable) {
         List<ColumnMeta> primaryKeys = new ArrayList<>();
         for (ColumnMeta column : srcTable.columns()) {
             if (column.isPrimaryKey()) {
@@ -267,21 +292,38 @@ public abstract class AbstractJdbcInput extends FlowComponent {
         return null;
     }
 
-    private ColumnMeta findColumn(TableMeta table, String columnName) {
-        for (ColumnMeta column : table.columns()) {
-            if (column.getName() != null && column.getName().equalsIgnoreCase(columnName)) {
-                return column;
+    /**
+     * 单表分区任务：保存整表所有分区 SQL 和完成计数，供多个并发线程共享消费。
+     */
+    private final class TableReadTask {
+
+        private final TableMeta srcTable;
+        private final String tableIncrColumn;
+        private final Queue<String> partitionSqls;
+        private final AtomicInteger remaining;
+        private final AtomicBoolean failed = new AtomicBoolean(false);
+
+        private TableReadTask(TableMeta srcTable, String tableIncrColumn, List<String> queries) {
+            this.srcTable = srcTable;
+            this.tableIncrColumn = tableIncrColumn;
+            this.partitionSqls = new ConcurrentLinkedQueue<>(queries);
+            this.remaining = new AtomicInteger(queries.size());
+        }
+
+        /**
+         * 一条分区 SQL 执行完成后调用；最后一个分区完成时统一持久化该表的增量水位。
+         */
+        private void complete(boolean success) {
+            if (!success) {
+                failed.set(true);
+                partitionReadFailed = true;
+            }
+            if (remaining.decrementAndGet() == 0) {
+                if (!failed.get() && !partitionReadFailed) {
+                    persistTableStatus(srcTable);
+                }
             }
         }
-        return null;
-    }
-
-    private String qualifyTable(TableMeta table) {
-        String tableSchema = table.getSchema();
-        if (tableSchema == null || tableSchema.trim().isEmpty()) {
-            tableSchema = resolveSchema();
-        }
-        return qualifiedTableName(tableSchema, table.getTable());
     }
 
     /**
@@ -326,28 +368,12 @@ public abstract class AbstractJdbcInput extends FlowComponent {
         return converter == null ? tableName : converter.quoteIdentifier(tableName);
     }
 
-    /**
-     * 当前线程处理完一张表后调用：等所有并发线程都完成后，由最后一个线程落盘增量水位。
-     */
-    private void finishTable(TableMeta srcTable, boolean success) {
-        if (!success) {
-            partitionReadFailed = true;
+    private String qualifyTable(TableMeta table) {
+        String tableSchema = table.getSchema();
+        if (tableSchema == null || tableSchema.trim().isEmpty()) {
+            tableSchema = resolveSchema();
         }
-        int parallelism = Math.max(1, getParallelism());
-        if (parallelism <= 1) {
-            if (success) {
-                persistTableStatus(srcTable);
-            }
-            return;
-        }
-        AtomicInteger pending = tablePendingWorkers.computeIfAbsent(
-            srcTable.getTable(), key -> new AtomicInteger(parallelism));
-        if (pending.decrementAndGet() == 0) {
-            tablePendingWorkers.remove(srcTable.getTable(), pending);
-            if (!partitionReadFailed) {
-                persistTableStatus(srcTable);
-            }
-        }
+        return qualifiedTableName(tableSchema, table.getTable());
     }
 
     private void persistTableStatus(TableMeta srcTable) {
@@ -490,6 +516,14 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     protected void migrateData(Connection srcConn, TableMeta srcTable, String tableIncrColumn, FlowFile flowFile,
                                String partitionPredicate) throws SQLException {
         String srcQuery = buildQuery(srcTable, tableIncrColumn, flowFile, partitionPredicate);
+        migrateDataByQuery(srcConn, srcTable, tableIncrColumn, srcQuery);
+    }
+
+    /**
+     * 执行一条已经生成好的查询 SQL，并流式读取、分批交给子类处理。
+     */
+    protected void migrateDataByQuery(Connection srcConn, TableMeta srcTable, String tableIncrColumn,
+                                      String srcQuery) throws SQLException {
         logInfo("执行查询: " + srcQuery);
 
         try (Statement srcStmt = DBUtils.createStreamStatement(srcTable.getDbType(), srcConn);
@@ -738,6 +772,53 @@ public abstract class AbstractJdbcInput extends FlowComponent {
      * @param partitionPredicate 当前线程负责的分区谓词，为 {@code null} 时不追加分区条件
      */
     protected String buildQuery(TableMeta srcTable, String tableIncrColumn, FlowFile flowFile, String partitionPredicate) {
+        String condition = buildCondition(srcTable, tableIncrColumn, flowFile);
+        return buildSelectQuery(srcTable, condition, partitionPredicate);
+    }
+
+    /**
+     * 构建 where + 增量条件（不含分区谓词）。
+     *
+     * <p>分区统计和所有分区 SQL 复用同一个条件，避免动态参数（如 {@code #{NOW}}）在多次调用间漂移。</p>
+     *
+     * @return 条件 SQL；没有条件时返回 {@code null}
+     */
+    protected String buildCondition(TableMeta srcTable, String tableIncrColumn, FlowFile flowFile) {
+        StringBuilder condition = new StringBuilder();
+
+        // 处理 where 条件，支持 ${ytenantid} 以及 ${attr:属性名}、${属性名}、${FLOW_FILE_DATA}、#{...} 等动态参数
+        String processedWhere = resolveWhere(where, flowFile);
+        if (processedWhere != null && !processedWhere.trim().isEmpty()) {
+            condition.append(processedWhere);
+        }
+
+        // 如果增量字段不为空，添加增量条件
+        if (tableIncrColumn != null && !tableIncrColumn.trim().isEmpty()) {
+            Object lastIncrValue = loadedIncrValues.get(srcTable.getTable());
+            if (lastIncrValue != null) {
+                if (condition.length() > 0) {
+                    condition.append(" AND ");
+                }
+                // 如果上次有保存的增量值，查询大于该值的记录
+                if (lastIncrValue instanceof String) {
+                    condition.append(tableIncrColumn).append(" > '").append(lastIncrValue).append("'");
+                } else {
+                    condition.append(tableIncrColumn).append(" > ").append(lastIncrValue);
+                }
+                logInfo("表 " + srcTable.getTable() + " 使用增量同步，查询条件: " + tableIncrColumn + " > " + lastIncrValue);
+            } else {
+                // 第一次执行，查询所有记录
+                logInfo("表 " + srcTable.getTable() + " 首次增量同步，查询所有记录");
+            }
+        }
+
+        return condition.length() == 0 ? null : condition.toString();
+    }
+
+    /**
+     * 根据基础条件和分区谓词生成最终 SELECT 语句。
+     */
+    protected String buildSelectQuery(TableMeta srcTable, String condition, String partitionPredicate) {
         StringBuilder query = new StringBuilder();
         query.append("SELECT * FROM ");
         String tableSchema = srcTable.getSchema();
@@ -746,35 +827,12 @@ public abstract class AbstractJdbcInput extends FlowComponent {
         }
         query.append(qualifiedTableName(tableSchema, srcTable.getTable()));
 
-        boolean hasCondition = false;
-
-        // 处理 where 条件，支持 ${ytenantid} 以及 ${attr:属性名}、${属性名}、${FLOW_FILE_DATA}、#{...} 等动态参数
-        String processedWhere = resolveWhere(where, flowFile);
-        if (processedWhere != null && !processedWhere.trim().isEmpty()) {
-            query.append(" WHERE ").append(processedWhere);
-            hasCondition = true;
+        boolean hasCondition = condition != null && !condition.trim().isEmpty();
+        if (hasCondition) {
+            query.append(" WHERE ").append(condition);
         }
 
-        // 如果增量字段不为空，添加增量条件
-        if (tableIncrColumn != null && !tableIncrColumn.trim().isEmpty()) {
-            Object lastIncrValue = loadedIncrValues.get(srcTable.getTable());
-            if (lastIncrValue != null) {
-                query.append(hasCondition ? " AND " : " WHERE ");
-                // 如果上次有保存的增量值，查询大于该值的记录
-                if (lastIncrValue instanceof String) {
-                    query.append(tableIncrColumn).append(" > '").append(lastIncrValue).append("'");
-                } else {
-                    query.append(tableIncrColumn).append(" > ").append(lastIncrValue);
-                }
-                hasCondition = true;
-                logInfo("表 " + srcTable.getTable() + " 使用增量同步，查询条件: " + tableIncrColumn + " > " + lastIncrValue);
-            } else {
-                // 第一次执行，查询所有记录
-                logInfo("表 " + srcTable.getTable() + " 首次增量同步，查询所有记录");
-            }
-        }
-
-        // 追加当前线程负责的分区条件
+        // 追加当前分区条件
         if (partitionPredicate != null && !partitionPredicate.trim().isEmpty()) {
             query.append(hasCondition ? " AND " : " WHERE ");
             query.append("(").append(partitionPredicate).append(")");
@@ -866,6 +924,32 @@ public abstract class AbstractJdbcInput extends FlowComponent {
             setBatchSize(Integer.parseInt(batchSize.trim()));
         } catch (NumberFormatException e) {
             this.batchSize = FETCH_SIZE;
+        }
+    }
+
+    /**
+     * 当前生效的每个分区目标行数。
+     */
+    protected int effectiveSplitSize() {
+        return splitSize > 0 ? splitSize : DEFAULT_SPLIT_SIZE;
+    }
+
+    public int getSplitSize() {
+        return effectiveSplitSize();
+    }
+
+    public void setSplitSize(int splitSize) {
+        this.splitSize = splitSize > 0 ? splitSize : DEFAULT_SPLIT_SIZE;
+    }
+
+    public void setSplitSize(String splitSize) {
+        if (splitSize == null || splitSize.trim().isEmpty()) {
+            return;
+        }
+        try {
+            setSplitSize(Integer.parseInt(splitSize.trim()));
+        } catch (NumberFormatException e) {
+            this.splitSize = DEFAULT_SPLIT_SIZE;
         }
     }
 

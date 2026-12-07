@@ -22,7 +22,7 @@
           @selected="handleTablesSelected"
         />
         <small class="form-text text-muted"> 不选择任何表时，表示同步该 schema 下的所有表 </small>
-        <small class="form-text text-muted"> 并发数大于 1 时自动按增量字段或单列主键分区；没有可用字段时整表读取 </small>
+        <small class="form-text text-muted"> 自动按单列主键分区；没有主键时整表作为一个分区；并发数大于 1 时多个线程共享分区查询 </small>
       </el-form-item>
       <el-form-item label="同步模式">
         <el-select id="syncMode" name="syncMode" v-model="formData.syncMode">
@@ -57,18 +57,34 @@
         />
         <small class="form-text text-muted">支持 ${attr:属性名}、${属性名}、#{...} 等动态参数；字符串和日期需要自行加引号</small>
       </el-form-item>
-      <el-form-item label="每批行数">
-        <el-input-number
-          id="batchSize"
-          name="batchSize"
-          :controls="false"
-          v-model="formData.batchSize"
-          :min="1"
-          :step="1000"
-          controls-position="right"
-        />
-        <small class="form-text text-muted"> 每个 FlowFile 承载的记录数，默认 10000；调小可降低单批内存占用并让下游更早处理 </small>
-      </el-form-item>
+      <el-collapse>
+        <el-collapse-item title="高级配置" name="advanced">
+          <el-form-item label="每批行数">
+            <el-input-number
+              id="batchSize"
+              name="batchSize"
+              :controls="false"
+              v-model="formData.batchSize"
+              :min="1"
+              :step="1000"
+              controls-position="right"
+            />
+            <small class="form-text text-muted"> 每个 FlowFile 承载的记录数，默认 10000；调小可降低单批内存占用并让下游更早处理 </small>
+          </el-form-item>
+          <el-form-item label="分区大小">
+            <el-input-number
+              id="splitSize"
+              name="splitSize"
+              :controls="false"
+              v-model="formData.splitSize"
+              :min="1"
+              :step="10000"
+              controls-position="right"
+            />
+            <small class="form-text text-muted"> 每个分区目标行数，默认 100000；按单列主键切分，没有主键时整表作为一个分区 </small>
+          </el-form-item>
+        </el-collapse-item>
+      </el-collapse>
     </div>
   </el-form>
 </template>
@@ -130,6 +146,11 @@ const initBatchSize = () => {
   return Number.isFinite(value) && value > 0 ? value : 10000;
 };
 
+const initSplitSize = () => {
+  const value = Number(props.node?.data?.config?.splitSize);
+  return Number.isFinite(value) && value > 0 ? value : 100000;
+};
+
 const formData = reactive({
   sourceId: props.node?.data?.config?.sourceId,
   schema: props.node?.data?.config?.schema,
@@ -138,6 +159,7 @@ const formData = reactive({
   syncMode: Object.keys(incrColumns).length > 0 ? 'incremental' : 'full',
   where: props.node?.data?.config?.where,
   batchSize: initBatchSize(),
+  splitSize: initSplitSize(),
 });
 
 // 表选择变化时重新挂载选择器，保证弹窗中的勾选状态与已选表一致
@@ -177,6 +199,10 @@ const saveConfig = async () => {
     ElMessage.error('每批行数必须大于 0');
     return;
   }
+  if (!formData.splitSize || formData.splitSize < 1) {
+    ElMessage.error('分区大小必须大于 0');
+    return;
+  }
 
   const tableStr = formData.tables.map(item => item.table).join(',');
 
@@ -205,6 +231,7 @@ const saveConfig = async () => {
     where: formData.where,
     incrColumn,
     batchSize: formData.batchSize,
+    splitSize: formData.splitSize,
   });
 };
 

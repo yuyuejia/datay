@@ -29,13 +29,14 @@ class TablePartitionPlannerTest {
     }
 
     @Test
-    void numericPlanShrinksWhenRangeSmallerThanPartitionCount() {
+    void numericPlanUsesAtMostOnePartitionPerIntegerValue() {
         ColumnMeta column = new ColumnMeta("id", "BIGINT");
         TablePartitionPlanner.Plan plan = TablePartitionPlanner.plan(column, 1, 3, 5);
 
-        assertEquals(2, plan.size());
+        assertEquals(3, plan.size());
         assertEquals("id >= 1 AND id < 2", plan.predicate(0));
-        assertEquals("id >= 2 AND id <= 3", plan.predicate(1));
+        assertEquals("id >= 2 AND id < 3", plan.predicate(1));
+        assertEquals("id >= 3 AND id <= 3", plan.predicate(2));
     }
 
     @Test
@@ -78,5 +79,24 @@ class TablePartitionPlannerTest {
         assertTrue(TablePartitionPlanner.supports(new ColumnMeta("id", "DECIMAL(18,2)")));
         assertTrue(TablePartitionPlanner.supports(new ColumnMeta("id", "VARCHAR(64)")));
         assertTrue(TablePartitionPlanner.supports(new ColumnMeta("id", "CHAR(2)")));
+    }
+
+    @Test
+    void planByRowCountUsesCeilOfRowsAndSplitSize() {
+        ColumnMeta column = new ColumnMeta("id", "INT");
+
+        TablePartitionPlanner.Plan plan = TablePartitionPlanner.planByRowCount(column, 1, 100, 100, 25);
+
+        assertTrue(plan.isPartitionable());
+        assertEquals(4, plan.size(), "100 行按 splitSize=25 应切成 4 个分区");
+    }
+
+    @Test
+    void planByRowCountKeepsSinglePartitionWhenRowsFit() {
+        ColumnMeta column = new ColumnMeta("id", "INT");
+
+        assertFalse(TablePartitionPlanner.planByRowCount(column, 1, 100, 100, 100).isPartitionable());
+        assertFalse(TablePartitionPlanner.planByRowCount(column, 1, 100, 99, 100).isPartitionable());
+        assertFalse(TablePartitionPlanner.planByRowCount(column, 1, 100, 0, 100).isPartitionable());
     }
 }

@@ -285,11 +285,10 @@ class StreamJdbcInputDebugLimitIntegrationTest extends ComponentTestBase {
         private final List<JSONObject> records = new ArrayList<>();
 
         @Override
-        protected String buildQuery(TableMeta srcTable, String tableIncrColumn, FlowFile flowFile,
-                                    String partitionPredicate) {
-            String sql = super.buildQuery(srcTable, tableIncrColumn, flowFile, partitionPredicate);
-            queries.add(sql);
-            return sql;
+        protected void migrateDataByQuery(Connection srcConn, TableMeta srcTable, String tableIncrColumn,
+                                          String srcQuery) throws SQLException {
+            queries.add(srcQuery);
+            super.migrateDataByQuery(srcConn, srcTable, tableIncrColumn, srcQuery);
         }
 
         @Override

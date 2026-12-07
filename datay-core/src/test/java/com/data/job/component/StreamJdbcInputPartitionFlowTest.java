@@ -53,7 +53,7 @@ class StreamJdbcInputPartitionFlowTest {
             dwUrl,
             "orders",
             "4",
-            "\"incrColumn\":\"id\",",
+            "\"incrColumn\":\"id\",\"splitSize\":25,",
             "overwrite"
         );
 
@@ -127,8 +127,8 @@ class StreamJdbcInputPartitionFlowTest {
 
         createTable(srcUrl, "orders", 1, 500, true);
 
-        // parallelism=1：不启用分区，整表顺序读取；append 便于二次运行校验增量水位
-        String job = jobJson(srcUrl, dwUrl, "orders", "1", "\"incrColumn\":\"id\",", "append");
+        // parallelism=1：不启用并发分区，但会按 splitSize 顺序执行多个分区查询；append 便于二次运行校验增量水位
+        String job = jobJson(srcUrl, dwUrl, "orders", "1", "\"incrColumn\":\"id\",\"splitSize\":100,", "append");
 
         InMemoryStatusStorage statusStorage = new InMemoryStatusStorage();
         String jobCode = "test-single-thread-" + System.nanoTime();
@@ -215,7 +215,7 @@ class StreamJdbcInputPartitionFlowTest {
             dwUrl,
             "orders",
             "4",
-            "\"incrColumn\":\"id\",",
+            "\"incrColumn\":\"id\",\"splitSize\":100,",
             "append"
         );
 
@@ -248,7 +248,7 @@ class StreamJdbcInputPartitionFlowTest {
         createTableWithTimestamp(srcUrl, "orders_time", 1, 500, LocalDateTime.of(2026, 1, 1, 0, 0, 0));
 
         // 时间字段作为增量字段，多线程下应回退到单列主键分区，增量条件仍按时间字段过滤
-        String job = jobJson(srcUrl, dwUrl, "orders_time", "4", "\"incrColumn\":\"update_time\",", "append");
+        String job = jobJson(srcUrl, dwUrl, "orders_time", "4", "\"incrColumn\":\"update_time\",\"splitSize\":100,", "append");
 
         InMemoryStatusStorage statusStorage = new InMemoryStatusStorage();
         String jobCode = "test-time-incr-" + System.nanoTime();
