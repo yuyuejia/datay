@@ -74,7 +74,8 @@ export function getSqlEditorDialect(type?: string | null): SqlEditorDialect {
     normalized.includes('POLARIS') ||
     normalized.includes('GREENPLUM') ||
     normalized.includes('YMATRIX') ||
-    normalized.includes('KINGBASE')
+    normalized.includes('KINGBASE') ||
+    normalized.includes('TRINO')
   ) {
     return 'postgresql';
   }

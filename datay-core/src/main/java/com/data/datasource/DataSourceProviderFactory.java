@@ -25,6 +25,7 @@ import com.data.datasource.provider.SqliteDataSourceProvider;
 import com.data.datasource.provider.StarRocksDataSourceProvider;
 import com.data.datasource.provider.TdengineDataSourceProvider;
 import com.data.datasource.provider.TidbDataSourceProvider;
+import com.data.datasource.provider.TrinoDataSourceProvider;
 import com.data.datasource.provider.YMatrixDataSourceProvider;
 import com.data.datasource.provider.elasticsearch.ElasticsearchDataSourceProvider;
 import com.data.datasource.provider.influxdb.InfluxDbDataSourceProvider;
@@ -104,6 +105,7 @@ public final class DataSourceProviderFactory {
         register(new KingbaseDataSourceProvider());
         register(new HanaDataSourceProvider());
         register(new TdengineDataSourceProvider());
+        register(new TrinoDataSourceProvider());
         register(new ElasticsearchDataSourceProvider());
         register(new MongoDataSourceProvider());
         register(new InfluxDbDataSourceProvider());

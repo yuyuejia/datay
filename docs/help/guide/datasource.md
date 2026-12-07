@@ -52,7 +52,7 @@
 | --- | --- |
 | 关系型数据库 | MySQL、Oracle、PostgreSQL、SQL Server、MariaDB、人大金仓 KingbaseES、SAP HANA |
 | 时序数据库 | TDengine |
-| 分析数据库 | DuckDB、Doris、ClickHouse、GreenPlum、YMatrix |
+| 分析数据库 | DuckDB、Doris、ClickHouse、GreenPlum、YMatrix、Trino |
 | 数据湖 | DuckLake、Apache Polaris（Iceberg REST Catalog） |
 | 文件系统 | 本地文件、MinIO 对象存储 |
 | 缓存 / KV | Redis |
@@ -94,7 +94,7 @@ TDengine 是一种时序数据库，DataY 支持数据源管理、元数据浏�
 
 ### JDBC 驱动上传
 
-平台不再自动从 Maven 仓库下载 JDBC 驱动。对于驱动未预置的数据源（如达梦、人大金仓、SAP HANA、SQL Server、ClickHouse、TDengine、通用 JDBC），新建或编辑数据源时会出现「JDBC 驱动」区域：
+平台不再自动从 Maven 仓库下载 JDBC 驱动。对于驱动未预置的数据源（如达梦、人大金仓、SAP HANA、SQL Server、ClickHouse、TDengine、Trino、通用 JDBC），新建或编辑数据源时会出现「JDBC 驱动」区域：
 
 1. 点击「选择并上传」，选择一个或多个 `.jar` 文件（选择后自动开始上传）；
 2. 上传成功后驱动会保存到运行目录的 `drivers/<type>/default/`，并自动刷新该类型的连接池，无需重启。
@@ -144,6 +144,26 @@ YMatrix 是 Greenplum 系超融合时序数据库，兼容 PostgreSQL 协议。�
 - 高可用连接可通过「自定义 URL」填写 `jdbc:postgresql://master:5432,standby:5432/database`。
 - 元数据浏览、SQL 查询、ETL 读写与自动建表均复用 PostgreSQL 方言；自动建表默认不指定 `DISTRIBUTED BY` 与 MARS3 存储，需要针对性优化时可通过 `SqlSink` 自定义 DDL。
 - `ON CONFLICT` UPSERT 需 YMatrix 5.x 及以上版本；4.x 版本请使用 insert/append 写入模式。
+
+### Trino 连接说明
+
+Trino 是分布式 SQL 查询引擎，DataY 通过 Trino JDBC 驱动接入，支持数据查询、元数据浏览和 ETL 读取。新建数据源时类型选择 `TRINO`：
+
+| 配置项 | 说明 |
+| --- | --- |
+| 连接 URL | `jdbc:trino://host:8080/catalog`，可追加 `/schema`，如 `jdbc:trino://host:8080/hive/default` |
+| 默认端口 | `8080` |
+| 驱动类 | `io.trino.jdbc.TrinoDriver` |
+| 数据库 / Catalog | 对应 Trino 的 Catalog，例如 `hive`、`iceberg`、`system` |
+| 默认 Schema | 可选，对应 Trino 的 Schema，例如 `default`；不填时由查询或连接默认值决定 |
+| 用户名 | Trino 用户名，通常为业务账号 |
+| 密码 | Trino 未启用认证时可留空 |
+
+- JDBC 驱动未随平台预置，新建数据源时请上传与 Trino 服务端版本匹配的 `trino-jdbc-<version>.jar`，保存到 `drivers/trino/default/`。
+- 元数据层级为 `catalog → schema → table → column`。左侧元数据树按该层级浏览；未显式选择 catalog 时，平台会回退到连接的当前 catalog，避免扫描全部 catalog。
+- SQL 查询、表预览和 ETL 读取均走标准 JDBC 游标；Trino 的 `ROW`、`ARRAY`、`MAP` 等复杂类型在跨库写入时统一降级为 `VARCHAR`，避免目标数据库无法识别。
+- 首版以读取为主。作为 ETL 目标时只生成标准 ANSI `CREATE TABLE` / `INSERT` / `DELETE`；`UPSERT` 与 `REPLACE` 会明确报错，是否支持写入取决于底层 connector，需要写入时请改用 `SqlSink` 或 Trino 原生 SQL。
+- Trino 的 `system` catalog 可用于查看节点、查询等系统信息，元数据浏览与普通 catalog 一致。
 
 ### Apache Polaris 连接说明
 

@@ -407,6 +407,38 @@ public enum DBType {
             "taos-jdbcdriver-3.10.0-dist.jar"
         ),
         false
+    ),
+
+    /**
+     * Trino 分布式 SQL 查询引擎。
+     *
+     * <p>JDBC 驱动未随平台预置，需用户上传 {@code trino-jdbc-<version>.jar}
+     * （见 {@link com.data.metadata.util.DriverStore}）。连接串形如
+     * {@code jdbc:trino://host:8080/catalog}，可追加 {@code /schema}。
+     *
+     * <p>Trino 的元数据层级为 catalog → schema → table，JDBC 元数据查询需要显式传入
+     * catalog，否则可能扫描全部 catalog。首版以数据查询与 ETL 读取为主。
+     */
+    TRINO(
+        "Trino",
+        Arrays.asList("443", "451", "458", "468", "475", "482"),
+        "io.trino.jdbc.TrinoDriver",
+        "jdbc:trino://{host}:{port}/{database}",
+        Map.of(
+            "443",
+            "trino-jdbc-443.jar",
+            "451",
+            "trino-jdbc-451.jar",
+            "458",
+            "trino-jdbc-458.jar",
+            "468",
+            "trino-jdbc-468.jar",
+            "475",
+            "trino-jdbc-475.jar",
+            "482",
+            "trino-jdbc-482.jar"
+        ),
+        false
     );
 
     private final String displayName;
@@ -535,7 +567,8 @@ public enum DBType {
             DM,
             KINGBASE,
             HANA,
-            TDENGINE
+            TDENGINE,
+            TRINO
         );
     }
 

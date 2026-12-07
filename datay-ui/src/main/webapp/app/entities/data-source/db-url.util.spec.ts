@@ -75,6 +75,15 @@ describe('db-url.util', () => {
     it('builds redis url', () => {
       expect(buildSimpleUrl('REDIS', { hostname: '127.0.0.1', port: '6379', database: '' })).toBe('redis://127.0.0.1:6379');
     });
+
+    it('builds trino url with catalog and optional schema', () => {
+      expect(buildSimpleUrl('TRINO', { hostname: 'localhost', port: '8080', database: 'hive' })).toBe(
+        'jdbc:trino://localhost:8080/hive',
+      );
+      expect(buildSimpleUrl('TRINO', { hostname: 'localhost', port: '8080', database: 'hive', schema: 'default' })).toBe(
+        'jdbc:trino://localhost:8080/hive/default',
+      );
+    });
   });
 
   describe('parseSimpleUrl', () => {
@@ -194,6 +203,20 @@ describe('db-url.util', () => {
       });
     });
 
+    it('parses trino url with catalog and schema', () => {
+      expect(parseSimpleUrl('TRINO', 'jdbc:trino://localhost:8080/hive/default')).toEqual({
+        hostname: 'localhost',
+        port: '8080',
+        database: 'hive',
+        schema: 'default',
+      });
+      expect(parseSimpleUrl('TRINO', 'jdbc:trino://localhost:8080/hive')).toEqual({
+        hostname: 'localhost',
+        port: '8080',
+        database: 'hive',
+      });
+    });
+
     it('returns null for tns alias url', () => {
       expect(parseSimpleUrl('ORACLE', 'jdbc:oracle:thin:@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)))')).toBeNull();
     });
@@ -233,6 +256,7 @@ describe('db-url.util', () => {
       expect(isNetworkType('POLARIS')).toBe(true);
       expect(isNetworkType('YMATRIX')).toBe(true);
       expect(isNetworkType('KINGBASE')).toBe(true);
+      expect(isNetworkType('TRINO')).toBe(true);
     });
 
     it('excludes duckdb and ducklake', () => {

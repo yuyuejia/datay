@@ -528,6 +528,14 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     }
 
     /**
+     * 读取表注释。默认委托 {@link JdbcMetadata}；需要按连接当前 catalog 补全
+     * 元数据查询条件的数据源（如 Trino）可覆写。
+     */
+    public String getTableComment(Connection conn, String catalog, String schema, String table) {
+        return JdbcMetadata.getTableComment(conn, catalog, schema, table);
+    }
+
+    /**
      * 获取表健康信息。默认不支持，支持 Iceberg 等表格式的数据源可覆写。
      */
     public Map<String, Object> getTableHealth(Connection conn, String catalog, String schema, String table)

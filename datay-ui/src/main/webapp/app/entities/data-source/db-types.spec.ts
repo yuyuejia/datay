@@ -32,7 +32,20 @@ describe('db-types categories', () => {
 
   it('filters analytical databases', () => {
     const analytical = filterDbTypes(DB_TYPE_CATEGORY.ANALYTICAL).map(type => type.name);
-    expect(analytical).toEqual(expect.arrayContaining(['CLICKHOUSE', 'DORIS', 'DUCKDB', 'STARROCKS', 'GREENPLUM', 'POLARIS']));
+    expect(analytical).toEqual(
+      expect.arrayContaining(['CLICKHOUSE', 'DORIS', 'DUCKDB', 'STARROCKS', 'GREENPLUM', 'POLARIS', 'TRINO']),
+    );
+  });
+
+  it('configures Trino with catalog and schema fields', () => {
+    const trino = dbTypes.find(type => type.name === 'TRINO');
+    expect(trino).toBeDefined();
+    expect(trino!.displayName).toBe('Trino');
+    expect(trino!.jdbcUrlTemplate).toBe('jdbc:trino://{host}:{port}/{database}');
+    expect(trino!.defaultPort).toBe('8080');
+    expect(trino!.databaseLabel).toBe('Catalog');
+    expect(trino!.schemaEnabled).toBe(true);
+    expect(trino!.tags).toEqual(expect.arrayContaining([DB_TYPE_CATEGORY.ANALYTICAL]));
   });
 
   it('filters lakehouse catalogs', () => {

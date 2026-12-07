@@ -330,6 +330,9 @@ export default defineComponent({
           dataSource.value.hostname = fields.hostname;
           dataSource.value.port = fields.port;
           dataSource.value.database = dataSource.value.database || fields.database;
+          if (!dataSource.value.schemaName && fields.schema) {
+            dataSource.value.schemaName = fields.schema;
+          }
           if (fields.oracleIdentifierType) {
             oracleIdentifierType.value = fields.oracleIdentifierType;
           }
@@ -496,6 +499,7 @@ export default defineComponent({
           hostname: dataSource.value.hostname || '',
           port: dataSource.value.port || '',
           database: dataSource.value.database || '',
+          schema: dataSource.value.schemaName || '',
           oracleIdentifierType: oracleIdentifierType.value,
         },
         dataSource.value.version,
@@ -509,6 +513,9 @@ export default defineComponent({
         const parsed = parseSimpleUrl(dataSource.value.type, dataSource.value.url);
         if (parsed?.database) {
           dataSource.value.database = parsed.database;
+        }
+        if (parsed?.schema) {
+          dataSource.value.schemaName = parsed.schema;
         }
       }
       if (!cfg.schemaEnabled) {

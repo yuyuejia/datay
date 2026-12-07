@@ -24,7 +24,7 @@ StreamJdbcInput 是一个数据输入组件，该组件特别适合需要处理�
 |------------|----------|
 | MySQL / MariaDB / TiDB / Doris / StarRocks / OceanBase / PolarDB | `fetchSize = Integer.MIN_VALUE`，逐行流式读取 |
 | PostgreSQL / Kingbase / Greenplum / GaussDB / YMatrix | 查询连接关闭 `autoCommit`，`fetchSize = 1000`，使用服务端游标 |
-| Oracle / SQL Server / ClickHouse / HANA / 达梦 / TDengine / SQLite 等 | `fetchSize = 1000`，按批预取 |
+| Oracle / SQL Server / ClickHouse / HANA / 达梦 / TDengine / SQLite / Trino 等 | `fetchSize = 1000`，按批预取 |
 | DuckDB | 数据源 Provider 设置 `jdbc_stream_results=true`，驱动按 chunk 流式返回（`fetchSize` 会被驱动调整为内部块大小） |
 
 注意事项：

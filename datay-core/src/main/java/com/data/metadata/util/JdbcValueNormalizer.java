@@ -41,6 +41,14 @@ public final class JdbcValueNormalizer {
                 return value.toString();
             }
         }
+        // Trino 的 ROW 类型以 java.sql.Struct 返回，属性没有统一名称，按数组保留。
+        if (value instanceof java.sql.Struct) {
+            try {
+                return toJsonArray(((java.sql.Struct) value).getAttributes());
+            } catch (SQLException e) {
+                return value.toString();
+            }
+        }
         if (value.getClass().isArray()) {
             return toJsonArray(value);
         }

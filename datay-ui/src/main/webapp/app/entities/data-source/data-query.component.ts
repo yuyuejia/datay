@@ -421,7 +421,8 @@ export default defineComponent({
         type.includes('POLARIS') ||
         type.includes('GREENPLUM') ||
         type.includes('YMATRIX') ||
-        type.includes('KINGBASE')
+        type.includes('KINGBASE') ||
+        type.includes('TRINO')
       ) {
         return PostgreSQL;
       }
@@ -562,7 +563,7 @@ export default defineComponent({
 
     const supportsCatalogTree = () => {
       const type = (dataSourceType.value || '').toUpperCase();
-      return type.includes('DUCKDB') || type.includes('DUCKLAKE') || type.includes('POLARIS');
+      return type.includes('DUCKDB') || type.includes('DUCKLAKE') || type.includes('POLARIS') || type.includes('TRINO');
     };
 
     const buildSchemaNodes = (schemas: any[], catalog?: string) =>
@@ -1343,7 +1344,8 @@ export default defineComponent({
         type.includes('POLARIS') ||
         type.includes('GREENPLUM') ||
         type.includes('YMATRIX') ||
-        type.includes('KINGBASE')
+        type.includes('KINGBASE') ||
+        type.includes('TRINO')
       ) {
         return 'postgresql';
       }

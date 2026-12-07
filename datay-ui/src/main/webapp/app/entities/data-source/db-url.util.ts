@@ -8,6 +8,8 @@ export interface SimpleUrlFields {
   hostname: string;
   port: string;
   database: string;
+  /** 可选 Schema（Trino 等 catalog/schema 通过 URL 路径表达的数据源使用） */
+  schema?: string;
   oracleIdentifierType?: OracleIdentifierType;
 }
 
@@ -22,6 +24,7 @@ const HTTP_URL_PATTERN = /^(https?):\/\/([^:/]+)(?::(\d+))?/i;
 const MONGO_URL_PATTERN = /^mongodb(?:\+srv)?:\/\/(?:[^@/]*@)?([^:/?]+)(?::(\d+))?(?:\/([^?]*))?/i;
 const REDIS_URL_PATTERN = /^rediss?:\/\/(?:[^@/]*@)?([^:/?]+)(?::(\d+))?(?:\/([^?]*))?/i;
 const POLARIS_URL_PATTERN = /^polaris:\/\/([^:/]+)(?::(\d+))?(?:\/([^?]*))?/i;
+const TRINO_URL_PATTERN = /^jdbc:trino:\/\/([^:/]+)(?::(\d+))?(?:\/([^?/]*)(?:\/([^?/]*))?)?/i;
 
 const isNetworkType = (type: string): boolean => {
   const normalized = (type ?? '').toUpperCase();
@@ -50,6 +53,12 @@ export function buildSimpleUrl(type: string, fields: SimpleUrlFields, version?: 
 
   if (normalizedType === 'REDIS') {
     return `redis://${fields.hostname || '{host}'}:${fields.port || '{port}'}`;
+  }
+
+  // Trino：路径为 catalog[/schema]
+  if (normalizedType === 'TRINO') {
+    const schema = fields.schema?.trim();
+    return `jdbc:trino://${host}:${port}/${database}${schema ? `/${schema}` : ''}`;
   }
 
   const dbType = findDbType(type);
@@ -143,6 +152,18 @@ export function parseSimpleUrl(type: string, url?: string | null): SimpleUrlFiel
     const match = POLARIS_URL_PATTERN.exec(url);
     if (!match) return null;
     return { hostname: match[1], port: match[2] ?? '', database: match[3] ?? '' };
+  }
+
+  if (normalizedType === 'TRINO') {
+    const match = TRINO_URL_PATTERN.exec(url);
+    if (!match) return null;
+    const schema = match[4]?.trim();
+    return {
+      hostname: match[1],
+      port: match[2] ?? '',
+      database: match[3] ?? '',
+      ...(schema ? { schema } : {}),
+    };
   }
 
   const match = NETWORK_URL_PATTERN.exec(url);

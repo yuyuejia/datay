@@ -1438,7 +1438,10 @@ public class DBUtils {
      * 获取表注释。
      */
     public static String getTableComment(Connection conn, String catalog, String schema, String table) {
-        return JdbcMetadata.getTableComment(conn, catalog, schema, table);
+        JdbcDataSourceProvider provider = resolveJdbcProviderQuietly(conn);
+        return provider != null
+            ? provider.getTableComment(conn, catalog, schema, table)
+            : JdbcMetadata.getTableComment(conn, catalog, schema, table);
     }
 
     /**
@@ -1499,6 +1502,8 @@ public class DBUtils {
             return DBType.POLARIS.toString();
         } else if (jdbcUrl.startsWith("jdbc:sqlite:")) {
             return DBType.SQLITE.toString();
+        } else if (jdbcUrl.startsWith("jdbc:trino:")) {
+            return DBType.TRINO.toString();
         }
         return "Unknown";
     }
@@ -1541,6 +1546,8 @@ public class DBUtils {
             return DBType.POLARIS;
         } else if (jdbcUrl.startsWith("jdbc:sqlite:")) {
             return DBType.SQLITE;
+        } else if (jdbcUrl.startsWith("jdbc:trino:")) {
+            return DBType.TRINO;
         }
         return null;
     }
@@ -1584,6 +1591,14 @@ public class DBUtils {
 
     private static JdbcDataSourceProvider resolveJdbcProvider(Connection conn) throws SQLException {
         return resolveJdbcProvider(conn.getMetaData().getURL());
+    }
+
+    private static JdbcDataSourceProvider resolveJdbcProviderQuietly(Connection conn) {
+        try {
+            return resolveJdbcProvider(conn);
+        } catch (SQLException e) {
+            return null;
+        }
     }
 
     /**
@@ -1663,6 +1678,21 @@ public class DBUtils {
                 info.setPort(matcher.group(2));
                 if (matcher.group(3) != null && !matcher.group(3).isEmpty()) {
                     info.setDbschema(matcher.group(3));
+                }
+            }
+        }
+        // Trino URL格式: jdbc:trino://hostname:port/catalog[/schema]
+        else if (urlLower.startsWith("jdbc:trino:")) {
+            Pattern pattern = Pattern.compile("jdbc:trino://([^:/?]+)(?::(\\d+))?(?:/([^?/]+)(?:/([^?/]+))?)?");
+            Matcher matcher = pattern.matcher(datasourceInfo.getUrl());
+            if (matcher.find()) {
+                info.setHostname(matcher.group(1));
+                info.setPort(matcher.group(2));
+                if (matcher.group(3) != null && !matcher.group(3).isEmpty()) {
+                    info.setDatabase(matcher.group(3));
+                }
+                if (matcher.group(4) != null && !matcher.group(4).isEmpty()) {
+                    info.setDbschema(matcher.group(4));
                 }
             }
         }

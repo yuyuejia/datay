@@ -501,6 +501,18 @@ export const dbTypes: DbType[] = [
     image: '/content/images/clickhouse.svg',
   },
   {
+    name: 'TRINO',
+    tags: [DB_TYPE_CATEGORY.ANALYTICAL],
+    displayName: 'Trino',
+    jdbcUrlTemplate: 'jdbc:trino://{host}:{port}/{database}',
+    supportedVersions: ['443', '451', '458', '468', '475', '482'],
+    defaultPort: '8080',
+    image: '/content/images/trino.svg',
+    // Trino 的数据库名对应 catalog，schema 通过默认 Schema 单独维护
+    databaseLabel: 'Catalog',
+    schemaEnabled: true,
+  },
+  {
     name: 'GREENPLUM',
     tags: [DB_TYPE_CATEGORY.ANALYTICAL],
     displayName: 'Greenplum',
