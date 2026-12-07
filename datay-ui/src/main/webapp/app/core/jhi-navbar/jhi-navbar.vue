@@ -448,17 +448,6 @@
   background: rgba(122, 178, 255, 0.18);
 }
 
-.jh-navbar .navbar-nav a.nav-link.is-active::before {
-  content: '';
-  position: absolute;
-  right: 14px;
-  bottom: 0;
-  left: 14px;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: linear-gradient(90deg, #7bb8ff, #a5d4ff);
-}
-
 /* Caret: replace Bootstrap's solid triangle with a fine chevron. */
 .jh-navbar .navbar-nav a.nav-link.dropdown-toggle::after {
   content: '';
@@ -580,11 +569,6 @@
     padding: 0 10px;
     font-size: 13px;
   }
-
-  .jh-navbar .navbar-nav a.nav-link.is-active::before {
-    right: 10px;
-    left: 10px;
-  }
 }
 
 @media screen and (max-width: 1080px) {
@@ -601,11 +585,6 @@
   .jh-navbar .navbar-nav a.nav-link {
     padding: 0 8px;
     font-size: 12.5px;
-  }
-
-  .jh-navbar .navbar-nav a.nav-link.is-active::before {
-    right: 8px;
-    left: 8px;
   }
 
   .account-name {
@@ -641,11 +620,6 @@
     gap: 4px;
     padding: 0 6px;
     font-size: 12px;
-  }
-
-  .jh-navbar .navbar-nav a.nav-link.is-active::before {
-    right: 6px;
-    left: 6px;
   }
 
   .jh-navbar .account-trigger {
