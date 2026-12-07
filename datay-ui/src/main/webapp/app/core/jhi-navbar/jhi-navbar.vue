@@ -319,7 +319,7 @@
     Navbar
     ========================================================================== */
 .jh-navbar {
-  --jh-nav-height: 56px;
+  --jh-nav-height: 48px;
   height: var(--jh-nav-height);
   padding: 0 20px;
   flex-wrap: nowrap;
