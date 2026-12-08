@@ -124,6 +124,7 @@ class PreviewStatementTest {
             backtickCase("DORIS", "jdbc:mysql://localhost:9030/demo"),
             backtickCase("CLICKHOUSE", "jdbc:clickhouse://localhost:8123/default"),
             backtickCase("TDENGINE", "jdbc:TAOS://localhost:6030/demo"),
+            backtickCase("HIVE", "jdbc:hive2://localhost:10000/demo"),
             doubleQuoteCase("POSTGRESQL", postgresUrl()),
             doubleQuoteCase("GREENPLUM", postgresUrl()),
             doubleQuoteCase("YMATRIX", postgresUrl()),

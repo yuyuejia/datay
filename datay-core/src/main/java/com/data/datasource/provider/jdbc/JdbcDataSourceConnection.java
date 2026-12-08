@@ -99,6 +99,10 @@ public class JdbcDataSourceConnection implements DataSourceConnection {
                             lastResultSet = readResult(rs, maxRows);
                         }
                     }
+                    // Hive 等驱动在结果集读完后查询操作状态会阻塞，Provider 声明结果集即最终结果。
+                    if (provider.completesAfterResultSet()) {
+                        return;
+                    }
                 } else {
                     int updateCount = statement.getUpdateCount();
                     if (updateCount == -1) {

@@ -236,6 +236,17 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     }
 
     /**
+     * 语句返回结果集后，是否可以安全地继续调用 {@link Statement#getMoreResults()} /
+     * {@link Statement#getUpdateCount()} 收集后续结果。
+     *
+     * <p>部分驱动（如 Hive JDBC 4.x）在结果集读完后继续查询操作状态会阻塞，因此由 Provider
+     * 声明结果集已经是最终结果；默认仍按 JDBC 标准继续收集。</p>
+     */
+    public boolean completesAfterResultSet() {
+        return false;
+    }
+
+    /**
      * 归一化从源表读取到的列值，用于全量同步写入 FlowFile / 目标库。默认原样返回；
      * 驱动返回值需要转成通用结构（如 ClickHouse 数组、Map、无符号整数）的数据源覆写。
      *
@@ -256,6 +267,17 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
      */
     public String clearTableSql(String qualifiedTableName) {
         return "TRUNCATE TABLE " + qualifiedTableName;
+    }
+
+    /**
+     * 空批次 {@code OVERWRITE} 是否交由专用写入器处理。
+     *
+     * <p>默认 {@code false}：通用路径在准备目标表时已执行 {@link #clearTableSql(String)}，
+     * 空批次无需再写入。Hive 为避免外部表 {@code TRUNCATE} 限制而跳过通用清表，
+     * 覆写为 {@code true}，由 {@link #writeTable} 在空批次时完成覆盖语义。</p>
+     */
+    public boolean handlesEmptyOverwrite() {
+        return false;
     }
 
     // ------------------------------------------------------------------ 模型预览

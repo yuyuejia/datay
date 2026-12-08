@@ -70,7 +70,9 @@ public class StreamSqlUnit extends FlowComponent {
                     while (rs.next()) {
                         JSONObject jsonRecord = new JSONObject();
                         for (int i = 1; i <= output.columns().size(); i++) {
-                            String columnName = rs.getMetaData().getColumnName(i);
+                            // Hive 等驱动返回的 getColumnName 可能带表名前缀（如 flow_src.id），
+                            // 统一取列标签，保证与表元数据中的字段名一致。
+                            String columnName = DBUtils.getResultColumnName(rs.getMetaData(), i);
                             Object value = rs.getObject(i);
                             jsonRecord.put(columnName, value);
                         }

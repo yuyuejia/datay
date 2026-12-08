@@ -52,11 +52,11 @@ export function qualifiedTableName(
   return parts.map(quote).join('.');
 }
 
-const BACKTICK_TYPES = ['MYSQL', 'TIDB', 'DORIS', 'CLICKHOUSE', 'TDENGINE'];
+const BACKTICK_TYPES = ['MYSQL', 'TIDB', 'DORIS', 'CLICKHOUSE', 'TDENGINE', 'HIVE'];
 const BRACKET_TYPES = ['SQLSERVER', 'SQL_SERVER', 'MSSQL'];
 
 /** SQL 编辑器支持的方言标识。 */
-export type SqlEditorDialect = 'duckdb' | 'mariadb' | 'mysql' | 'plsql' | 'postgresql' | 'sql' | 'transactsql';
+export type SqlEditorDialect = 'duckdb' | 'hive' | 'mariadb' | 'mysql' | 'plsql' | 'postgresql' | 'sql' | 'transactsql';
 
 /**
  * 根据数据源类型返回 SQL 编辑器的方言，用于关键字高亮与格式化。
@@ -71,6 +71,9 @@ export function getSqlEditorDialect(type?: string | null): SqlEditorDialect {
   const normalized = (type || '').toUpperCase();
   if (normalized.includes('MARIADB')) {
     return 'mariadb';
+  }
+  if (normalized.includes('HIVE')) {
+    return 'hive';
   }
   if (BACKTICK_TYPES.some(t => normalized.includes(t))) {
     return 'mysql';
@@ -113,6 +116,8 @@ export function getSqlFormatterDialect(type?: string | null): string {
     return 'clickhouse';
   }
   switch (getSqlEditorDialect(type)) {
+    case 'hive':
+      return 'hive';
     case 'mysql':
     case 'mariadb':
       return 'mysql';
@@ -132,7 +137,7 @@ export function getSqlFormatterDialect(type?: string | null): string {
  */
 export function getSqlDialect(type?: string | null): SqlDialect {
   const editorDialect = getSqlEditorDialect(type);
-  const isBacktick = editorDialect === 'mysql' || editorDialect === 'mariadb';
+  const isBacktick = editorDialect === 'mysql' || editorDialect === 'mariadb' || editorDialect === 'hive';
   const isBracket = editorDialect === 'transactsql';
   const isOracle = editorDialect === 'plsql';
 

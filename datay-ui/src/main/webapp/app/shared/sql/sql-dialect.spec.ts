@@ -21,6 +21,12 @@ describe('getSqlDialect', () => {
     expect(dialect.limit('SELECT * FROM `db`.`t`', 100)).toBe('SELECT * FROM `db`.`t` LIMIT 100;');
   });
 
+  it('Hive 使用反引号并追加 LIMIT', () => {
+    const dialect = getSqlDialect('HIVE');
+    expect(dialect.quote('t')).toBe('`t`');
+    expect(dialect.limit('SELECT * FROM `db`.`t`', 100)).toBe('SELECT * FROM `db`.`t` LIMIT 100;');
+  });
+
   it('Oracle 使用 FETCH FIRST', () => {
     expect(getSqlDialect('ORACLE').limit('SELECT * FROM "T"', 50)).toBe('SELECT * FROM "T" FETCH FIRST 50 ROWS ONLY;');
   });
@@ -41,6 +47,7 @@ describe('getSqlEditorDialect', () => {
     expect(getSqlEditorDialect('POSTGRESQL')).toBe('postgresql');
     expect(getSqlEditorDialect('SQLSERVER')).toBe('transactsql');
     expect(getSqlEditorDialect('ORACLE')).toBe('plsql');
+    expect(getSqlEditorDialect('HIVE')).toBe('hive');
     expect(getSqlEditorDialect('')).toBe('sql');
   });
 

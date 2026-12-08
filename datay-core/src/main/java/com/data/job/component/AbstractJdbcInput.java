@@ -524,7 +524,9 @@ public abstract class AbstractJdbcInput extends FlowComponent {
             int[] columnTypes = new int[columnCount + 1];
             int incrColumnIndex = -1;
             for (int i = 1; i <= columnCount; i++) {
-                columnNames[i] = metaData.getColumnName(i);
+                // Hive 等驱动返回的 getColumnName 可能带表名前缀（如 flow_src.id），
+                // 统一取列标签，保证与表元数据中的字段名一致。
+                columnNames[i] = DBUtils.getResultColumnName(metaData, i);
                 columnTypes[i] = metaData.getColumnType(i);
                 if (incrColumnIndex < 0 && tableIncrColumn != null && tableIncrColumn.equals(columnNames[i])) {
                     incrColumnIndex = i;

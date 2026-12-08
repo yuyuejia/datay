@@ -474,6 +474,33 @@ public enum DBType {
             "vertica-jdbc-24.4.0.jar"
         ),
         false
+    ),
+
+    /**
+     * Apache Hive 数据仓库。
+     *
+     * <p>JDBC 驱动未随平台预置，需用户上传 {@code hive-jdbc-<version>-standalone.jar}
+     * （见 {@link com.data.metadata.util.DriverStore}）。连接串形如
+     * {@code jdbc:hive2://host:10000/database}，默认 HiveServer2 端口为 {@code 10000}。
+     *
+     * <p>Hive 的 database 对应平台的 schema，catalog 为空；标识符使用反引号。Hive JDBC
+     * 不支持 {@code addBatch}，写入由 {@code HiveDataSourceProvider} 的专用写入器完成。
+     * 首期支持 INSERT/APPEND/OVERWRITE，UPSERT/REPLACE/DELETE 由方言明确拒绝。
+     */
+    HIVE(
+        "Apache Hive",
+        Arrays.asList("2.3.9", "3.1.3", "4.0.1"),
+        "org.apache.hive.jdbc.HiveDriver",
+        "jdbc:hive2://{host}:{port}/{database}",
+        Map.of(
+            "2.3.9",
+            "hive-jdbc-2.3.9-standalone.jar",
+            "3.1.3",
+            "hive-jdbc-3.1.3-standalone.jar",
+            "4.0.1",
+            "hive-jdbc-4.0.1-standalone.jar"
+        ),
+        false
     );
 
     private final String displayName;
@@ -604,7 +631,8 @@ public enum DBType {
             HANA,
             TDENGINE,
             TRINO,
-            VERTICA
+            VERTICA,
+            HIVE
         );
     }
 

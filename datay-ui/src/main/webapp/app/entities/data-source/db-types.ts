@@ -644,6 +644,17 @@ export const dbTypes: DbType[] = shallowReactive<DbType[]>([
     schemaEnabled: true,
   },
   {
+    name: 'HIVE',
+    tags: [DB_TYPE_CATEGORY.RELATIONAL, DB_TYPE_CATEGORY.ANALYTICAL],
+    displayName: 'Apache Hive',
+    jdbcUrlTemplate: 'jdbc:hive2://{host}:{port}/{database}',
+    supportedVersions: ['2.3.9', '3.1.3', '4.0.1'],
+    defaultPort: '10000',
+    image: '/content/images/hive.svg',
+    // Hive 的 database 同时承担 schema 角色，需维护默认 Schema
+    schemaEnabled: true,
+  },
+  {
     name: 'GREENPLUM',
     tags: [DB_TYPE_CATEGORY.ANALYTICAL],
     displayName: 'Greenplum',

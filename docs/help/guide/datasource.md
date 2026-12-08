@@ -50,10 +50,10 @@
 
 | 分类 | 数据源 |
 | --- | --- |
-| 关系型数据库 | MySQL、Oracle、PostgreSQL、SQL Server、MariaDB、人大金仓 KingbaseES、SAP HANA |
+| 关系型数据库 | MySQL、Oracle、PostgreSQL、SQL Server、MariaDB、人大金仓 KingbaseES、SAP HANA、Hive |
 | 时序数据库 | TDengine、InfluxDB |
 | 向量数据库 | Milvus |
-| 分析数据库 | DuckDB、Doris、ClickHouse、GreenPlum、YMatrix、Trino、Vertica |
+| 分析数据库 | DuckDB、Doris、ClickHouse、GreenPlum、YMatrix、Trino、Vertica、Hive |
 | 数据湖 | DuckLake、Apache Polaris（Iceberg REST Catalog） |
 | 文件系统 | 本地文件、MinIO 对象存储 |
 | 缓存 / KV | Redis |
@@ -151,7 +151,7 @@ TDengine 是一种时序数据库，DataY 支持数据源管理、元数据浏�
 
 ### JDBC 驱动上传
 
-平台不再自动从 Maven 仓库下载 JDBC 驱动。对于驱动未预置的数据源（如达梦、人大金仓、SAP HANA、SQL Server、ClickHouse、TDengine、Trino、Vertica、通用 JDBC），新建或编辑数据源时会出现「JDBC 驱动」区域：
+平台不再自动从 Maven 仓库下载 JDBC 驱动。对于驱动未预置的数据源（如达梦、人大金仓、SAP HANA、SQL Server、ClickHouse、TDengine、Trino、Vertica、Hive、通用 JDBC），新建或编辑数据源时会出现「JDBC 驱动」区域：
 
 1. 点击「选择并上传」，选择一个或多个 `.jar` 文件（选择后自动开始上传）；
 2. 上传成功后驱动会保存到运行目录的 `drivers/<type>/default/`，并自动刷新该类型的连接池，无需重启。
@@ -238,6 +238,42 @@ Trino 是分布式 SQL 查询引擎，DataY 通过 Trino JDBC 驱动接入，支
 - SQL 查询、表预览和 ETL 读取均走标准 JDBC 游标；Trino 的 `ROW`、`ARRAY`、`MAP` 等复杂类型在跨库写入时统一降级为 `VARCHAR`，避免目标数据库无法识别。
 - 首版以读取为主。作为 ETL 目标时只生成标准 ANSI `CREATE TABLE` / `INSERT` / `DELETE`；`UPSERT` 与 `REPLACE` 会明确报错，是否支持写入取决于底层 connector，需要写入时请改用 `SqlSink` 或 Trino 原生 SQL。
 - Trino 的 `system` catalog 可用于查看节点、查询等系统信息，元数据浏览与普通 catalog 一致。
+
+### Apache Hive 连接说明
+
+Apache Hive 通过 HiveServer2 JDBC 驱动接入，支持数据源管理、元数据浏览、SQL 查询以及 ETL 读写。新建数据源时类型选择 `HIVE`：
+
+| 配置项 | 说明 |
+| --- | --- |
+| 连接 URL | `jdbc:hive2://host:10000/database` |
+| 默认端口 | `10000`（HiveServer2） |
+| 驱动类 | `org.apache.hive.jdbc.HiveDriver` |
+| 数据库 | Hive database，对应平台的 Schema |
+| 默认 Schema | 目标 database；不填时与连接 URL 中的 database 一致 |
+| 认证 | 首期支持无认证、用户名/密码（PLAIN），以及自定义 URL 参数 |
+
+版本与驱动：
+
+- 首期适配 Hive `2.3.9` / `3.1.3` / `4.0.1`。
+- 驱动未随平台预置，请上传与服务端版本匹配的 `hive-jdbc-<version>-standalone.jar`，保存到 `drivers/hive/default/`。
+- Hive 2.x / 3.x 的 standalone 驱动在 JDK 17 下运行可能需要补充 JAXB 等依赖，可将所需依赖 jar 一并上传；平台会使用同一驱动目录加载。
+- Kerberos / LDAP 等企业认证计划在二期支持；首期可通过「自定义 URL」追加 `;principal=...` 等 HiveServer2 连接参数，但平台不负责 Kerberos 票据管理。
+
+元数据与 SQL：
+
+- Hive 没有 catalog 概念，层级为 `database → table → column`，database 即平台的 Schema。
+- 库表浏览优先读取 JDBC 元数据，驱动实现不完整时自动回退 `SHOW DATABASES`、`SHOW TABLES` 与 `DESCRIBE`。
+- 标识符使用反引号；Hive 会将未加引号的 database/table/column 折叠为小写，平台在自动建表和写入时统一使用小写名称。
+- SQL 编辑器与表预览使用 Hive 方言（反引号 + `LIMIT`）。
+- 自动建表使用 `STORED AS PARQUET`，不生成主键约束。`ARRAY`、`MAP`、`STRUCT`、`UNIONTYPE`、`INTERVAL` 等复杂类型降级为 `STRING`；Hive JDBC 不支持 `setBytes`，二进制列同样降级为 `STRING` 并按 Base64 写入。
+
+ETL 写入：
+
+- 首期仅支持 `insert` / `append` / `overwrite`。Hive 原生不支持通用 `UPDATE`、`DELETE`、`UPSERT`、`REPLACE`，这些模式会明确报错；需要行级更新时请改用 Hive ACID 事务表并通过 `SqlSink` 执行。
+- Hive JDBC 不支持 `addBatch()`，平台使用专用多行 `INSERT ... VALUES` 写入器，每个批次执行一次 `executeUpdate()`。
+- Hive 的 `INSERT ... VALUES` 不支持普通字段列表，平台按目标表字段顺序提供全部字段；源端缺失或未映射的字段绑定 `NULL`。
+- `overwrite` 使用 `INSERT OVERWRITE TABLE` 覆盖数据，而不是先执行 `TRUNCATE`，以兼容外部表；空批次覆盖会退化为 `TRUNCATE TABLE`。
+- 首期不自动管理分区/分桶。写入分区表时请确保源数据包含分区字段并显式选择字段映射，或在 `SqlSink` 中自行设置 `hive.exec.dynamic.partition` 等参数。
 
 ### Apache Polaris 连接说明
 

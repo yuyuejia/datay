@@ -1507,6 +1507,8 @@ public class DBUtils {
             return DBType.TRINO.toString();
         } else if (jdbcUrl.startsWith("jdbc:vertica:")) {
             return DBType.VERTICA.toString();
+        } else if (jdbcUrl.startsWith("jdbc:hive2:")) {
+            return DBType.HIVE.toString();
         }
         // 未在中心表中登记的新 Provider：按声明的 URL 模板/前缀识别
         DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(jdbcUrl);
@@ -1558,6 +1560,8 @@ public class DBUtils {
             return DBType.TRINO;
         } else if (jdbcUrl.startsWith("jdbc:vertica:")) {
             return DBType.VERTICA;
+        } else if (jdbcUrl.startsWith("jdbc:hive2:")) {
+            return DBType.HIVE;
         }
         // 新 Provider 尚未登记 DBType 时返回 null，调用方应改用字符串类型/descriptor 路径
         DataSourceTypeDescriptor descriptor = DataSourceProviderFactory.descriptorForUrl(jdbcUrl);
@@ -1720,6 +1724,23 @@ public class DBUtils {
                 info.setPort(matcher.group(2));
                 if (matcher.group(3) != null && !matcher.group(3).isEmpty()) {
                     info.setDatabase(matcher.group(3));
+                }
+            }
+        }
+        // Hive URL格式: jdbc:hive2://hostname:port/database
+        // Hive 的 database 同时承担 schema 角色，URL 路径作为默认 schema 兜底。
+        else if (urlLower.startsWith("jdbc:hive2:")) {
+            Pattern pattern = Pattern.compile("jdbc:hive2://([^:/;?]+)(?::(\\d+))?(?:/([^;?]+))?");
+            Matcher matcher = pattern.matcher(datasourceInfo.getUrl());
+            if (matcher.find()) {
+                info.setHostname(matcher.group(1));
+                info.setPort(matcher.group(2));
+                if (matcher.group(3) != null && !matcher.group(3).isEmpty()) {
+                    String database = matcher.group(3).trim();
+                    // Hive 的 database 同时是平台的 schema；仅在未显式配置默认 Schema 时回填。
+                    if (info.getDbschema() == null || info.getDbschema().isBlank()) {
+                        info.setDbschema(database);
+                    }
                 }
             }
         }

@@ -23,6 +23,7 @@ class DataSourceProviderFactoryTest {
         assertInstanceOf(JdbcDataSourceProvider.class, provider);
         assertTrue(DataSourceProviderFactory.hasType("oracle"));
         assertTrue(DataSourceProviderFactory.hasType("duckdb"));
+        assertTrue(DataSourceProviderFactory.hasType("hive"));
         // 通用 JDBC
         DataSourceProvider generic = DataSourceProviderFactory.provider("jdbc");
         assertInstanceOf(JdbcDataSourceProvider.class, generic);

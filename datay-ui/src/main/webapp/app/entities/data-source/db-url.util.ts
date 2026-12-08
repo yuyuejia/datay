@@ -26,6 +26,8 @@ const REDIS_URL_PATTERN = /^rediss?:\/\/(?:[^@/]*@)?([^:/?]+)(?::(\d+))?(?:\/([^
 const POLARIS_URL_PATTERN = /^polaris:\/\/([^:/]+)(?::(\d+))?(?:\/([^?]*))?/i;
 const MILVUS_URL_PATTERN = /^(?:milvus|https?):\/\/([^:/]+)(?::(\d+))?/i;
 const TRINO_URL_PATTERN = /^jdbc:trino:\/\/([^:/]+)(?::(\d+))?(?:\/([^?/]*)(?:\/([^?/]*))?)?/i;
+// Hive 的连接参数使用分号分隔，数据库名需要在第一个分号处截断
+const HIVE_URL_PATTERN = /^jdbc:hive2:\/\/([^:/;]+)(?::(\d+))?(?:\/([^;?]*))?/i;
 
 const isNetworkType = (type: string): boolean => {
   const normalized = (type ?? '').toUpperCase();
@@ -175,6 +177,12 @@ export function parseSimpleUrl(type: string, url?: string | null): SimpleUrlFiel
       database: match[3] ?? '',
       ...(schema ? { schema } : {}),
     };
+  }
+
+  if (normalizedType === 'HIVE') {
+    const match = HIVE_URL_PATTERN.exec(url);
+    if (!match) return null;
+    return { hostname: match[1], port: match[2] ?? '', database: match[3] ?? '' };
   }
 
   const match = NETWORK_URL_PATTERN.exec(url);

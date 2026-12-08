@@ -102,6 +102,8 @@ const formatterLanguage = computed<SqlLanguage>(() => {
   switch (props.dialect) {
     case 'duckdb':
       return 'duckdb';
+    case 'hive':
+      return 'hive';
     case 'mysql':
       return 'mysql';
     case 'mariadb':

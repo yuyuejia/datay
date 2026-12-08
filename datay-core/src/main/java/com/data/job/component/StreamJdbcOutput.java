@@ -154,6 +154,7 @@ public class StreamJdbcOutput extends FlowComponent {
         // 获取源表元数据
         TableMeta targetTable = getTableMeta(targetTableName, targetSchema, flowFile);
         if (flowFile.getJsonArray().isEmpty()) {
+            handleEmptyOverwrite(targetTable, flowFile);
             return;
         }
         try (Connection targetConn = DBUtils.getConnection(this.datasource)) {
@@ -161,6 +162,38 @@ public class StreamJdbcOutput extends FlowComponent {
             migrateData(targetConn, targetTable, flowFile);
         } catch (SQLException e) {
             logError("数据迁移失败，表名：" + targetTable.getTable() + "，" + e.getMessage());
+            if (Boolean.FALSE.equals(this.ignoreError)) {
+                throw new RuntimeException("数据迁移失败", e);
+            }
+        }
+    }
+
+    /**
+     * 空批次 overwrite 的收尾处理。
+     *
+     * <p>多数数据源在准备目标表时已按 overwrite 模式清表，空批次直接返回即可。
+     * Hive 等不使用通用清表的数据源由专用写入器完成覆盖语义（例如 Hive 使用
+     * {@code TRUNCATE TABLE} 兜底）。</p>
+     */
+    private void handleEmptyOverwrite(TableMeta targetTable, FlowFile flowFile) {
+        JdbcDataSourceProvider provider = jdbcProvider();
+        if (!"overwrite".equals(this.model) || provider == null || !provider.handlesEmptyOverwrite()) {
+            return;
+        }
+        try (Connection targetConn = DBUtils.getConnection(this.datasource)) {
+            String writeMode = provider.writeTable(
+                this.datasource,
+                targetConn,
+                targetTable,
+                flowFile.getJsonArray(),
+                "OVERWRITE",
+                null
+            );
+            if (writeMode != null) {
+                this.logInfo("空批次覆盖表 " + targetTable.getTable() + "：" + writeMode);
+            }
+        } catch (SQLException e) {
+            logError("空批次覆盖目标表失败，表名：" + targetTable.getTable() + "，" + e.getMessage());
             if (Boolean.FALSE.equals(this.ignoreError)) {
                 throw new RuntimeException("数据迁移失败", e);
             }
@@ -343,10 +376,13 @@ public class StreamJdbcOutput extends FlowComponent {
                 if ("overwrite".equals(this.model) && !Boolean.TRUE.equals(this.dropIfTableExists)) {
                     String qualified = qualifiedTableName(schema, table);
                     JdbcDataSourceProvider provider = jdbcProvider();
-                    // 清表语句由数据源 Provider 决定：默认 TRUNCATE，不支持的数据源回退 DELETE
+                    // 清表语句由数据源 Provider 决定：默认 TRUNCATE，不支持的数据源回退 DELETE。
+                    // Hive 返回空字符串表示由专用写入器执行 INSERT OVERWRITE，这里跳过通用清表。
                     String clearSql = provider != null ? provider.clearTableSql(qualified) : "DELETE FROM " + qualified;
-                    logInfo("清空表 " + schema + "." + table + "：" + clearSql);
-                    DBUtils.execute(targetConn, clearSql);
+                    if (clearSql != null && !clearSql.isBlank()) {
+                        logInfo("清空表 " + schema + "." + table + "：" + clearSql);
+                        DBUtils.execute(targetConn, clearSql);
+                    }
                 }
             } catch (SQLException e) {
                 logError("获取表元数据失败，" + e.getMessage());

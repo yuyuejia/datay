@@ -50,7 +50,9 @@ describe('db-types categories', () => {
 
   it('filters analytical databases', () => {
     const analytical = filterDbTypes(DB_TYPE_CATEGORY.ANALYTICAL).map(type => type.name);
-    expect(analytical).toEqual(expect.arrayContaining(['CLICKHOUSE', 'DORIS', 'DUCKDB', 'STARROCKS', 'GREENPLUM', 'POLARIS', 'TRINO']));
+    expect(analytical).toEqual(
+      expect.arrayContaining(['CLICKHOUSE', 'DORIS', 'DUCKDB', 'STARROCKS', 'GREENPLUM', 'POLARIS', 'TRINO', 'HIVE']),
+    );
   });
 
   it('configures Trino with catalog and schema fields', () => {
@@ -103,6 +105,17 @@ describe('db-types categories', () => {
     expect(vertica!.defaultPort).toBe('5433');
     expect(vertica!.schemaEnabled).toBe(true);
     expect(vertica!.tags).toEqual(expect.arrayContaining([DB_TYPE_CATEGORY.RELATIONAL, DB_TYPE_CATEGORY.ANALYTICAL]));
+  });
+
+  it('configures Hive as a relational and analytical database', () => {
+    const hive = dbTypes.find(type => type.name === 'HIVE');
+    expect(hive).toBeDefined();
+    expect(hive!.displayName).toBe('Apache Hive');
+    expect(hive!.jdbcUrlTemplate).toBe('jdbc:hive2://{host}:{port}/{database}');
+    expect(hive!.defaultPort).toBe('10000');
+    expect(hive!.supportedVersions).toEqual(['2.3.9', '3.1.3', '4.0.1']);
+    expect(hive!.schemaEnabled).toBe(true);
+    expect(hive!.tags).toEqual(expect.arrayContaining([DB_TYPE_CATEGORY.RELATIONAL, DB_TYPE_CATEGORY.ANALYTICAL]));
   });
 
   it('configures Redis as a non-JDBC key-value datasource', () => {

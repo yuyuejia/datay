@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.data.datafusion.domain.JobInstance;
 import com.data.datafusion.job.AbstractTask;
 import com.data.job.DatasourceInfo;
+import com.data.metadata.DBType;
 import com.data.metadata.util.DBUtils;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
@@ -88,6 +89,11 @@ public class SqlTask extends AbstractTask {
             try (Connection ignored = dbConnection) {
                 ScriptRunner scriptRunner = new ScriptRunner(dbConnection);
                 scriptRunner.setStopOnError(true);
+                // Hive JDBC 不支持事务：关闭 autoCommit 会让连接归还连接池时执行 rollback 并抛
+                // SQLFeatureNotSupportedException。SQL 任务在 Hive 上保持 autoCommit=true。
+                if (DBType.HIVE.name().equalsIgnoreCase(DBUtils.getDBType(datasourceInfo.getType(), datasourceInfo.getUrl()))) {
+                    scriptRunner.setAutoCommit(true);
+                }
                 scriptRunner.setStatementListener(statement -> this.currentStatement = statement);
                 // 将 ScriptRunner 的执行日志输出到 TaskLogger 的日志文件中。
                 // 必须显式指定 UTF-8：PrintWriter(OutputStream, boolean) 使用的是 JVM 默认字符集，

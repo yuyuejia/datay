@@ -53,6 +53,7 @@ public class DatabaseConverter {
         converters.put("ymatrix", new YmatrixConverter());
         converters.put("sqlite", new SqliteConverter());
         converters.put("vertica", new VerticaConverter());
+        converters.put("hive", new HiveConverter());
     }
 
     // 注册数据库类型转换器

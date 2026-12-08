@@ -78,6 +78,12 @@ describe('db-url.util', () => {
       );
     });
 
+    it('builds hive url', () => {
+      expect(buildSimpleUrl('HIVE', { hostname: '127.0.0.1', port: '10000', database: 'default' })).toBe(
+        'jdbc:hive2://127.0.0.1:10000/default',
+      );
+    });
+
     it('builds redis url', () => {
       expect(buildSimpleUrl('REDIS', { hostname: '127.0.0.1', port: '6379', database: '' })).toBe('redis://127.0.0.1:6379');
     });
@@ -138,6 +144,19 @@ describe('db-url.util', () => {
       expect(parseSimpleUrl('VERTICA', 'jdbc:vertica://localhost:5433/analytics')).toEqual({
         hostname: 'localhost',
         port: '5433',
+        database: 'analytics',
+      });
+    });
+
+    it('parses hive url and truncates connection properties', () => {
+      expect(parseSimpleUrl('HIVE', 'jdbc:hive2://localhost:10000/analytics')).toEqual({
+        hostname: 'localhost',
+        port: '10000',
+        database: 'analytics',
+      });
+      expect(parseSimpleUrl('HIVE', 'jdbc:hive2://localhost:10000/analytics;principal=hive/_HOST@EXAMPLE.COM')).toEqual({
+        hostname: 'localhost',
+        port: '10000',
         database: 'analytics',
       });
     });
@@ -286,6 +305,7 @@ describe('db-url.util', () => {
       expect(isNetworkType('YMATRIX')).toBe(true);
       expect(isNetworkType('KINGBASE')).toBe(true);
       expect(isNetworkType('TRINO')).toBe(true);
+      expect(isNetworkType('HIVE')).toBe(true);
     });
 
     it('excludes duckdb and ducklake', () => {
