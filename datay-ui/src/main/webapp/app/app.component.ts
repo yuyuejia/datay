@@ -1,6 +1,7 @@
 import { defineComponent, provide, computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
+import { messageConfig } from 'element-plus';
 
 import Ribbon from '@/core/ribbon/ribbon.vue';
 import JhiNavbar from '@/core/jhi-navbar/jhi-navbar.vue';
@@ -78,6 +79,9 @@ export default defineComponent({
     const syncTopbarHeight = () => {
       const height = topbarRef.value?.getBoundingClientRect().height ?? 0;
       document.documentElement.style.setProperty('--app-topbar-height', `${height}px`);
+      // Element Plus 的消息提示默认贴着视口顶部弹出，会盖住吸顶的菜单栏。
+      // 这里按顶栏实际高度下移（登录/注册、嵌入模式没有顶栏时回退到默认值）。
+      messageConfig.offset = height > 0 ? height + 12 : 16;
     };
 
     const observeTopbar = () => {
