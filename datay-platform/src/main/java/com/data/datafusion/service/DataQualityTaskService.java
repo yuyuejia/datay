@@ -175,22 +175,38 @@ public class DataQualityTaskService {
 
     @Transactional(readOnly = true)
     public Page<DataQualityTaskDTO> findAll(Pageable pageable, String search) {
-        return taskRepository.findAll(buildSearchSpecification(search), pageable).map(task -> {
-            DataQualityTaskDTO dto = toDto(task);
-            attachLastResult(task, dto);
-            return dto;
-        });
+        return taskRepository.findAll(buildSearchSpecification(search), pageable).map(this::toDtoWithResult);
     }
 
     @Transactional(readOnly = true)
     public Optional<DataQualityTaskDTO> findOne(String id) {
+        return taskRepository.findById(id).map(this::toDtoWithResult);
+    }
+
+    /**
+     * 查询某个数据源下的质量任务，用于资产详情的质量信息聚合。
+     */
+    @Transactional(readOnly = true)
+    public List<DataQualityTaskDTO> findByDataSourceId(String dataSourceId) {
+        return taskRepository.findByDataSourceId(dataSourceId).stream().map(this::toDtoWithResult).toList();
+    }
+
+    /**
+     * 查询某个数据源下指定表的物理质量任务。
+     */
+    @Transactional(readOnly = true)
+    public List<DataQualityTaskDTO> findByDataSourceIdAndTableName(String dataSourceId, String tableName) {
         return taskRepository
-            .findById(id)
-            .map(task -> {
-                DataQualityTaskDTO dto = toDto(task);
-                attachLastResult(task, dto);
-                return dto;
-            });
+            .findByDataSourceIdAndTableNameOrderByUpdateTimeDesc(dataSourceId, tableName)
+            .stream()
+            .map(this::toDtoWithResult)
+            .toList();
+    }
+
+    private DataQualityTaskDTO toDtoWithResult(DataQualityTask task) {
+        DataQualityTaskDTO dto = toDto(task);
+        attachLastResult(task, dto);
+        return dto;
     }
 
     public void delete(String id) {

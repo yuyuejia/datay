@@ -31,8 +31,11 @@ export default defineComponent({
     const store = useStore();
     const { cachedViews } = storeToRefs(useTabStore());
     const innerKey = computed(() => `${route.fullPath}-${store.tenantVersion}`);
-    /** 列表页不做 keep-alive 缓存：再次进入时重新挂载并触发列表取数，避免保存后返回看到旧数据。 */
-    const isListPage = computed(() => route.meta.listPage === true);
+    /**
+     * 列表页默认不做 keep-alive 缓存：再次进入时重新挂载并触发列表取数，避免保存后返回看到旧数据。
+     * 标记 keepAlive 的页面（如资产目录）保留页面状态，切换菜单后不重新加载。
+     */
+    const isListPage = computed(() => route.meta.listPage === true && route.meta.keepAlive !== true);
 
     provide('userService', () => new UserService());
     provide('dataSourceService', () => new DataSourceService());

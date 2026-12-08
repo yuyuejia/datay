@@ -6,6 +6,7 @@ import com.data.datafusion.service.dto.datamap.DataMapGraphDTO;
 import com.data.datafusion.service.dto.datamap.DataMapIndexStatusDTO;
 import com.data.datafusion.service.dto.datamap.DataMapNodeDTO;
 import com.data.datafusion.service.dto.datamap.DataMapSearchItemDTO;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,6 +44,12 @@ public interface DataMapStore {
     );
 
     Optional<DataMapNodeDTO> findNode(String tenantId, String nodeId);
+
+    /** 按节点 ID 批量读取资产，用于业务视角解析挂载名称。 */
+    List<DataMapNodeDTO> findNodes(String tenantId, Collection<String> nodeIds);
+
+    /** 按资产类型和关键字列出资产，用于资产目录技术视角分类展开。 */
+    List<DataMapNodeDTO> listNodes(String tenantId, Set<String> types, String keyword, int limit, int offset);
 
     List<DataMapNodeDTO> children(String tenantId, String parentId);
 

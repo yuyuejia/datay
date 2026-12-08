@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd
+                        http://www.liquibase.org/xml/ns/dbchangelog-ext http://www.liquibase.org/xml/ns/dbchangelog-ext.xsd">
+
+    <!-- 业务视角：用户自定义资产目录 -->
+    <changeSet id="20261208000000-1-asset-catalog-directory" author="datafusion">
+        <createTable tableName="dp_asset_catalog_directory">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="name" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="parent_id" type="${uuidType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="sort_order" type="int">
+                <constraints nullable="true"/>
+            </column>
+            <column name="description" type="varchar(1000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="create_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="update_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="dp_asset_catalog_directory" indexName="idx_asset_catalog_dir_parent">
+            <column name="tenant_id"/>
+            <column name="parent_id"/>
+        </createIndex>
+        <createIndex tableName="dp_asset_catalog_directory" indexName="idx_asset_catalog_dir_name">
+            <column name="tenant_id"/>
+            <column name="name"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- 业务视角：目录与资产的引用式挂载关系 -->
+    <changeSet id="20261208000000-2-asset-catalog-mount" author="datafusion">
+        <createTable tableName="dp_asset_catalog_mount">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="directory_id" type="${uuidType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="asset_type" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="asset_node_id" type="varchar(384)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="asset_ref_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="display_name" type="varchar(512)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="sort_order" type="int">
+                <constraints nullable="true"/>
+            </column>
+            <column name="create_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="update_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="dp_asset_catalog_mount" indexName="idx_asset_catalog_mount_dir">
+            <column name="tenant_id"/>
+            <column name="directory_id"/>
+        </createIndex>
+        <createIndex tableName="dp_asset_catalog_mount" indexName="idx_asset_catalog_mount_asset">
+            <column name="tenant_id"/>
+            <column name="asset_node_id"/>
+        </createIndex>
+        <addUniqueConstraint
+            tableName="dp_asset_catalog_mount"
+            columnNames="tenant_id,directory_id,asset_node_id"
+            constraintName="uk_asset_catalog_mount_dir_asset"/>
+    </changeSet>
+
+    <!-- 资产管理属性：预置字段 + 自定义扩展属性 -->
+    <changeSet id="20261208000000-3-asset-catalog-attribute" author="datafusion">
+        <createTable tableName="dp_asset_catalog_attribute">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="asset_type" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="asset_node_id" type="varchar(384)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="steward" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="description" type="varchar(2000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="business_definition" type="varchar(4000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="tags" type="varchar(2000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="security_level" type="varchar(32)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="lifecycle_status" type="varchar(32)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="custom_attributes" type="${clobType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="update_by" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="create_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="update_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="dp_asset_catalog_attribute" indexName="idx_asset_catalog_attr_asset">
+            <column name="tenant_id"/>
+            <column name="asset_node_id"/>
+        </createIndex>
+        <addUniqueConstraint
+            tableName="dp_asset_catalog_attribute"
+            columnNames="tenant_id,asset_node_id"
+            constraintName="uk_asset_catalog_attr_asset"/>
+    </changeSet>
+
+    <!-- 资产目录编辑权限点 -->
+    <changeSet id="20261208000000-4-asset-catalog-authority" author="datafusion">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM jhi_authority WHERE name = 'ROLE_ASSET_CATALOG_EDITOR'</sqlCheck>
+        </preConditions>
+        <insert tableName="jhi_authority">
+            <column name="name" value="ROLE_ASSET_CATALOG_EDITOR"/>
+            <column name="description" value="资产目录编辑：维护业务目录、挂载关系与资产管理属性"/>
+        </insert>
+    </changeSet>
+
+</databaseChangeLog>

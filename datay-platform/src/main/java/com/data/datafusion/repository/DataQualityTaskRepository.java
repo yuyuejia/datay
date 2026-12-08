@@ -14,4 +14,6 @@ public interface DataQualityTaskRepository extends JpaRepository<DataQualityTask
     Optional<DataQualityTask> findFirstByTaskName(String taskName);
 
     List<DataQualityTask> findByDataSourceId(String dataSourceId);
+
+    List<DataQualityTask> findByDataSourceIdAndTableNameOrderByUpdateTimeDesc(String dataSourceId, String tableName);
 }

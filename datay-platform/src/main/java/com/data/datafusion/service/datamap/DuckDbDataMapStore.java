@@ -22,6 +22,7 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashMap;
@@ -454,6 +455,41 @@ public class DuckDbDataMapStore implements DataMapStore {
         String sql = "SELECT * FROM " + TABLE_NODE + " WHERE tenant_id = ? AND node_id = ?";
         List<DataMapNodeDTO> nodes = readNodes(sql, List.of(tenantId, nodeId));
         return nodes.stream().findFirst();
+    }
+
+    @Override
+    public List<DataMapNodeDTO> findNodes(String tenantId, Collection<String> nodeIds) {
+        if (nodeIds == null || nodeIds.isEmpty()) {
+            return List.of();
+        }
+        return readNodesByIds(tenantId, new LinkedHashSet<>(nodeIds));
+    }
+
+    @Override
+    public List<DataMapNodeDTO> listNodes(String tenantId, Set<String> types, String keyword, int limit, int offset) {
+        ensureSchemaQuietly();
+        StringBuilder sql = new StringBuilder("SELECT * FROM " + TABLE_NODE + " WHERE tenant_id = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        if (types != null && !types.isEmpty()) {
+            sql.append(" AND asset_type IN (").append(String.join(",", Collections.nCopies(types.size(), "?"))).append(")");
+            params.addAll(types);
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            String like = "%" + keyword.trim() + "%";
+            sql.append(
+                " AND (lower(name) LIKE lower(?) OR lower(code) LIKE lower(?) OR " +
+                "lower(qualified_name) LIKE lower(?) OR lower(description) LIKE lower(?))"
+            );
+            params.add(like);
+            params.add(like);
+            params.add(like);
+            params.add(like);
+        }
+        sql.append(" ORDER BY name ASC LIMIT ? OFFSET ?");
+        params.add(limit <= 0 ? 200 : Math.min(limit, 5000));
+        params.add(Math.max(offset, 0));
+        return readNodes(sql.toString(), params);
     }
 
     @Override

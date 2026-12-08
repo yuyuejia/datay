@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd
+                        http://www.liquibase.org/xml/ns/dbchangelog-ext http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd">
+
+    <!-- 资产标签 Key -->
+    <changeSet id="20261208000001-1-asset-tag" author="datafusion">
+        <createTable tableName="dp_asset_tag">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="tag_key" type="varchar(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tag_name" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="description" type="varchar(1000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="sort_order" type="int">
+                <constraints nullable="true"/>
+            </column>
+            <column name="create_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="update_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="dp_asset_tag" indexName="idx_asset_tag_key">
+            <column name="tenant_id"/>
+            <column name="tag_key"/>
+        </createIndex>
+        <addUniqueConstraint
+            tableName="dp_asset_tag"
+            columnNames="tenant_id,tag_key"
+            constraintName="uk_asset_tag_key"/>
+    </changeSet>
+
+    <!-- 资产标签值 -->
+    <changeSet id="20261208000001-2-asset-tag-value" author="datafusion">
+        <createTable tableName="dp_asset_tag_value">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="tag_id" type="${uuidType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tag_value" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="varchar(1000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="sort_order" type="int">
+                <constraints nullable="true"/>
+            </column>
+            <column name="create_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="update_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="dp_asset_tag_value" indexName="idx_asset_tag_value_tag">
+            <column name="tenant_id"/>
+            <column name="tag_id"/>
+        </createIndex>
+        <addUniqueConstraint
+            tableName="dp_asset_tag_value"
+            columnNames="tenant_id,tag_id,tag_value"
+            constraintName="uk_asset_tag_value"/>
+    </changeSet>
+
+    <!-- 资产与标签值关联 -->
+    <changeSet id="20261208000001-3-asset-tag-assignment" author="datafusion">
+        <createTable tableName="dp_asset_tag_assignment">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="asset_node_id" type="varchar(384)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="asset_type" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tag_id" type="${uuidType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tag_value_id" type="${uuidType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="create_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="update_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="dp_asset_tag_assignment" indexName="idx_asset_tag_assign_asset">
+            <column name="tenant_id"/>
+            <column name="asset_node_id"/>
+        </createIndex>
+        <createIndex tableName="dp_asset_tag_assignment" indexName="idx_asset_tag_assign_tag">
+            <column name="tenant_id"/>
+            <column name="tag_id"/>
+        </createIndex>
+        <createIndex tableName="dp_asset_tag_assignment" indexName="idx_asset_tag_assign_value">
+            <column name="tenant_id"/>
+            <column name="tag_value_id"/>
+        </createIndex>
+        <addUniqueConstraint
+            tableName="dp_asset_tag_assignment"
+            columnNames="tenant_id,asset_node_id,tag_value_id"
+            constraintName="uk_asset_tag_assign"/>
+    </changeSet>
+
+</databaseChangeLog>

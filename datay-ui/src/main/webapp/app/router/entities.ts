@@ -11,6 +11,8 @@ const DataSourceQuery = () => import("@/entities/data-source/data-query.vue");
 const FileManagement = () => import("@/entities/file-management/file-management.vue");
 
 const DataMap = () => import("@/entities/data-map/data-map.vue");
+const AssetCatalog = () => import("@/entities/asset-catalog/asset-catalog.vue");
+const AssetTag = () => import("@/entities/asset-tag/asset-tag.vue");
 
 const DataQualityRuleList = () =>
   import("@/entities/data-quality-rule/data-quality-rule.vue");
@@ -178,6 +180,19 @@ export default {
       name: "DataMap",
       component: DataMap,
       meta: { authorities: [Authority.USER] },
+    },
+    {
+      path: "asset-catalog",
+      name: "AssetCatalog",
+      component: AssetCatalog,
+      // 保留列表页的铺满布局，同时启用 keep-alive，切换菜单后回到资产目录不重新加载。
+      meta: { listPage: true, keepAlive: true, authorities: [Authority.USER] },
+    },
+    {
+      path: "asset-tags",
+      name: "AssetTag",
+      component: AssetTag,
+      meta: { listPage: true, authorities: [Authority.USER] },
     },
     {
       path: "data-quality",

@@ -178,6 +178,30 @@
             </template>
           </el-dropdown>
         </li>
+        <li v-if="authenticated" class="nav-item dropdown pointer">
+          <el-dropdown trigger="click" id="asset-menu" @command="goToMenu" popper-class="jh-dropdown-menu">
+            <a
+              href="javascript:void(0)"
+              class="nav-link dropdown-toggle"
+              :class="{ 'is-active': subIsActive(['/data-map', '/asset-catalog', '/asset-tags']) }"
+            >
+              <span class="no-bold">数据资产</span>
+            </a>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="/data-map">
+                  <span>数据地图</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/asset-catalog">
+                  <span>资产目录</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/asset-tags">
+                  <span>资产标签</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </li>
         <template v-for="menu in extensionMenus" :key="menu.id">
           <li v-if="menu.children?.length" class="nav-item dropdown pointer">
             <el-dropdown

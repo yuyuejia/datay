@@ -7,10 +7,12 @@ import com.data.datafusion.service.dto.datamap.DataMapIndexStatusDTO;
 import com.data.datafusion.service.dto.datamap.DataMapNodeDTO;
 import com.data.datafusion.service.dto.datamap.DataMapOverviewDTO;
 import com.data.datafusion.service.dto.datamap.DataMapSearchResultDTO;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
@@ -160,7 +162,29 @@ public class DataMapQueryService {
     }
 
     public List<DataMapNodeDTO> children(String parentId) {
-        return store.children(requireTenantId(), parentId);
+        String tenantId = requireTenantId();
+        indexService.ensureIndex(tenantId, indexService.currentTenantCode());
+        return store.children(tenantId, parentId);
+    }
+
+    public Optional<DataMapNodeDTO> findNode(String nodeId) {
+        String tenantId = requireTenantId();
+        indexService.ensureIndex(tenantId, indexService.currentTenantCode());
+        return store.findNode(tenantId, nodeId);
+    }
+
+    public List<DataMapNodeDTO> findNodes(Collection<String> nodeIds) {
+        String tenantId = requireTenantId();
+        indexService.ensureIndex(tenantId, indexService.currentTenantCode());
+        return store.findNodes(tenantId, nodeIds);
+    }
+
+    public List<DataMapNodeDTO> listNodes(Set<String> types, String keyword, Integer limit, Integer offset) {
+        String tenantId = requireTenantId();
+        indexService.ensureIndex(tenantId, indexService.currentTenantCode());
+        int safeLimit = limit == null || limit <= 0 ? 200 : Math.min(limit, 5000);
+        int safeOffset = offset == null || offset < 0 ? 0 : offset;
+        return store.listNodes(tenantId, types, keyword, safeLimit, safeOffset);
     }
 
     public Map<String, String> types() {
@@ -201,7 +225,10 @@ public class DataMapQueryService {
     private String assetLink(DataMapNodeDTO node) {
         String type = node.type();
         String id = refId(node.id());
-        if (DataMapAssetTypes.DATASOURCE.equals(type) || DataMapAssetTypes.SCHEMA.equals(type)) {
+        if (DataMapAssetTypes.DATASOURCE.equals(type)) {
+            return "/data-source/" + node.dataSourceId() + "/query";
+        }
+        if (DataMapAssetTypes.SCHEMA.equals(type)) {
             return "/data-source/" + node.dataSourceId() + "/view";
         }
         if (DataMapAssetTypes.TABLE.equals(type)) {

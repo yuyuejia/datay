@@ -9,6 +9,9 @@ public final class AuthoritiesConstants {
 
     public static final String TENANT_ADMIN = "ROLE_TENANT_ADMIN";
 
+    /** 资产目录编辑权限：维护业务目录、挂载关系与资产管理属性。 */
+    public static final String ASSET_CATALOG_EDITOR = "ROLE_ASSET_CATALOG_EDITOR";
+
     public static final String USER = "ROLE_USER";
 
     public static final String ANONYMOUS = "ROLE_ANONYMOUS";

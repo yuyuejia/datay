@@ -38,6 +38,9 @@ export const TAB_DEFINITIONS: Record<string, TabDefinition> = {
   Home: HOME_TAB,
   // 数据地图（固定页签）
   DataMap: DATA_MAP_TAB,
+  // 数据资产
+  AssetCatalog: { path: '/asset-catalog', title: '资产目录', componentName: 'AssetCatalog', closable: true },
+  AssetTag: { path: '/asset-tags', title: '资产标签', componentName: 'AssetTag', closable: true },
   // 数据源
   DataSource: { path: '/data-source', title: '数据源管理', componentName: 'DataSource', closable: true },
   FileManagement: { path: '/file-management', title: '文件管理', componentName: 'FileManagement', closable: true },

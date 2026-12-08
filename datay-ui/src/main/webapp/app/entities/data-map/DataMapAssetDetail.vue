@@ -1,7 +1,7 @@
 <template>
   <div class="data-map-detail" v-loading="loading">
     <template v-if="detail">
-      <div class="data-map-detail-header">
+      <div v-if="!hideHeader" class="data-map-detail-header">
         <div class="data-map-detail-title">
           <el-tag size="small" effect="plain">{{ typeLabel(detail.node.type) }}</el-tag>
           <span class="data-map-detail-name" :title="detail.node.name">{{ detail.node.name }}</span>
@@ -21,47 +21,85 @@
         </div>
       </div>
 
-      <el-tabs v-model="activeTab" class="data-map-detail-tabs">
-        <el-tab-pane label="概览" name="overview">
-          <el-descriptions :column="1" size="small" border>
-            <el-descriptions-item label="资产类型">{{ typeLabel(detail.node.type) }}</el-descriptions-item>
-            <el-descriptions-item v-if="detail.node.code" label="编码">{{ detail.node.code }}</el-descriptions-item>
-            <el-descriptions-item v-if="detail.node.qualifiedName" label="限定名">
-              {{ detail.node.qualifiedName }}
+      <div class="data-map-detail-sections">
+        <section class="data-map-detail-section">
+          <div class="data-map-detail-section-header">
+            <span class="data-map-detail-section-title">概览</span>
+          </div>
+          <el-descriptions :column="wide ? 3 : 1" size="small" border>
+            <el-descriptions-item :label="detail.node.type === 'TABLE' ? '表名' : '名称'">
+              {{ detail.node.table || detail.node.name }}
             </el-descriptions-item>
+            <el-descriptions-item label="资产类型">{{ typeLabel(detail.node.type) }}</el-descriptions-item>
             <el-descriptions-item v-if="detail.node.dataSourceName" label="数据源">
               {{ detail.node.dataSourceName }}
             </el-descriptions-item>
             <el-descriptions-item v-if="detail.node.schema" label="Schema">{{ detail.node.schema }}</el-descriptions-item>
-            <el-descriptions-item v-if="detail.node.table" label="表">{{ detail.node.table }}</el-descriptions-item>
-            <el-descriptions-item v-if="detail.node.status" label="状态">{{ detail.node.status }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.node.meta?.catalog" label="目录">
+              {{ detail.node.meta.catalog }}
+            </el-descriptions-item>
+            <el-descriptions-item v-if="detail.node.meta?.type" label="数据库类型">
+              {{ detail.node.meta.type }}
+            </el-descriptions-item>
+            <el-descriptions-item v-if="detail.node.type === 'TABLE' || displayFields.length > 0" label="字段数">
+              {{ displayFields.length }}
+            </el-descriptions-item>
             <el-descriptions-item label="关系数">{{ detail.node.degree }}</el-descriptions-item>
-            <el-descriptions-item v-if="detail.node.description" label="描述">
-              {{ detail.node.description }}
+            <el-descriptions-item v-if="detail.node.status" label="状态">{{ detail.node.status }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.node.code" label="编码">{{ detail.node.code }}</el-descriptions-item>
+            <el-descriptions-item
+              v-if="detail.node.type === 'TABLE' || detail.node.description"
+              :label="detail.node.type === 'TABLE' ? '表注释' : '描述'"
+              :span="wide ? 3 : 1"
+            >
+              {{ detail.node.description || '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item v-if="overviewTags?.length" label="标签" :span="wide ? 3 : 1">
+              <div class="data-map-detail-tags">
+                <el-tag v-for="tag in overviewTags" :key="`${tag.key}:${tag.value}`" size="small" effect="plain">
+                  {{ tag.key }}: {{ tag.value }}
+                </el-tag>
+              </div>
             </el-descriptions-item>
             <el-descriptions-item v-for="entry in metaEntries" :key="entry.key" :label="entry.label">
               {{ entry.value }}
             </el-descriptions-item>
           </el-descriptions>
-        </el-tab-pane>
+        </section>
 
-        <el-tab-pane :label="`字段 (${detail.fields?.length || 0})`" name="fields">
-          <el-table v-if="detail.fields?.length" :data="detail.fields" size="small" max-height="420">
-            <el-table-column prop="name" label="字段" min-width="130" show-overflow-tooltip />
-            <el-table-column label="类型" width="110">
-              <template #default="scope">{{ scope.row.meta?.dataType || scope.row.meta?.fieldType || '-' }}</template>
-            </el-table-column>
-            <el-table-column label="主键" width="60" align="center">
-              <template #default="scope">
-                <font-awesome-icon v-if="scope.row.meta?.primaryKey" icon="check" class="data-map-detail-primary-key" />
-              </template>
-            </el-table-column>
-            <el-table-column prop="description" label="注释" min-width="160" show-overflow-tooltip />
-          </el-table>
-          <el-empty v-else description="暂无字段信息" :image-size="64" />
-        </el-tab-pane>
+        <section class="data-map-detail-section">
+          <div class="data-map-detail-section-header">
+            <span class="data-map-detail-section-title">字段 ({{ displayFields.length }})</span>
+          </div>
+          <div v-loading="fieldsLoading" class="data-map-detail-fields">
+            <el-alert v-if="fieldsError" :title="fieldsError" type="warning" :closable="false" show-icon />
+            <el-table v-if="displayFields.length" :data="displayFields" size="small" stripe border>
+              <el-table-column prop="name" label="字段名" min-width="140" show-overflow-tooltip />
+              <el-table-column label="类型" min-width="120" show-overflow-tooltip>
+                <template #default="scope">{{ scope.row.meta?.dataType || scope.row.meta?.fieldType || '-' }}</template>
+              </el-table-column>
+              <el-table-column v-if="wide" label="可空" width="70" align="center">
+                <template #default="scope">{{ scope.row.meta?.nullable === false ? '否' : '是' }}</template>
+              </el-table-column>
+              <el-table-column label="主键" width="70" align="center">
+                <template #default="scope">
+                  <font-awesome-icon v-if="scope.row.meta?.primaryKey" icon="check" class="data-map-detail-primary-key" />
+                  <span v-else>-</span>
+                </template>
+              </el-table-column>
+              <el-table-column v-if="wide" label="默认值" min-width="100" show-overflow-tooltip>
+                <template #default="scope">{{ scope.row.meta?.defaultValue ?? '-' }}</template>
+              </el-table-column>
+              <el-table-column prop="description" label="注释" min-width="140" show-overflow-tooltip />
+            </el-table>
+            <el-empty v-else-if="!fieldsLoading" description="暂无字段信息" :image-size="64" />
+          </div>
+        </section>
 
-        <el-tab-pane :label="`上下游 (${relatedEdges.length})`" name="relations">
+        <section v-if="!hideRelations" class="data-map-detail-section">
+          <div class="data-map-detail-section-header">
+            <span class="data-map-detail-section-title">上下游 ({{ relatedEdges.length }})</span>
+          </div>
           <div v-if="relatedEdges.length" class="data-map-detail-relations">
             <div v-for="edge in relatedEdges" :key="edge.id" class="data-map-detail-relation" @click="selectRelated(edge)">
               <el-tag size="small" :type="edge.upstream ? 'warning' : 'success'" effect="plain">
@@ -75,8 +113,8 @@
             </div>
           </div>
           <el-empty v-else description="暂无上下游关系" :image-size="64" />
-        </el-tab-pane>
-      </el-tabs>
+        </section>
+      </div>
     </template>
     <el-empty v-else-if="!loading" description="点击关系图中的节点查看资产详情" :image-size="72" />
   </div>
@@ -86,6 +124,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
+import DataSourceService from '@/entities/data-source/data-source.service';
 import { DATA_MAP_TYPE_LABELS } from './data-map-graph-option';
 import type { DataMapAssetDetail, DataMapEdge, DataMapNode } from './data-map.service';
 
@@ -94,11 +133,19 @@ const props = withDefaults(
     detail?: DataMapAssetDetail | null;
     loading?: boolean;
     typeLabels?: Record<string, string>;
+    hideHeader?: boolean;
+    hideRelations?: boolean;
+    wide?: boolean;
+    overviewTags?: Array<{ key: string; value: string }>;
   }>(),
   {
     detail: null,
     loading: false,
     typeLabels: () => ({}),
+    hideHeader: false,
+    hideRelations: false,
+    wide: false,
+    overviewTags: () => [],
   },
 );
 
@@ -109,13 +156,87 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
-const activeTab = ref('overview');
+
+const dataSourceService = new DataSourceService();
+const physicalFields = ref<DataMapNode[]>([]);
+const fieldsLoading = ref(false);
+const fieldsError = ref('');
+let fieldsRequestId = 0;
+
+const displayFields = computed<DataMapNode[]>(() => {
+  const indexedFields = props.detail?.fields || [];
+  return indexedFields.length > 0 ? indexedFields : physicalFields.value;
+});
+
+const toColumnNode = (tableNode: DataMapNode, column: any, index: number): DataMapNode => ({
+  id: `${tableNode.id}.${column.name}`,
+  type: 'COLUMN',
+  name: column.name,
+  code: column.name,
+  description: column.comment || '',
+  qualifiedName: tableNode.qualifiedName ? `${tableNode.qualifiedName}.${column.name}` : undefined,
+  dataSourceId: tableNode.dataSourceId,
+  dataSourceName: tableNode.dataSourceName,
+  schema: tableNode.schema,
+  table: tableNode.table,
+  degree: 0,
+  status: undefined,
+  updatedAt: undefined,
+  layer: 0,
+  meta: {
+    dataType: column.type,
+    fieldType: column.type,
+    ordinal: index + 1,
+    length: column.length,
+    precision: column.precision,
+    scale: column.scale,
+    nullable: column.nullable,
+    primaryKey: column.primaryKey,
+    defaultValue: column.defaultValue,
+    typeDefinition: column.typeDefinition,
+    comment: column.comment,
+  },
+});
 
 watch(
-  () => props.detail?.node?.id,
-  () => {
-    activeTab.value = 'overview';
+  () => props.detail?.node,
+  async node => {
+    const requestId = ++fieldsRequestId;
+    physicalFields.value = [];
+    fieldsError.value = '';
+    if (!node || (props.detail?.fields?.length || 0) > 0) {
+      fieldsLoading.value = false;
+      return;
+    }
+    if (node.type !== 'TABLE' || !node.dataSourceId || !node.table) {
+      fieldsLoading.value = false;
+      return;
+    }
+    fieldsLoading.value = true;
+    try {
+      const response = await dataSourceService.getFields(
+        node.dataSourceId,
+        node.schema || '',
+        node.table,
+        node.meta?.catalog as string | undefined,
+      );
+      if (requestId !== fieldsRequestId) {
+        return;
+      }
+      const columns = Array.isArray(response?.data) ? response.data : [];
+      physicalFields.value = columns.map((column: any, index: number) => toColumnNode(node, column, index));
+    } catch (error: any) {
+      if (requestId !== fieldsRequestId) {
+        return;
+      }
+      fieldsError.value = error?.response?.data?.detail || error?.response?.data?.message || error?.message || '字段信息加载失败';
+    } finally {
+      if (requestId === fieldsRequestId) {
+        fieldsLoading.value = false;
+      }
+    }
   },
+  { immediate: true },
 );
 
 const typeLabel = (type?: string) => (type ? props.typeLabels?.[type] || DATA_MAP_TYPE_LABELS[type] || type : '');
@@ -126,7 +247,6 @@ const META_LABELS: Record<string, string> = {
   port: '端口',
   database: '数据库',
   defaultSchema: '默认 Schema',
-  metadataStatus: '元数据状态',
   comment: '注释',
   collectedAt: '采集时间',
   catalog: 'Catalog',
@@ -152,11 +272,13 @@ const META_LABELS: Record<string, string> = {
 
 const SENSITIVE_KEYS = new Set(['password', 'username', 'secret', 'token', 'extraParams', 'whereClause', 'sql', 'sqlText', 'filterConfig']);
 
+const HANDLED_META_KEYS = new Set(['catalog', 'type']);
+
 const metaEntries = computed(() => {
   const meta = props.detail?.node?.meta || {};
   return Object.entries(meta)
     .filter(([key, value]) => value != null && value !== '' && !SENSITIVE_KEYS.has(key))
-    .filter(([key]) => META_LABELS[key])
+    .filter(([key]) => META_LABELS[key] && !HANDLED_META_KEYS.has(key))
     .map(([key, value]) => ({
       key,
       label: META_LABELS[key],
@@ -244,10 +366,48 @@ const formatValue = (value: unknown) => {
   align-items: center;
 }
 
-.data-map-detail-tabs {
+.data-map-detail-sections {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-right: 4px;
+}
+
+.data-map-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.data-map-detail-section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.data-map-detail-section-title {
+  color: var(--el-text-color-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.data-map-detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.data-map-detail-fields {
+  min-height: 120px;
+}
+
+.data-map-detail-fields :deep(.el-alert) {
+  margin-bottom: 8px;
 }
 
 .data-map-detail-primary-key {
