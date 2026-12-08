@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, onMounted, inject, provide, computed, watch, markRaw, nextTick } from 'vue';
+import { ref, reactive, onMounted, onUnmounted, inject, provide, computed, watch, markRaw, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { VueFlow, useVueFlow } from '@vue-flow/core';
 import { Background } from '@vue-flow/background';
@@ -7,10 +7,9 @@ import { MiniMap } from '@vue-flow/minimap';
 import { MarkerType } from '@vue-flow/core';
 import ETLComponentService from '../etl-component/etl-component.service';
 import ETLTaskService from '../etl-task/etl-task.service';
-import ETLTaskDirectoryService from '../etl-task/etl-task-directory.service';
 import ETLTaskNode from './etl-task-node.vue';
 import EtlTaskEdge from './EtlTaskEdge.vue';
-import DynamicParameterHelp from './DynamicParameterHelp.vue';
+
 import DynamicComponentForm from './dynamic/DynamicComponentForm.vue';
 import EtlTaskAiAssistant from './etl-task-ai-assistant.vue';
 import { buildAiTaskContext, buildFlowNodes, buildFlowEdges } from './etl-task-ai-spec';
@@ -41,7 +40,6 @@ const {
 } = useVueFlow();
 const etlComponentService = new ETLComponentService();
 const eTLTaskService = inject('eTLTaskService', () => new ETLTaskService());
-const etlTaskDirectoryService = inject('etlTaskDirectoryService', () => new ETLTaskDirectoryService());
 const alertService = inject('alertService', () => useAlertService(), true);
 
 const etlComponents = ref([]);
@@ -52,7 +50,6 @@ const aiPanelVisible = ref(false);
 
 const nodes = ref([]);
 const edges = ref([]);
-const taskDirectories = ref([]);
 
 let skipNextCanvasFit = false;
 
@@ -203,39 +200,6 @@ const isGroupCollapsed = group => {
   return !expandedGroups[group];
 };
 
-const directoryTreeOptions = computed(() => {
-  const byParent = new Map();
-  taskDirectories.value.forEach(directory => {
-    const parentId = directory.parentId || '';
-    if (!byParent.has(parentId)) {
-      byParent.set(parentId, []);
-    }
-    byParent.get(parentId).push(directory);
-  });
-  const build = parentId =>
-    (byParent.get(parentId) || [])
-      .slice()
-      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || String(a.name || '').localeCompare(String(b.name || '')))
-      .map(directory => {
-        const children = build(directory.id);
-        return {
-          id: directory.id,
-          label: directory.name || '',
-          children: children.length ? children : undefined,
-        };
-      });
-  return build('');
-});
-
-const loadTaskDirectories = async () => {
-  try {
-    const res = await etlTaskDirectoryService().retrieve(taskKind.value);
-    taskDirectories.value = res.data || [];
-  } catch (error) {
-    console.error('获取任务目录失败', error);
-  }
-};
-
 const loadTaskData = async () => {
   if (route.params.eTLTaskId) {
     await retrieveETLTask(route.params.eTLTaskId);
@@ -331,7 +295,6 @@ const editingNodeLabel = ref('');
 const currentSavedConfig = ref(null);
 
 onMounted(async () => {
-  await loadTaskDirectories();
   await loadComponents();
   await loadTaskData();
   fitCanvasView();
@@ -374,8 +337,7 @@ onNodeDoubleClick(event => {
     selectedConfigComponent.value = markRaw(DynamicComponentForm);
   } else {
     selectedFields.value = [];
-    selectedConfigComponent.value =
-      getEtlConfigComponent(componentType) ?? componentConfigMap[componentType];
+    selectedConfigComponent.value = getEtlConfigComponent(componentType) ?? componentConfigMap[componentType];
   }
 
   if (!selectedConfigComponent.value) {
@@ -972,6 +934,228 @@ const saveTask = async () => {
   }
 };
 
+// ---------------- 批量任务立即执行与本次执行日志 ----------------
+
+const runningTask = ref(false);
+const logModal = ref(null);
+const currentLogInstance = ref({});
+const logContent = ref('');
+const isLogLoading = ref(false);
+const logPlaceholder = '等待任务输出日志...';
+const TERMINAL_STATUSES = ['SUCCESSFUL', 'FAILED', 'TIMEOUT', 'INTERRUPTED'];
+
+const LOG_MAX_LINES = 5000;
+const LOG_REFRESH_INTERVAL_MS = 3000;
+const logContentRef = ref(null);
+const logOffset = ref(0);
+const logAutoRefresh = ref(false);
+let logAutoRefreshTimer = null;
+let logStickToBottom = true;
+let logRefreshing = false;
+
+const isLogNearBottom = () => {
+  const el = logContentRef.value;
+  if (!el) {
+    return true;
+  }
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+};
+
+const scrollLogToBottom = async (force = false) => {
+  await nextTick();
+  const el = logContentRef.value;
+  if (el && (force || logStickToBottom)) {
+    el.scrollTop = el.scrollHeight;
+  }
+};
+
+const handleLogScroll = () => {
+  logStickToBottom = isLogNearBottom();
+};
+
+const limitLogLines = content => {
+  if (!content) {
+    return '';
+  }
+  const lines = content.split(/\r?\n/);
+  if (lines.length <= LOG_MAX_LINES) {
+    return content;
+  }
+  return lines.slice(lines.length - LOG_MAX_LINES).join('\n');
+};
+
+const appendLogContent = chunk => {
+  if (!chunk) {
+    return;
+  }
+  logContent.value = limitLogLines(`${logContent.value}${chunk}`);
+};
+
+const stopLogAutoRefresh = () => {
+  if (logAutoRefreshTimer) {
+    clearInterval(logAutoRefreshTimer);
+    logAutoRefreshTimer = null;
+  }
+  logAutoRefresh.value = false;
+};
+
+const refreshRunLog = async (silent = false) => {
+  const instance = currentLogInstance.value;
+  if (!instance?.instanceCode || !instance?.jobCode || logRefreshing) {
+    return;
+  }
+  logRefreshing = true;
+  if (!silent) {
+    isLogLoading.value = true;
+  }
+  try {
+    const stickToBottom = isLogNearBottom();
+    const logData = await eTLTaskService().getTaskLog(
+      instance.jobCode,
+      instance.instanceCode,
+      logOffset.value,
+      10485760,
+      logOffset.value === 0 ? LOG_MAX_LINES : 0,
+    );
+    if (logData.success) {
+      logOffset.value = Number(logData.newOffset ?? logOffset.value);
+      if (logData.content) {
+        appendLogContent(logData.content);
+        logStickToBottom = stickToBottom;
+        await scrollLogToBottom();
+      }
+    } else if (!silent) {
+      alertService.showError(logData.message || '加载日志失败');
+    }
+  } catch (err) {
+    if (!silent) {
+      alertService.showHttpError(err.response);
+    }
+  } finally {
+    logRefreshing = false;
+    if (!silent) {
+      isLogLoading.value = false;
+    }
+  }
+};
+
+const checkRunLogFinished = async () => {
+  const taskId = eTLTask.value?.id;
+  const instanceCode = currentLogInstance.value?.instanceCode;
+  if (!taskId || !instanceCode) {
+    return;
+  }
+  try {
+    const res = await eTLTaskService().getTaskInstances(taskId, {
+      page: 0,
+      size: 50,
+      sort: ['createTime,desc', 'id,desc'],
+    });
+    const latest = (res.data || []).find(item => item.instanceCode === instanceCode);
+    if (!latest || !TERMINAL_STATUSES.includes((latest.status || '').toUpperCase())) {
+      return;
+    }
+    currentLogInstance.value = { ...currentLogInstance.value, ...latest };
+    await refreshRunLog(true);
+    stopLogAutoRefresh();
+    await scrollLogToBottom();
+  } catch {
+    // 状态查询失败不影响日志刷新，下一轮继续检查
+  }
+};
+
+const refreshLogTick = async () => {
+  await refreshRunLog(true);
+  await checkRunLogFinished();
+};
+
+const startLogAutoRefresh = () => {
+  stopLogAutoRefresh();
+  logAutoRefresh.value = true;
+  logAutoRefreshTimer = setInterval(() => {
+    void refreshLogTick();
+  }, LOG_REFRESH_INTERVAL_MS);
+};
+
+const handleLogAutoRefreshChange = enabled => {
+  if (enabled) {
+    startLogAutoRefresh();
+  } else {
+    stopLogAutoRefresh();
+  }
+};
+
+const openRunLog = async instance => {
+  stopLogAutoRefresh();
+  currentLogInstance.value = instance;
+  logContent.value = '';
+  logOffset.value = 0;
+  logStickToBottom = true;
+  isLogLoading.value = true;
+  logModal.value.show();
+  try {
+    const logData = await eTLTaskService().getTaskLog(instance.jobCode, instance.instanceCode, 0, 10485760, LOG_MAX_LINES);
+    if (logData.success) {
+      logContent.value = limitLogLines(logData.content || '');
+      logOffset.value = Number(logData.newOffset || 0);
+    }
+  } catch {
+    // 日志文件可能尚未生成，交给自动刷新继续尝试
+  } finally {
+    isLogLoading.value = false;
+    await scrollLogToBottom(true);
+  }
+  if (TERMINAL_STATUSES.includes((instance.status || '').toUpperCase())) {
+    return;
+  }
+  startLogAutoRefresh();
+};
+
+const handleLogRefresh = async () => {
+  await refreshRunLog(false);
+};
+
+const closeLogModal = () => {
+  stopLogAutoRefresh();
+  logOffset.value = 0;
+  logModal.value.hide();
+  logContent.value = '';
+  currentLogInstance.value = {};
+};
+
+const runTask = async () => {
+  if (isCreateMode.value || !eTLTask.value.id || runningTask.value) {
+    return;
+  }
+  if (!eTLTask.value.taskName || !eTLTask.value.taskName.trim()) {
+    alertService.showError('请输入任务名称');
+    return;
+  }
+  runningTask.value = true;
+  try {
+    // 立即执行前先保存当前设计，确保运行的是编辑器中的最新配置。
+    const payload = buildTaskPayload();
+    eTLTask.value.type = taskKind.value;
+    eTLTask.value.nodes = payload.nodes;
+    eTLTask.value.edges = payload.edges;
+    await eTLTaskService().update(eTLTask.value);
+    const instance = await eTLTaskService().run(eTLTask.value.id);
+    alertService.showInfo('ETL Task has been triggered to run once', { variant: 'success' });
+    if (instance?.instanceCode) {
+      await openRunLog(instance);
+    }
+  } catch (error) {
+    console.error('立即执行任务失败', error);
+    alertService.showHttpError(error.response);
+  } finally {
+    runningTask.value = false;
+  }
+};
+
+onUnmounted(() => {
+  stopLogAutoRefresh();
+});
+
 const applyAiSpec = async rawSpec => {
   if (!rawSpec || !Array.isArray(rawSpec.nodes) || rawSpec.nodes.length === 0) {
     alertService.showError('AI 返回的任务定义中没有节点');
@@ -1053,29 +1237,21 @@ const cancelTask = () => {
           <label class="field-label">任务描述</label>
           <el-input v-model="eTLTask.taskDesc" size="small" placeholder="请输入任务描述" class="header-input" />
         </div>
-        <div class="form-item">
-          <label class="field-label">所属目录</label>
-          <el-tree-select
-            v-model="eTLTask.directoryId"
-            :data="directoryTreeOptions"
-            :props="{ label: 'label', children: 'children' }"
-            node-key="id"
-            check-strictly
-            clearable
-            size="small"
-            placeholder="未分类"
-            class="header-input"
-          />
-        </div>
       </div>
       <div class="header-actions">
         <el-button @click="aiPanelVisible = true">
-          <font-awesome-icon icon="wand-magic-sparkles" class="mr-1" />
           <span>AI 设计</span>
         </el-button>
-        <DynamicParameterHelp />
+        <el-button
+          v-if="!isRealtimeTask && !isCreateMode"
+          type="success"
+          :loading="runningTask"
+          data-cy="entityRunButton"
+          @click="runTask"
+        >
+          <span>立即执行</span>
+        </el-button>
         <el-button type="primary" @click="saveTask">
-          <font-awesome-icon icon="save" class="mr-1" />
           <span>保存</span>
         </el-button>
       </div>
@@ -1280,6 +1456,43 @@ const cancelTask = () => {
         <el-button type="primary" @click="saveEdgeSettings">确定</el-button>
       </template>
     </el-dialog>
+
+    <app-modal ref="logModal" id="logModal" size="xl" scrollable>
+      <template #modal-title>
+        <span>本次执行日志 - {{ currentLogInstance?.instanceCode }}</span>
+      </template>
+      <div class="modal-body">
+        <div class="log-hint">正在跟踪本次执行日志，最多显示最近 {{ LOG_MAX_LINES }} 行；自动刷新间隔 3 秒，任务结束后自动停止。</div>
+        <div v-if="isLogLoading && !logContent" class="text-center">
+          <font-awesome-icon icon="spinner" spin></font-awesome-icon>
+          <span>正在加载日志...</span>
+        </div>
+        <pre
+          v-show="!isLogLoading || logContent"
+          ref="logContentRef"
+          class="log-content"
+          style="
+            max-height: 400px;
+            overflow-y: auto;
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            white-space: pre-wrap;
+            word-break: break-all;
+          "
+          @scroll="handleLogScroll"
+          >{{ logContent || logPlaceholder }}</pre
+        >
+      </div>
+      <template #modal-footer>
+        <div class="log-footer">
+          <el-switch v-model="logAutoRefresh" active-text="自动刷新" @change="handleLogAutoRefreshChange" />
+          <el-button type="primary" @click="handleLogRefresh" :disabled="isLogLoading">刷新</el-button>
+          <el-button @click="closeLogModal()">关闭</el-button>
+        </div>
+      </template>
+    </app-modal>
   </div>
 </template>
 
@@ -1385,11 +1598,28 @@ const cancelTask = () => {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
+}
+
+.header-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .mr-1 {
   margin-right: 4px;
+}
+
+.log-hint {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.log-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
 }
 
 .main-container {
