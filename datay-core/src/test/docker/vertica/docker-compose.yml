@@ -1,0 +1,25 @@
+services:
+  vertica:
+    image: opentext/vertica-k8s:23.4.0-0
+    container_name: datay-vertica
+    hostname: localhost
+    platform: linux/amd64
+    environment:
+      VERTICA_DB_NAME: VMart
+      VERTICA_DB_USER: dbadmin
+      VERTICA_DB_PASSWORD: Datay123456
+    ports:
+      - "5433:5433"
+    volumes:
+      - ./entrypoint.sh:/opt/datay/entrypoint.sh:ro
+      - vertica-data:/home/dbadmin
+    entrypoint: ["/bin/bash", "/opt/datay/entrypoint.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/vertica/bin/vsql -U dbadmin -w Datay123456 -d VMart -c 'SELECT 1' -t >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 60
+      start_period: 120s
+
+volumes:
+  vertica-data:

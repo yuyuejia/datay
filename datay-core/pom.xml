@@ -311,6 +311,7 @@
                         <exclude>**/SqlSinkMySQLTest.java</exclude>
                         <exclude>**/RedisIntegrationTest.java</exclude>
                         <exclude>**/KingbaseIntegrationTest.java</exclude>
+                        <exclude>**/VerticaIntegrationTest.java</exclude>
                         <exclude>**/TdengineIntegrationTest.java</exclude>
                         <exclude>**/PolarisEndToEndTest.java</exclude>
                         <exclude>**/MongoDBInputToDuckDBTest.java</exclude>
