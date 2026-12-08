@@ -5,5 +5,5 @@ import type { DataYUiExtension } from './extension/types';
  */
 export const communityExtension: DataYUiExtension = {
   id: 'datay.community',
-  version: '1.3.0',
+  version: '1.3.1',
 };
