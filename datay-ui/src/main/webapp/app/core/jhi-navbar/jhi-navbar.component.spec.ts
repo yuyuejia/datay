@@ -94,4 +94,17 @@ describe('JhiNavbar', () => {
     expect(jhiNavbar.subIsActive('/toto')).toBeTruthy();
     expect(jhiNavbar.subIsActive(['/toto', 'toto'])).toBeTruthy();
   });
+
+  it('should toggle the navigation drawer', () => {
+    expect(jhiNavbar.navDrawerVisible).toBeFalsy();
+    jhiNavbar.navDrawerVisible = true;
+    expect(jhiNavbar.navDrawerVisible).toBeTruthy();
+  });
+
+  it('should build two-level drawer entries after authentication', () => {
+    store.setAuthentication({ login: 'test' });
+
+    expect(jhiNavbar.drawerNavEntries.length).toBeGreaterThan(0);
+    expect(jhiNavbar.drawerGroups.every(group => (group.children?.length ?? 0) > 0)).toBeTruthy();
+  });
 });

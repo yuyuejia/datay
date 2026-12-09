@@ -63,6 +63,7 @@ import { faArrowRightToBracket } from "@fortawesome/free-solid-svg-icons/faArrow
 import { faChartLine } from "@fortawesome/free-solid-svg-icons/faChartLine";
 import { faCheck } from "@fortawesome/free-solid-svg-icons/faCheck";
 import { faCheckCircle } from "@fortawesome/free-solid-svg-icons/faCheckCircle";
+import { faChevronRight } from "@fortawesome/free-solid-svg-icons/faChevronRight";
 import { faCircleNotch } from "@fortawesome/free-solid-svg-icons/faCircleNotch";
 import { faCircleQuestion } from "@fortawesome/free-solid-svg-icons/faCircleQuestion";
 import { faCopy } from "@fortawesome/free-solid-svg-icons/faCopy";
@@ -142,6 +143,7 @@ export function initFortAwesome(vue) {
     faChartLine,
     faCheck,
     faCheckCircle,
+    faChevronRight,
     faCircleNotch,
     faCircleQuestion,
     faCopy,

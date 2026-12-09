@@ -3,6 +3,7 @@ import {
   computed,
   defineComponent,
   inject,
+  nextTick,
   ref,
   watch,
   onMounted,
@@ -13,6 +14,7 @@ import { useLoginModal } from "@/account/login-modal";
 import type AccountService from "@/account/account.service";
 import EntitiesMenu from "@/entities/entities-menu.vue";
 import NotificationBell from "@/core/notification/notification-bell.vue";
+import GlobalSearch from "@/core/jhi-navbar/GlobalSearch.vue";
 import axios from "axios";
 import { listExtensionAccountMenuItems, listExtensionMenus } from "@/extension/registry";
 import type { MenuContribution, MenuItemContribution } from "@/extension/types";
@@ -20,11 +22,23 @@ import type { MenuContribution, MenuItemContribution } from "@/extension/types";
 import { useStore } from "@/store";
 import TenantSwitchService from "@/account/tenant-switch.service";
 
+interface NavDrawerChild {
+  label: string;
+  route: string;
+}
+
+interface NavDrawerEntry {
+  label: string;
+  route?: string;
+  children?: NavDrawerChild[];
+}
+
 export default defineComponent({
   name: "JhiNavbar",
   components: {
     "entities-menu": EntitiesMenu,
     "notification-bell": NotificationBell,
+    "global-search": GlobalSearch,
   },
   setup() {
     const { showLogin } = useLoginModal();
@@ -168,6 +182,166 @@ export default defineComponent({
       }
     };
 
+    // 左上角常驻菜单：两栏平铺，左栏一级菜单，右栏二级菜单。
+    const navDrawerVisible = ref(false);
+    const activeDrawerGroup = ref('');
+    const rightPaneRef = ref<HTMLElement | null>(null);
+
+    const drawerNavEntries = computed<NavDrawerEntry[]>(() => {
+      if (!authenticated.value) {
+        return [];
+      }
+      const entries: NavDrawerEntry[] = [
+        {
+          label: '数据源',
+          children: [
+            { label: '数据源管理', route: '/data-source' },
+            { label: '文件管理', route: '/file-management' },
+          ],
+        },
+        {
+          label: '数据集成',
+          children: [
+            { label: '批量任务', route: '/etl-task' },
+            { label: '实时任务', route: '/etl-task-realtime' },
+            { label: '数据迁移', route: '/data-sync' },
+            { label: '数据比对', route: '/data-compare' },
+          ],
+        },
+        {
+          label: '数据质量',
+          children: [
+            { label: '质量规则', route: '/data-quality/rule' },
+            { label: '质量检核', route: '/data-quality/task' },
+          ],
+        },
+        {
+          label: '数据模型',
+          children: [
+            { label: '维度建模', route: '/data-model' },
+            { label: '指标管理', route: '/metric' },
+            { label: '分析数据集', route: '/analysis-dataset' },
+          ],
+        },
+        {
+          label: '数据开发',
+          children: [
+            { label: 'SQL 任务', route: '/sql-job' },
+            { label: '任务编排', route: '/dag-job' },
+            { label: 'Shell 任务', route: '/shell-job' },
+          ],
+        },
+        {
+          label: '任务运维',
+          children: [
+            { label: '任务实例', route: '/job-instance' },
+            { label: '告警中心', route: '/alert-center' },
+          ],
+        },
+        {
+          label: '数据资产',
+          children: [
+            { label: '数据地图', route: '/data-map' },
+            { label: '资产目录', route: '/asset-catalog' },
+            { label: '资产标签', route: '/asset-tags' },
+          ],
+        },
+        {
+          label: '数据应用',
+          children: [
+            { label: '智能问数', route: '/metric-ai' },
+            { label: 'API 服务', route: '/data-api' },
+            { label: '分析看板', route: '/analysis-dashboard' },
+            { label: '应用市场', route: '/app-package' },
+          ],
+        },
+      ];
+
+      for (const menu of extensionMenus.value) {
+        if (menu.children && menu.children.length > 0) {
+          const children = menu.children
+            .filter(child => !!child.route)
+            .map(child => ({ label: child.label, route: child.route as string }));
+          if (children.length > 0) {
+            entries.push({ label: menu.label, children });
+          }
+        } else if (menu.route) {
+          entries.push({ label: menu.label, route: menu.route });
+        }
+      }
+
+      if (availableTenants.value.length > 1) {
+        entries.unshift({
+          label: '切换租户',
+          children: availableTenants.value.map((tenant: any) => ({
+            label: `${tenant.name} (${tenant.code})`,
+            route: `tenant:${tenant.id}`,
+          })),
+        });
+      }
+
+      return entries;
+    });
+
+    const drawerGroups = computed(() =>
+      drawerNavEntries.value.filter(entry => entry.children && entry.children.length > 0),
+    );
+
+    const handleDrawerSelect = (index: string) => {
+      navDrawerVisible.value = false;
+      if (!index) {
+        return;
+      }
+      if (index.startsWith('tenant:')) {
+        const id = Number(index.slice('tenant:'.length));
+        const tenant = availableTenants.value.find((item: any) => item.id === id);
+        if (tenant) {
+          switchTenant(tenant);
+        }
+        return;
+      }
+      router.push(index);
+    };
+
+    const selectDrawerGroup = (entry: NavDrawerEntry) => {
+      if (!entry.children || entry.children.length === 0) {
+        if (entry.route) {
+          handleDrawerSelect(entry.route);
+        }
+        return;
+      }
+      activeDrawerGroup.value = entry.label;
+      const groupIndex = drawerGroups.value.findIndex(group => group.label === entry.label);
+      if (groupIndex < 0) {
+        return;
+      }
+      nextTick(() => {
+        const container = rightPaneRef.value;
+        if (!container) {
+          return;
+        }
+        const section = container.querySelector<HTMLElement>(`[data-group-index="${groupIndex}"]`);
+        if (section) {
+          container.scrollTo({ top: section.offsetTop, behavior: 'smooth' });
+        }
+      });
+    };
+
+    watch(navDrawerVisible, visible => {
+      if (visible) {
+        activeDrawerGroup.value = drawerGroups.value[0]?.label ?? '';
+        nextTick(() => {
+          rightPaneRef.value?.scrollTo({ top: 0 });
+        });
+      }
+    });
+
+    watch(drawerGroups, groups => {
+      if (navDrawerVisible.value && !groups.some(group => group.label === activeDrawerGroup.value)) {
+        activeDrawerGroup.value = groups[0]?.label ?? '';
+      }
+    });
+
     const isRememberMe = () =>
       !!localStorage.getItem("jhi-authenticationToken");
 
@@ -210,10 +384,23 @@ export default defineComponent({
       router.push("/login");
     };
 
+    const loginFromDrawer = () => {
+      navDrawerVisible.value = false;
+      showLogin();
+    };
+
     return {
       logout,
       subIsActive,
       goToMenu,
+      navDrawerVisible,
+      activeDrawerGroup,
+      drawerNavEntries,
+      drawerGroups,
+      rightPaneRef,
+      selectDrawerGroup,
+      handleDrawerSelect,
+      loginFromDrawer,
       accountService,
       showLogin,
       version,
