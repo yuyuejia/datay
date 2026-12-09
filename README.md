@@ -199,6 +199,11 @@ java -jar datay-core/target/datay-core-*-jar-with-dependencies.jar taskConfig.js
 }
 ```
 
+## DuckDB 扩展离线包
+
+DuckDB 扩展默认按需安装，优先使用本地离线包，缺失时才联网下载。离线/内网部署可参考
+[docs/duckdb-extensions.md](docs/duckdb-extensions.md) 下载并分发 `duckdb-extensions` 目录。
+
 ## 常用场景案例
 
 - [Mysql同步到Mysql](datay-core/docs/example/mysql-to-mysql.md)

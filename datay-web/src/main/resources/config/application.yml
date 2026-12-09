@@ -303,6 +303,12 @@ datay:
       # 是否允许调用具备副作用的写工具（创建/修改/删除/运行任务等）。
       # 默认开启，因为该端点面向平台管理；生产环境如需只读，可设为 false 或注入 DATAY_MCP_HARNESS_ALLOW_MUTATING_TOOLS=false。
       allow-mutating-tools: ${DATAY_MCP_HARNESS_ALLOW_MUTATING_TOOLS:true}
+  # DuckDB 扩展离线包：使用时优先从本地目录安装，本地不存在时再联网下载。
+  # 详见 docs/duckdb-extensions.md
+  duckdb:
+    extensions:
+      dir: ${DATAY_DUCKDB_EXTENSIONS_DIR:./duckdb-extensions}
+      fallback-remote: ${DATAY_DUCKDB_EXTENSIONS_FALLBACK_REMOTE:true}
   # 数据地图：基于采集元数据与平台对象构建全域资产检索与关系图
   data-map:
     enabled: ${DATAY_DATA_MAP_ENABLED:true}

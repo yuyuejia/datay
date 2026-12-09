@@ -3,6 +3,7 @@ package com.data.datasource.provider;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.data.duckdb.DuckDbExtensions;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -445,7 +446,7 @@ public final class PolarisTableHealthAnalyzer {
     private static void ensureAvroExtension(Connection conn) throws SQLException {
         try (Statement statement = conn.createStatement()) {
             try {
-                statement.execute("INSTALL avro");
+                DuckDbExtensions.install(statement, "avro");
             } catch (SQLException ignored) {
                 // 已安装或离线环境，继续尝试 LOAD
             }

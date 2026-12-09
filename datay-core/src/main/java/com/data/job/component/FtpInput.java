@@ -2,6 +2,7 @@ package com.data.job.component;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.data.duckdb.DuckDbExtensions;
 import com.data.expression.ParameterUtil;
 import com.data.job.ComponentField;
 import com.data.job.ComponentFieldOption;
@@ -647,7 +648,7 @@ public class FtpInput extends FlowComponent {
             return;
         }
         try (Statement statement = connection.createStatement()) {
-            statement.execute("INSTALL excel;");
+            DuckDbExtensions.install(statement, "excel");
             statement.execute("LOAD excel;");
         } catch (SQLException e) {
             logInfo("Excel 扩展安装失败（可能已安装）: " + e.getMessage());

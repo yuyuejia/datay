@@ -1,5 +1,6 @@
 package com.data.job.component;
 
+import com.data.duckdb.DuckDbExtensions;
 import com.data.job.ComponentRegister;
 import com.data.job.DatasourceInfo;
 import com.data.job.DuckDBEngine;
@@ -118,10 +119,9 @@ public class DuckDBRegister extends FlowComponent {
             return;
         }
 
-        String installSql = "INSTALL " + datasourceType + ";";
-        this.logInfo("安装插件: " + installSql);
+        this.logInfo("安装插件: " + datasourceType);
         try {
-            stmt.execute(installSql);
+            DuckDbExtensions.install(stmt, datasourceType);
         } catch (SQLException e) {
             this.logInfo("安装插件失败，尝试直接加载: " + e.getMessage());
         }

@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.data.datasource.DataSourceRegister;
 import com.data.datasource.DataSourceTypeDescriptor;
 import com.data.datasource.provider.jdbc.JdbcMetadata;
+import com.data.duckdb.DuckDbExtensions;
 import com.data.job.DatasourceInfo;
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.DBType;
@@ -533,7 +534,7 @@ public class DuckDbDataSourceProvider extends JdbcDataSourceProvider {
         Map<String, String> extraParams = datasourceInfo.getExtraParams();
 
         Statement stmt = conn.createStatement();
-        try { stmt.execute("INSTALL quack"); } catch (Exception ignored) {}
+        try { DuckDbExtensions.install(stmt, "quack"); } catch (Exception ignored) {}
         try { stmt.execute("LOAD quack"); } catch (Exception ignored) {}
         try { stmt.close(); } catch (Exception ignored) {}
 

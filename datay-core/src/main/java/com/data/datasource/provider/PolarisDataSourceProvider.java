@@ -4,6 +4,7 @@ import cn.hutool.crypto.digest.DigestUtil;
 import com.alibaba.fastjson2.JSONArray;
 import com.data.datasource.DataSourceRegister;
 import com.data.datasource.DataSourceTypeDescriptor;
+import com.data.duckdb.DuckDbExtensions;
 import com.data.job.DatasourceInfo;
 import com.data.metadata.DBType;
 import com.data.metadata.TableMeta;
@@ -394,7 +395,7 @@ public class PolarisDataSourceProvider extends DuckDbDataSourceProvider {
     private static void loadExtension(Connection conn, String extension) throws SQLException {
         try (Statement stmt = conn.createStatement()) {
             try {
-                stmt.execute("INSTALL " + extension);
+                DuckDbExtensions.install(stmt, extension);
             } catch (SQLException ignored) {
                 // 已安装或离线环境：继续尝试 LOAD，由 LOAD 给出最终结果
             }

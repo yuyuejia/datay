@@ -92,6 +92,9 @@ out/
 *.ear
 *.db
 
+# DuckDB 离线扩展包（体积较大，按 docs/duckdb-extensions.md 下载后分发）
+/duckdb-extensions/
+
 ######################
 # Windows
 ######################

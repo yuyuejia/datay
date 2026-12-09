@@ -2,6 +2,7 @@ package com.data.job.component;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.data.duckdb.DuckDbExtensions;
 import com.data.job.ComponentRegister;
 import com.data.job.DuckDBEngine;
 import com.data.job.FlowComponent;
@@ -156,7 +157,7 @@ public class FileInput extends FlowComponent {
         try (Statement stmt = conn.createStatement()) {
             String fmt = resolveFormat();
             if ("excel".equalsIgnoreCase(fmt)) {
-                stmt.execute("INSTALL excel;");
+                DuckDbExtensions.install(stmt, "excel");
                 stmt.execute("LOAD excel;");
             }
         } catch (SQLException e) {
