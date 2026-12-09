@@ -3,6 +3,7 @@ package com.data.job.component;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.data.datasource.provider.DuckDbAppenderWriter;
+import com.data.datasource.provider.JdbcDataSourceProvider;
 import com.data.job.ComponentRegister;
 import com.data.job.DatasourceInfo;
 import com.data.job.DuckDBEngine;
@@ -150,26 +151,33 @@ public class DuckLakeWrite extends FlowComponent {
 
     /**
      * 获取目标表名
-     * 优先使用配置的table参数，未配置时从flowfile属性获取
+     * 优先使用配置的table参数，未配置时从flowfile属性获取。
+     *
+     * <p>DuckLake 自动建表使用小写表名；DML 和目标表存在性判断必须使用同一名称，
+     * 否则 Oracle 等大写源表会被判定为“不存在”并重复建表。</p>
      */
     private String getTargetTableName(FlowFile flowFile) {
+        String tableName;
         if (this.table != null && !this.table.trim().isEmpty()) {
-            return this.table;
+            tableName = this.table;
+        } else {
+            // 从flowfile属性获取表名
+            Object tableAttr = flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE);
+            if (tableAttr != null) {
+                tableName = tableAttr.toString();
+            } else {
+                // 从表元数据获取表名
+                TableMeta tableMeta = (TableMeta) flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+                if (tableMeta != null && tableMeta.getTable() != null) {
+                    tableName = tableMeta.getTable();
+                } else {
+                    throw new IllegalArgumentException("未配置目标表名，且无法从flowfile属性中获取表名");
+                }
+            }
         }
 
-        // 从flowfile属性获取表名
-        Object tableAttr = flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE);
-        if (tableAttr != null) {
-            return tableAttr.toString();
-        }
-
-        // 从表元数据获取表名
-        TableMeta tableMeta = (TableMeta) flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
-        if (tableMeta != null && tableMeta.getTable() != null) {
-            return tableMeta.getTable();
-        }
-
-        throw new IllegalArgumentException("未配置目标表名，且无法从flowfile属性中获取表名");
+        JdbcDataSourceProvider provider = DBUtils.resolveJdbcProvider(this.datasource);
+        return provider != null ? provider.normalizeTargetTableName(this.datasource, tableName) : tableName;
     }
 
     /**

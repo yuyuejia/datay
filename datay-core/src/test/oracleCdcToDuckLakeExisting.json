@@ -1,0 +1,46 @@
+{
+  "units": [
+    {
+      ".id": "OracleCDCInput",
+      ".name": "OracleCDCInput",
+      "sourceId": {
+        "type": "oracle",
+        "url": "jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1",
+        "driver": "oracle.jdbc.OracleDriver",
+        "username": "datay",
+        "password": "datay123",
+        "dbschema": "DATAY"
+      },
+      "schema": "DATAY",
+      "tableNamePattern": "CDC_O2O_LAKE_EXIST_SRC",
+      "parallelism": 2,
+      "snapshot": true,
+      "pollIntervalMs": 200,
+      "ignoreError": false
+    },
+    {
+      ".id": "DuckLakeWrite",
+      ".name": "DuckLakeWrite",
+      "sourceId": {
+        "type": "ducklake",
+        "url": "ducklake:./target/oracle-cdc-existing.ducklake",
+        "driver": "org.duckdb.DuckDBDriver",
+        "dbschema": "main",
+        "extraParams": {
+          "s3.data_path": "./target/oracle-cdc-existing-data"
+        }
+      },
+      "schema": "main",
+      "table": "",
+      "model": "auto"
+    }
+  ],
+  "connections": [
+    {
+      "sourceId": "OracleCDCInput",
+      "targetId": "DuckLakeWrite",
+      "sourcePort": 0
+    }
+  ],
+  "version": "1.0.0"
+}

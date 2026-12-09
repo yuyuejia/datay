@@ -1,0 +1,46 @@
+{
+  "units": [
+    {
+      ".id": "MySQLBinlogInput",
+      ".name": "MySQLBinlogInput",
+      "sourceId": {
+        "type": "mysql",
+        "url": "jdbc:mysql://127.0.0.1:3306/test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai",
+        "driver": "com.mysql.cj.jdbc.Driver",
+        "username": "root",
+        "password": "1234qwer",
+        "dbschema": "test"
+      },
+      "databaseNamePattern": "test",
+      "tableNamePattern": "cdc_mysql_lake_exist_src",
+      "serverId": 6201,
+      "snapshot": true,
+      "reconnectMaxAttempts": 5,
+      "reconnectIntervalMs": 1000
+    },
+    {
+      ".id": "DuckLakeWrite",
+      ".name": "DuckLakeWrite",
+      "sourceId": {
+        "type": "ducklake",
+        "url": "ducklake:./target/mysql-cdc-existing.ducklake",
+        "driver": "org.duckdb.DuckDBDriver",
+        "dbschema": "main",
+        "extraParams": {
+          "s3.data_path": "./target/mysql-cdc-existing-data"
+        }
+      },
+      "schema": "main",
+      "table": "",
+      "model": "auto"
+    }
+  ],
+  "connections": [
+    {
+      "sourceId": "MySQLBinlogInput",
+      "targetId": "DuckLakeWrite",
+      "sourcePort": 0
+    }
+  ],
+  "version": "1.0.0"
+}
