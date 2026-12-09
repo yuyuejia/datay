@@ -814,7 +814,7 @@ public class DBUtils {
                 if ("TIME".equals(type)) {
                     return toLocalTime(text);
                 }
-                if ("DATETIME".equals(type) || "TIMESTAMP".equals(type) || type.endsWith("TIMESTAMP")) {
+                if (isTimestampTypeName(type)) {
                     return toLocalDateTime(text);
                 }
             } catch (Exception ignored) {
@@ -831,10 +831,31 @@ public class DBUtils {
         if ("TIME".equals(type)) {
             return toLocalTime(value);
         }
-        if ("DATETIME".equals(type) || "TIMESTAMP".equals(type) || type.endsWith("TIMESTAMP")) {
+        if (isTimestampTypeName(type)) {
             return toLocalDateTime(value);
         }
         return value;
+    }
+
+    /**
+     * 判断目标列类型是否为不带时区的时间戳。
+     *
+     * <p>Oracle 的 JDBC 元数据会返回带精度的类型名（如 {@code TIMESTAMP(6)}），
+     * 仅用 {@code endsWith("TIMESTAMP")} 无法识别，会把 ISO 时间字符串直接绑定到
+     * TIMESTAMP 列，触发 {@code ORA-01843}。带时区类型不在此处理，避免丢失偏移信息。</p>
+     */
+    private static boolean isTimestampTypeName(String type) {
+        if (type == null) {
+            return false;
+        }
+        String upper = type.toUpperCase(java.util.Locale.ROOT).trim();
+        if ("DATETIME".equals(upper) || "TIMESTAMP".equals(upper)) {
+            return true;
+        }
+        if (upper.startsWith("DATETIME(") || upper.startsWith("TIMESTAMP(")) {
+            return !upper.contains("TIME ZONE");
+        }
+        return false;
     }
 
     /**

@@ -1,0 +1,49 @@
+{
+  "units": [
+    {
+      ".id": "OracleCDCInput",
+      ".name": "OracleCDCInput",
+      "sourceId": {
+        "type": "oracle",
+        "url": "jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1",
+        "driver": "oracle.jdbc.OracleDriver",
+        "username": "datay",
+        "password": "datay123",
+        "dbschema": "DATAY"
+      },
+      "schema": "DATAY",
+      "tableNamePattern": "CDC_MULTI_A|CDC_MULTI_B",
+      "parallelism": 2,
+      "snapshot": true,
+      "pollIntervalMs": 200,
+      "ignoreError": false
+    },
+    {
+      ".id": "StreamJdbcOutput",
+      ".name": "StreamJdbcOutput",
+      "sourceId": {
+        "type": "oracle",
+        "url": "jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1",
+        "driver": "oracle.jdbc.OracleDriver",
+        "username": "datay",
+        "password": "datay123",
+        "dbschema": "DATAY"
+      },
+      "schema": "DATAY",
+      "table": "",
+      "model": "auto",
+      "tableMapping": {
+        "CDC_MULTI_A": "CDC_MULTI_A_TGT",
+        "CDC_MULTI_B": "CDC_MULTI_B_TGT"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "sourceId": "OracleCDCInput",
+      "targetId": "StreamJdbcOutput",
+      "sourcePort": 0
+    }
+  ],
+  "version": "1.0.0"
+}

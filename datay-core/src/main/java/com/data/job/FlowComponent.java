@@ -76,7 +76,19 @@ public abstract class FlowComponent extends Component {
                         //检查当前FlowFile是否有状态，有状态,同时该组件为sink或者没有下游组件，进行状态保存
                         if (!flowFile.getStatusMap().isEmpty() && (isSink() || getOutput().isEmpty())) {
                             getContext().getStatusMap().putAll(flowFile.getStatusMap());
-                            if (!getContext().saveStatus()) {
+                            // 任务停止时线程可能已被中断，FileChannel 会抛 ClosedByInterruptException，
+                            // 导致检查点写入失败。检查点本身是本地小文件写入，应允许完成后再恢复中断标记，
+                            // 避免把正常的停止流程误判为失败，也避免重启后重复消费。
+                            boolean interrupted = Thread.interrupted();
+                            boolean saved;
+                            try {
+                                saved = getContext().saveStatus();
+                            } finally {
+                                if (interrupted) {
+                                    Thread.currentThread().interrupt();
+                                }
+                            }
+                            if (!saved) {
                                 // 检查点没有持久化成功时，位点不能视为已提交：必须让任务失败，
                                 // 否则重启会按旧位点重复消费（或按新位点漏数据）。
                                 String message = "检查点状态保存失败，组件：" + getName() + "-" + getId();

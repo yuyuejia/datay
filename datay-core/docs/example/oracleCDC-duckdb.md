@@ -47,6 +47,8 @@ GRANT EXECUTE ON SYS.DBMS_LOGMNR TO datay;
 GRANT EXECUTE ON SYS.DBMS_LOGMNR_D TO datay;
 GRANT SELECT ON SYS.V_$LOGMNR_CONTENTS TO datay;
 GRANT SELECT ON SYS.V_$LOGFILE TO datay;
+GRANT SELECT ON SYS.V_$LOG TO datay;
+GRANT SELECT ON SYS.V_$TRANSACTION TO datay;
 ```
 
 ### 2.3 创建测试表
@@ -182,10 +184,12 @@ JAVA_HOME="$(/usr/libexec/java_home -v 17)" \
 ## 7. 常见问题
 
 - **未开启归档模式**：需以 SYSDBA 重启到 MOUNT 后执行 `ALTER DATABASE ARCHIVELOG`。
-- **权限不足**：采集账号需 `LOGMINING` 角色与 `SELECT ANY TRANSACTION` 权限。
+- **权限不足**：采集账号需 `LOGMINING` 角色、`SELECT ANY TRANSACTION` 权限，以及 `V_$TRANSACTION` 查询权限（长事务保护）。
 - **PDB 中 ORA-65040**：组件已自动识别 PDB 并跳过 `ADD_LOGFILE`。
 - **源表结构变更不同步**：LogMiner 不传输 DDL，需手动同步或重建目标表。
 - **只同步到启动后的变更**：存量数据请开启 `snapshot` 或另行全量同步。
+- **长时间停采后重启报 ORA-01291**：位点对应的归档日志已被清理，组件会直接失败并提示；日志切换瞬间的短暂缺失会自动重试。请补充归档日志或重新初始化同步。
+- **长事务**：组件通过 `V$TRANSACTION.START_SCN` 保护活动事务，提交后会从长事务起始 SCN 重挖；需要授予 `V_$TRANSACTION` 查询权限。超大事务仍受 LogMiner 内存上限约束（ORA-01341）。
 - **LOB 列不同步**：`CLOB/BLOB/LONG/ROWID` 等类型当前暂不支持取值。
 
 ---

@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
@@ -57,16 +58,73 @@ public class OracleLogMinerCollector {
      */
     private static final long STABLE_CONNECTION_MILLIS = 10_000L;
 
+    /**
+     * 安全重叠窗口最小值（毫秒），实际取 max(该值, 两个轮询周期)，上限 60 秒。
+     *
+     * <p>事务的提交 SCN 可能晚于其 DML SCN：如果事务在上一轮 ENDSCN 之前写入、在之后提交，
+     * 下一轮从 ENDSCN + 1 开始会漏掉它。这里每轮回退固定时间重新覆盖最近的重做日志，
+     * 配合每表高水位过滤已处理事务，既不会漏掉跨窗口提交，也不会重复下发。
+     * 持续时间超过该窗口的事务由 V$TRANSACTION 活动事务跟踪兜底。</p>
+     */
+    private static final long SAFETY_OVERLAP_MILLIS = 2000L;
+    private static final long MAX_SAFETY_OVERLAP_MILLIS = 60_000L;
+
+    /** 归档日志切换瞬间可能短暂报 ORA-01291，最多重试次数；超过后按不可恢复错误失败。 */
+    private static final int MISSING_LOG_RETRY_MAX = 3;
+    private static final long MISSING_LOG_RETRY_INTERVAL_MS = 1000L;
+
     private static final String[] UNSUPPORTED_TYPE_KEYWORDS = { "LOB", "BFILE", "LONG", "ROWID", "XMLTYPE" };
 
     private final DatasourceInfo datasourceInfo;
     private final String schemaName;
     private final Pattern tableNamePattern;
     private final long pollIntervalMs;
+    /** 安全重叠窗口长度，至少 2 秒，并覆盖两个轮询周期。 */
+    private final long safetyOverlapMillis;
     private final BinlogEventHandler eventHandler;
 
-    /** 断点续传起点（SCN），为空表示从当前 SCN 开始。 */
+    /** 断点续采起点（SCN），为空表示从当前 SCN 开始。 */
     private Long startScn;
+
+    /**
+     * 安全恢复位点（SCN 包含）。
+     *
+     * <p>与 {@link #startScn} 的区别：startScn 是旧的排他位点（实际从 startScn + 1 开始），
+     * resumeFromScn 是新的安全低水位，直接从该 SCN 开始挖掘，用于长事务场景。</p>
+     */
+    private Long resumeFromScn;
+
+    /** 每个源表已经处理到的最大提交 SCN（高水位），用于恢复时过滤重复事务。 */
+    private final Map<String, Long> maxProcessedScnByTable = new ConcurrentHashMap<>();
+
+    /** 上一轮观察到的活动事务 START_SCN，用于检测长事务结束并触发重放。 */
+    private final Set<Long> previousActiveTransactionStarts = new LinkedHashSet<>();
+
+    /** 已结束但尚未重放的长事务起点。 */
+    private volatile Long pendingReplayFromScn;
+
+    /** V$TRANSACTION 不可用时只告警一次，避免刷日志。 */
+    private volatile boolean activeTransactionTrackingUnavailable = false;
+
+    /** 最近一次持久化的低水位，避免空窗口重复写状态。 */
+    private volatile long lastCheckpointScn = Long.MIN_VALUE;
+
+    /** 最近一次持久化的每表高水位指纹，低水位不变但高水位推进时也需要保存。 */
+    private int lastCheckpointFingerprint = 0;
+
+    /**
+     * 本次挖掘会话允许的最小起点。
+     *
+     * <p>首次启动 / 快照完成后的起点不能被安全重叠窗口拉回到快照边界之前，
+     * 否则会把快照已经写入目标端的数据再次下发，导致 ORA-00001。</p>
+     */
+    private volatile long minMiningStartScn = 0L;
+
+    /** 连续缺少日志文件的重试计数。 */
+    private int missingLogRetries = 0;
+
+    /** 当前正在挖掘的窗口起点，连接中断时用于安全回退（包含固定重叠窗口）。 */
+    private volatile long currentWindowStartScn = 0L;
 
     /** 采集的表范围（快照范围以此为准）。 */
     private final List<CdcSnapshotReader.TableRef> targetTables = new ArrayList<>();
@@ -115,6 +173,10 @@ public class OracleLogMinerCollector {
             ? null
             : Pattern.compile(tableNamePattern, Pattern.CASE_INSENSITIVE);
         this.pollIntervalMs = pollIntervalMs > 0 ? pollIntervalMs : 1000L;
+        long twoPolls = this.pollIntervalMs > MAX_SAFETY_OVERLAP_MILLIS / 2
+            ? MAX_SAFETY_OVERLAP_MILLIS
+            : this.pollIntervalMs * 2;
+        this.safetyOverlapMillis = Math.max(SAFETY_OVERLAP_MILLIS, twoPolls);
         this.startScn = startScn;
         this.eventHandler = eventHandler;
     }
@@ -164,11 +226,30 @@ public class OracleLogMinerCollector {
                 }
                 if (!CdcConnectionErrors.isConnectionFailure(e)) {
                     running = false;
+                    if (e instanceof CdcMiningException miningException) {
+                        throw miningException;
+                    }
                     throw new RuntimeException("启动 Oracle LogMiner 采集器失败: " + e.getMessage(), e);
                 }
                 log.error("Oracle LogMiner 连接异常: {}", e.getMessage(), e);
-                // 已提交的事务位点不能丢，重连后从中断处继续挖掘
-                if (lastCommittedScn > 0) {
+                // 已提交的事务位点不能丢，重连后从下一个安全窗口继续挖掘。
+                // 不能直接使用最大提交 SCN，否则会跳过尚未提交的长事务。
+                long reconnectScn = nextStartScn;
+                if (currentWindowStartScn > 0) {
+                    reconnectScn = Math.min(reconnectScn, currentWindowStartScn);
+                }
+                if (pendingReplayFromScn != null && pendingReplayFromScn > 0) {
+                    reconnectScn = Math.min(reconnectScn, pendingReplayFromScn);
+                }
+                for (Long activeStart : previousActiveTransactionStarts) {
+                    if (activeStart != null && activeStart > 0) {
+                        reconnectScn = Math.min(reconnectScn, activeStart);
+                    }
+                }
+                if (reconnectScn > 0) {
+                    resumeFromScn = Math.max(reconnectScn, minMiningStartScn);
+                    startScn = null;
+                } else if (lastCommittedScn > 0) {
                     startScn = lastCommittedScn;
                 }
             }
@@ -227,8 +308,20 @@ public class OracleLogMinerCollector {
                 prepared = true;
             }
 
-            long begin = (startScn != null && startScn > 0) ? startScn : currentScn(miningConnection);
-            nextStartScn = begin + 1;
+            long begin;
+            if (resumeFromScn != null && resumeFromScn > 0) {
+                // 新位点语义：从低水位（包含）开始，配合每表高水位过滤已处理事务
+                begin = resumeFromScn;
+            } else if (startScn != null && startScn > 0) {
+                // 兼容历史位点 / 用户显式 startScn：旧语义为排他位点
+                begin = startScn + 1;
+            } else {
+                begin = currentScn(miningConnection) + 1;
+            }
+            nextStartScn = begin;
+            minMiningStartScn = begin;
+            initializeLastCommittedScn();
+            ensureLogCoverage(miningConnection, nextStartScn);
             connectedAt = System.currentTimeMillis();
             log.info(
                 "Oracle LogMiner 已启动，schema={}，表范围={}，起始 SCN={}，轮询间隔={}ms",
@@ -277,58 +370,207 @@ public class OracleLogMinerCollector {
                 sleep();
                 continue;
             }
-            if (endScn < nextStartScn) {
+
+            // 记录当前活动事务，并检测上一轮活动、本轮已结束的事务。
+            // 长事务提交后需要从它的 START_SCN 重挖一次，才能取回提交前写入的 DML。
+            Set<Long> currentActive = activeTransactionStartScns(miningConnection);
+            scheduleReplayForEndedTransactions(currentActive);
+
+            long windowStart = nextStartScn;
+            if (pendingReplayFromScn != null && pendingReplayFromScn < minMiningStartScn) {
+                // 早于本次会话最小起点的活动事务不能回放，否则会重复下发快照边界之前的数据
+                pendingReplayFromScn = null;
+            }
+            if (pendingReplayFromScn != null && pendingReplayFromScn > 0 && pendingReplayFromScn < windowStart) {
+                log.info(
+                    "检测到长事务已结束，挖掘起点从 {} 回退到 {} 重新覆盖该事务",
+                    windowStart,
+                    pendingReplayFromScn
+                );
+                windowStart = pendingReplayFromScn;
+            }
+            // 固定时间重叠：覆盖「DML 在上一窗口、提交在下一窗口」的事务，避免跨窗口提交丢失。
+            Long overlapScn = safetyOverlapScn(miningConnection);
+            if (overlapScn != null && overlapScn > 0) {
+                long clampedOverlap = Math.max(overlapScn, minMiningStartScn);
+                if (clampedOverlap < windowStart) {
+                    windowStart = clampedOverlap;
+                }
+            }
+
+            if (endScn < windowStart) {
+                persistCheckpoint(windowEndCheckpointScn(windowStart, currentActive));
                 sleep();
                 continue;
             }
 
-            long windowStart = nextStartScn;
             long windowEnd = endScn;
-            long maxCommit = 0L;
+            MiningWindowResult windowResult = null;
+            currentWindowStartScn = windowStart;
             try {
                 log.debug("挖掘 SCN 区间 [{} , {}]", windowStart, windowEnd);
                 startLogMiner(miningConnection, windowStart, windowEnd);
                 try {
-                    maxCommit = mineWindow(miningConnection);
+                    windowResult = mineWindow(miningConnection, windowStart);
                 } finally {
                     endLogMiner(miningConnection);
                 }
                 eventHandler.flush();
+                // 整窗数据成功下发后才提交每表高水位；中途停止会从低水位重新覆盖该窗口。
+                if (windowResult != null) {
+                    if (windowResult.maxCommit > 0) {
+                        lastCommittedScn = Math.max(lastCommittedScn, windowResult.maxCommit);
+                    }
+                    if (!windowResult.maxCommitByTable.isEmpty()) {
+                        maxProcessedScnByTable.putAll(windowResult.maxCommitByTable);
+                    }
+                }
+                missingLogRetries = 0;
             } catch (Exception e) {
                 if (CdcConnectionErrors.isConnectionFailure(e)) {
                     throw e;
                 }
+                if (isMissingLogError(e)) {
+                    missingLogRetries++;
+                    if (missingLogRetries <= MISSING_LOG_RETRY_MAX) {
+                        log.warn(
+                            "挖掘 SCN 区间 [{}, {}] 暂时缺少日志文件（第 {}/{} 次重试）：{}",
+                            windowStart,
+                            windowEnd,
+                            missingLogRetries,
+                            MISSING_LOG_RETRY_MAX,
+                            e.getMessage()
+                        );
+                        Thread.sleep(MISSING_LOG_RETRY_INTERVAL_MS);
+                        continue;
+                    }
+                    throw new CdcMiningException(
+                        "Oracle LogMiner 连续 " +
+                        MISSING_LOG_RETRY_MAX +
+                        " 次缺少日志文件（SCN 区间 [" +
+                        windowStart +
+                        ", " +
+                        windowEnd +
+                        "]）：" +
+                        e.getMessage() +
+                        "。位点对应的归档日志可能已被清理，请补充归档日志或重新初始化同步。",
+                        e
+                    );
+                }
+                missingLogRetries = 0;
+                if (isFatalMiningError(e)) {
+                    throw new CdcMiningException(
+                        "Oracle LogMiner 挖掘 SCN 区间 [" +
+                        windowStart +
+                        ", " +
+                        windowEnd +
+                        "] 失败：" +
+                        e.getMessage() +
+                        "。常见原因：位点对应的归档日志已被清理，或大事务导致 LogMiner 内存不足；" +
+                        "请检查归档日志保留策略、MAX_SGA_SIZE，或调整 startScn / 重新初始化同步。",
+                        e
+                    );
+                }
                 log.error("挖掘 SCN 区间 [{}, {}] 失败：{}", windowStart, windowEnd, e.getMessage(), e);
                 eventHandler.handleError(null, e);
+                sleep();
+                continue;
             }
 
-            // 有提交则推进位点；无提交则保持原起点，下一轮重新覆盖，避免未提交事务丢失
-            if (maxCommit > 0) {
-                lastCommittedScn = Math.max(lastCommittedScn, maxCommit);
-                nextStartScn = lastCommittedScn + 1;
+            // 本轮已经覆盖了等待重放的长事务，清除重放标记（低水位由下面的 checkpoint 推进）
+            if (pendingReplayFromScn != null && windowStart <= pendingReplayFromScn) {
+                pendingReplayFromScn = null;
             }
+
+            // 正常窗口前进；长事务的活动状态单独用于持久化低水位，不再每轮重复扫描长事务区间。
+            nextStartScn = windowEnd + 1;
+            persistCheckpoint(windowEndCheckpointScn(windowStart, currentActive));
+            currentWindowStartScn = 0L;
             sleep();
         }
         log.info("Oracle LogMiner 读取循环结束");
     }
 
     /**
-     * 挖掘当前 LogMiner 会话内目标表的已提交变更，返回区间内最大的已提交 SCN。
+     * 计算可以安全持久化的低水位：
+     * 本窗口起点（含固定时间重叠）、尚未重放的长事务起点、当前仍活动的长事务起点，三者取最小。
      */
-    private long mineWindow(Connection conn) throws SQLException {
-        long maxCommit = 0L;
+    private long windowEndCheckpointScn(long windowStart, Set<Long> currentActive) {
+        long checkpointScn = windowStart;
+        if (pendingReplayFromScn != null && pendingReplayFromScn > 0) {
+            checkpointScn = Math.min(checkpointScn, pendingReplayFromScn);
+        }
+        if (currentActive != null) {
+            for (Long start : currentActive) {
+                if (start != null && start > 0) {
+                    checkpointScn = Math.min(checkpointScn, start);
+                }
+            }
+        }
+        return Math.max(checkpointScn, minMiningStartScn);
+    }
+
+    private void persistCheckpoint(long checkpointScn) {
+        int fingerprint = maxProcessedScnByTable.hashCode();
+        if (checkpointScn == lastCheckpointScn && fingerprint == lastCheckpointFingerprint) {
+            return;
+        }
+        eventHandler.checkpoint(checkpointScn, new LinkedHashMap<>(maxProcessedScnByTable));
+        lastCheckpointScn = checkpointScn;
+        lastCheckpointFingerprint = fingerprint;
+    }
+
+    /**
+     * 对比上一轮和本轮的活动事务：上一轮存在、本轮消失，说明事务已提交或回滚。
+     * 如果其 START_SCN 早于当前挖掘起点，则需要从该 SCN 重挖一次。
+     */
+    private void scheduleReplayForEndedTransactions(Set<Long> currentActive) {
+        if (currentActive == null) {
+            previousActiveTransactionStarts.clear();
+            return;
+        }
+        for (Long start : previousActiveTransactionStarts) {
+            if (
+                start != null &&
+                start > 0 &&
+                start >= minMiningStartScn &&
+                start < nextStartScn &&
+                !currentActive.contains(start) &&
+                (pendingReplayFromScn == null || start < pendingReplayFromScn)
+            ) {
+                pendingReplayFromScn = start;
+            }
+        }
+        previousActiveTransactionStarts.clear();
+        previousActiveTransactionStarts.addAll(currentActive);
+    }
+
+    /**
+     * 挖掘当前 LogMiner 会话内目标表的已提交变更。
+     *
+     * <p>每表的高水位在整张表扫描完成后才返回，由调用方在 flush 成功后统一提交。
+     * 这样任务在事务中途停止时，高水位不会前移，重启后会从低水位重新覆盖该事务；
+     * 目标端通过 INSERT/UPSERT 保证重复应用幂等。</p>
+     *
+     * @param windowStart 本窗口的低水位（包含），用于恢复时回退挖掘起点
+     */
+    private MiningWindowResult mineWindow(Connection conn, long windowStart) throws SQLException {
+        MiningWindowResult result = new MiningWindowResult();
         for (CdcSnapshotReader.TableRef ref : targetTables) {
             TableMeta tableMeta = resolveTableMeta(ref.getSchema(), ref.getTable());
             if (tableMeta == null || tableMeta.columns().isEmpty()) {
                 continue;
             }
-            long tableMax = mineTable(conn, tableMeta);
-            maxCommit = Math.max(maxCommit, tableMax);
+            long tableMax = mineTable(conn, tableMeta, windowStart);
+            result.maxCommit = Math.max(result.maxCommit, tableMax);
+            if (tableMax > 0) {
+                result.maxCommitByTable.put(ref.getSchema() + "." + ref.getTable(), tableMax);
+            }
         }
-        return maxCommit;
+        return result;
     }
 
-    private long mineTable(Connection conn, TableMeta tableMeta) throws SQLException {
+    private long mineTable(Connection conn, TableMeta tableMeta, long windowStart) throws SQLException {
         List<ColumnMeta> columns = supportedColumns(tableMeta);
         if (columns.isEmpty()) {
             log.warn("表 {}.{} 没有可采集的列，已跳过", tableMeta.getSchema(), tableMeta.getTable());
@@ -337,6 +579,8 @@ public class OracleLogMinerCollector {
 
         String schema = tableMeta.getSchema();
         String table = tableMeta.getTable();
+        String tableKey = schema + "." + table;
+        long tableHighWatermark = maxProcessedScnByTable.getOrDefault(tableKey, 0L);
         StringBuilder select = new StringBuilder(
             "SELECT SCN, COMMIT_SCN, OPERATION, ROW_ID, TIMESTAMP AS EVT_TS"
         );
@@ -356,12 +600,16 @@ public class OracleLogMinerCollector {
         select
             .append(" FROM V$LOGMNR_CONTENTS WHERE SEG_OWNER = ? AND TABLE_NAME = ?")
             .append(" AND OPERATION IN ('INSERT','UPDATE','DELETE') AND NVL(CSF,0) = 0")
-            .append(" ORDER BY SCN, RS_ID");
+            // 恢复时从低水位重挖，通过每表高水位跳过已经处理过的事务
+            .append(" AND NVL(COMMIT_SCN, SCN) > ?")
+            // 按提交 SCN 排序，保证同一事务连续下发，高水位单调推进
+            .append(" ORDER BY NVL(COMMIT_SCN, SCN), SCN, RS_ID");
 
         long maxCommit = 0L;
         try (PreparedStatement ps = conn.prepareStatement(select.toString())) {
             ps.setString(1, schema);
             ps.setString(2, table);
+            ps.setLong(3, tableHighWatermark);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String operation = rs.getString("OPERATION");
@@ -390,6 +638,9 @@ public class OracleLogMinerCollector {
                     event.setTimestamp(resolveTimestamp(rs));
                     event.setBinlogFileName("ORACLE");
                     event.setBinlogPosition(commitScn);
+                    // 低水位用于长事务恢复；高水位在本窗口 flush 成功后统一提交
+                    event.setResumeFromScn(windowStart);
+                    event.setMaxProcessedScnByTable(new LinkedHashMap<>(maxProcessedScnByTable));
                     if (eventType == BinlogEvent.EventType.DELETE) {
                         event.setBeforeData(before);
                     } else if (eventType == BinlogEvent.EventType.UPDATE) {
@@ -750,8 +1001,254 @@ public class OracleLogMinerCollector {
         });
     }
 
+    /**
+     * 用已持久化的每表高水位初始化监控用的 lastCommittedScn。
+     */
+    private void initializeLastCommittedScn() {
+        long max = 0L;
+        for (Long scn : maxProcessedScnByTable.values()) {
+            if (scn != null && scn > max) {
+                max = scn;
+            }
+        }
+        if (max > lastCommittedScn) {
+            lastCommittedScn = max;
+        }
+    }
+
+    /**
+     * 返回当前最早活动事务的 START_SCN。
+     *
+     * <p>用于快照场景：快照只读取已提交数据，快照期间仍在运行的长事务在之后提交时，
+     * 其 DML 可能早于快照一致 SCN。增量起点需要回退到该事务的起始 SCN，才能补放它的变更。</p>
+     */
+    public Long getOldestActiveTransactionStartScn() {
+        try (Connection conn = DBUtils.getConnection(datasourceInfo)) {
+            Set<Long> starts = activeTransactionStartScns(conn);
+            if (starts == null || starts.isEmpty()) {
+                return null;
+            }
+            long min = Long.MAX_VALUE;
+            for (Long start : starts) {
+                if (start != null && start > 0 && start < min) {
+                    min = start;
+                }
+            }
+            return min == Long.MAX_VALUE ? null : min;
+        } catch (Exception e) {
+            log.debug("读取快照期间活动事务 START_SCN 失败：{}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 计算固定时间重叠窗口的起始 SCN（当前时间回退 {@link #SAFETY_OVERLAP_MILLIS}）。
+     * <p>无法计算时返回 {@code null}，退化为普通窗口推进。</p>
+     */
+    private Long safetyOverlapScn(Connection conn) {
+        String sql =
+            "SELECT TIMESTAMP_TO_SCN(SYSTIMESTAMP - NUMTODSINTERVAL(? / 1000, 'SECOND')) FROM DUAL";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, safetyOverlapMillis);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    long scn = rs.getLong(1);
+                    return rs.wasNull() ? null : scn;
+                }
+            }
+        } catch (SQLException e) {
+            log.debug("计算安全重叠 SCN 失败，本轮不启用重叠窗口：{}", e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * 当前 PDB/实例中的活动事务 START_SCN 集合。
+     *
+     * <p>长事务未提交时，挖掘起点不能推进到该 SCN 之后，否则事务提交时其更早的 DML
+     * 记录会被 LogMiner 的 STARTSCN 过滤掉。返回 {@code null} 表示当前无法读取
+     * V$TRANSACTION（例如未授权），此时退化为普通行为。</p>
+     */
+    private Set<Long> activeTransactionStartScns(Connection conn) {
+        if (activeTransactionTrackingUnavailable) {
+            return null;
+        }
+        try {
+            return queryActiveStarts(
+                conn,
+                "SELECT DISTINCT START_SCN FROM V$TRANSACTION WHERE CON_ID = SYS_CONTEXT('USERENV','CON_ID')"
+            );
+        } catch (SQLException e) {
+            if (isMissingTransactionView(e)) {
+                warnTransactionTrackingUnavailable(e);
+                return null;
+            }
+            // Oracle 11g 等没有 CON_ID 列时退回不带 CON_ID 的查询
+            try {
+                return queryActiveStarts(conn, "SELECT DISTINCT START_SCN FROM V$TRANSACTION");
+            } catch (SQLException fallback) {
+                if (isMissingTransactionView(fallback)) {
+                    warnTransactionTrackingUnavailable(fallback);
+                } else {
+                    log.debug("读取活动事务 START_SCN 失败，长事务保护本次跳过：{}", fallback.getMessage());
+                }
+                return null;
+            }
+        }
+    }
+
+    private Set<Long> queryActiveStarts(Connection conn, String sql) throws SQLException {
+        Set<Long> starts = new LinkedHashSet<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                long startScn = rs.getLong(1);
+                if (!rs.wasNull() && startScn > 0) {
+                    starts.add(startScn);
+                }
+            }
+        }
+        return starts;
+    }
+
+    private boolean isMissingTransactionView(SQLException e) {
+        // ORA-00942: table or view does not exist（多数情况是缺少 V_$TRANSACTION 授权）
+        return e.getErrorCode() == 942;
+    }
+
+    private void warnTransactionTrackingUnavailable(SQLException e) {
+        if (activeTransactionTrackingUnavailable) {
+            return;
+        }
+        activeTransactionTrackingUnavailable = true;
+        log.warn(
+            "无法读取 V$TRANSACTION（{}），长事务位点保护未启用；请为采集账号执行：GRANT SELECT ON SYS.V_$TRANSACTION TO <采集账号>;",
+            e.getMessage()
+        );
+    }
+
+    /**
+     * 启动前检查位点是否仍被归档/在线日志覆盖。
+     * <p>中间缺口仍由 START_LOGMNR 的 ORA-01291 兜底，这里提前拦截最常见的“日志已过期”场景。</p>
+     */
+    private void ensureLogCoverage(Connection conn, long requiredScn) {
+        if (requiredScn <= 0) {
+            return;
+        }
+        String sql =
+            "SELECT MIN(FIRST_CHANGE#) FROM (" +
+            "SELECT FIRST_CHANGE# FROM V$ARCHIVED_LOG WHERE DELETED = 'NO' AND NAME IS NOT NULL " +
+            "UNION ALL " +
+            "SELECT FIRST_CHANGE# FROM V$LOG WHERE FIRST_CHANGE# IS NOT NULL)";
+        try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            if (!rs.next()) {
+                return;
+            }
+            long earliest = rs.getLong(1);
+            if (rs.wasNull() || earliest <= 0) {
+                return;
+            }
+            if (requiredScn < earliest) {
+                throw new CdcMiningException(
+                    "起始 SCN " +
+                    requiredScn +
+                    " 早于当前可用的最早日志 SCN " +
+                    earliest +
+                    "，位点对应的归档日志可能已被清理。请补充归档日志，或调整 startScn / 重新初始化同步。"
+                );
+            }
+        } catch (CdcMiningException e) {
+            throw e;
+        } catch (SQLException e) {
+            log.debug("检查归档日志覆盖范围失败，跳过预检查：{}", e.getMessage());
+        }
+    }
+
+    /**
+     * 是否为缺少日志文件（ORA-01291 / ORA-01292）。
+     * <p>日志切换瞬间可能短暂出现，先重试；持续出现才按不可恢复错误失败。</p>
+     */
+    private boolean isMissingLogError(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof SQLException sqlException) {
+                int code = sqlException.getErrorCode();
+                if (code == 1291 || code == 1292) {
+                    return true;
+                }
+                String message = sqlException.getMessage();
+                if (message != null && (message.contains("ORA-01291") || message.contains("ORA-01292"))) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    /**
+     * 判断 LogMiner 异常是否属于不可重试的致命错误。
+     *
+     * <ul>
+     *   <li>ORA-01291 / ORA-01292：缺少日志文件，通常是归档日志被清理；</li>
+     *   <li>ORA-01341：大事务导致 LogMiner 内存不足；</li>
+     *   <li>ORA-01280：LogMiner 系统错误。</li>
+     * </ul>
+     */
+    private boolean isFatalMiningError(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof SQLException sqlException) {
+                int code = sqlException.getErrorCode();
+                if (code == 1291 || code == 1292 || code == 1341 || code == 1280) {
+                    return true;
+                }
+                String message = sqlException.getMessage();
+                if (
+                    message != null &&
+                    (message.contains("ORA-01291") ||
+                        message.contains("ORA-01292") ||
+                        message.contains("ORA-01341") ||
+                        message.contains("ORA-01280"))
+                ) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
     public void setStartScn(Long startScn) {
         this.startScn = startScn;
+    }
+
+    /**
+     * 设置安全恢复位点（低水位，SCN 包含）。
+     */
+    public void setResumeFromScn(Long resumeFromScn) {
+        this.resumeFromScn = resumeFromScn;
+    }
+
+    /**
+     * 设置每个源表已经处理到的最大提交 SCN（高水位）。
+     */
+    public void setMaxProcessedScnByTable(Map<String, Long> processedScnByTable) {
+        this.maxProcessedScnByTable.clear();
+        if (processedScnByTable != null) {
+            for (Map.Entry<String, Long> entry : processedScnByTable.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    this.maxProcessedScnByTable.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+    }
+
+    public Map<String, Long> getMaxProcessedScnByTable() {
+        return new LinkedHashMap<>(maxProcessedScnByTable);
+    }
+
+    public Long getResumeFromScn() {
+        return resumeFromScn;
     }
 
     /**
@@ -807,6 +1304,15 @@ public class OracleLogMinerCollector {
 
     public long getReconnectIntervalMs() {
         return reconnectIntervalMs;
+    }
+
+    /**
+     * 一个挖掘窗口的处理结果。
+     */
+    private static final class MiningWindowResult {
+
+        private long maxCommit;
+        private final Map<String, Long> maxCommitByTable = new LinkedHashMap<>();
     }
 
     private void sleep() throws InterruptedException {

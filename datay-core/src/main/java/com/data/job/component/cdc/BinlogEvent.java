@@ -45,6 +45,22 @@ public class BinlogEvent {
     /** 变更流断点标识（MongoDB Change Streams 的 resumeToken，JSON 字符串）。 */
     private String resumeToken;
 
+    /**
+     * 安全恢复位点（低水位，SCN 包含）。
+     *
+     * <p>存在长事务时，挖掘起点需要回退到活动事务的 START_SCN，避免其他事务提交后
+     * 位点前移，导致长事务提交时其更早的 DML 记录被 LogMiner 的 STARTSCN 过滤掉。
+     * 事件携带该值，由下游随检查点一起持久化。</p>
+     */
+    private Long resumeFromScn;
+
+    /**
+     * 每个源表已经处理到的最大提交 SCN（高水位）。
+     *
+     * <p>恢复时从低水位重新挖掘，并用该高水位过滤已经处理过的事务，避免重复下发。</p>
+     */
+    private Map<String, Long> maxProcessedScnByTable;
+
     public BinlogEvent() {}
 
     public BinlogEvent(EventType eventType, String database, String table) {
@@ -167,6 +183,22 @@ public class BinlogEvent {
         this.resumeToken = resumeToken;
     }
 
+    public Long getResumeFromScn() {
+        return resumeFromScn;
+    }
+
+    public void setResumeFromScn(Long resumeFromScn) {
+        this.resumeFromScn = resumeFromScn;
+    }
+
+    public Map<String, Long> getMaxProcessedScnByTable() {
+        return maxProcessedScnByTable;
+    }
+
+    public void setMaxProcessedScnByTable(Map<String, Long> maxProcessedScnByTable) {
+        this.maxProcessedScnByTable = maxProcessedScnByTable;
+    }
+
     /**
      * 转换为JSON格式，便于传输和存储
      */
@@ -183,6 +215,10 @@ public class BinlogEvent {
         json.put("xid", xid);
         json.put("query", query);
         json.put("resumeToken", resumeToken);
+        json.put("resumeFromScn", resumeFromScn);
+        if (maxProcessedScnByTable != null) {
+            json.put("maxProcessedScnByTable", maxProcessedScnByTable);
+        }
 
         if (beforeData != null) {
             json.put("beforeData", new JSONObject(beforeData));

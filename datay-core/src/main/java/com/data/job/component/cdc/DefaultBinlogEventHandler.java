@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -203,6 +204,15 @@ public class DefaultBinlogEventHandler implements BinlogEventHandler {
             if (event.getResumeToken() != null) {
                 mergedFlowFile.setStatus(component.getId() + "." + "resumeToken", event.getResumeToken());
             }
+            if (event.getResumeFromScn() != null) {
+                mergedFlowFile.setStatus(component.getId() + "." + "resumeFromScn", event.getResumeFromScn());
+            }
+            if (event.getMaxProcessedScnByTable() != null && !event.getMaxProcessedScnByTable().isEmpty()) {
+                mergedFlowFile.setStatus(
+                    component.getId() + "." + "maxProcessedScn",
+                    new LinkedHashMap<>(event.getMaxProcessedScnByTable())
+                );
+            }
 
             if (firstEvent.getEventType() == BinlogEvent.EventType.DELETE) {
                 if (event.getBeforeData() != null) {
@@ -254,6 +264,15 @@ public class DefaultBinlogEventHandler implements BinlogEventHandler {
         }
         if (event.getResumeToken() != null) {
             flowFile.setStatus(component.getId() + "." + "resumeToken", event.getResumeToken());
+        }
+        if (event.getResumeFromScn() != null) {
+            flowFile.setStatus(component.getId() + "." + "resumeFromScn", event.getResumeFromScn());
+        }
+        if (event.getMaxProcessedScnByTable() != null && !event.getMaxProcessedScnByTable().isEmpty()) {
+            flowFile.setStatus(
+                component.getId() + "." + "maxProcessedScn",
+                new LinkedHashMap<>(event.getMaxProcessedScnByTable())
+            );
         }
 //        flowFile.setAttribute("_binlogFile", event.getBinlogFileName());
 //        flowFile.setAttribute("_binlogPosition", event.getBinlogPosition());
@@ -343,6 +362,52 @@ public class DefaultBinlogEventHandler implements BinlogEventHandler {
             flowFile.setAttribute(FlowFile.ATTRIBUTE_DATABASE, lastDatabase);
         }
         flowFile.setStatus(component.getId() + "." + "binlogPosition", position);
+        component.writeRecords(flowFile);
+    }
+
+    /**
+     * 持久化 Oracle LogMiner 的「低水位 + 每表高水位」检查点。
+     *
+     * <p>空窗口也需要推进低水位，否则任务长时间没有目标表变更时，恢复位点会一直停在
+     * 很早的 SCN，重启后重复扫描大量日志。</p>
+     */
+    @Override
+    public synchronized void checkpoint(long resumeFromScn, Map<String, Long> maxProcessedScnByTable) {
+        flush();
+
+        FlowFile flowFile = new FlowFile();
+        flowFile.setAttribute(FlowFile.ATTRIBUTE_ERROR_IGNORE, "true");
+        if (lastTableMeta != null) {
+            flowFile.setJsonArray(new JSONArray());
+            flowFile.setAttribute(
+                FlowFile.ATTRIBUTE_TABLE_METADATA,
+                includeEventMeta ? CdcEventMeta.appendColumns(lastTableMeta) : lastTableMeta
+            );
+            flowFile.setAttribute(FlowFile.ATTRIBUTE_TABLE, lastTable);
+            flowFile.setAttribute(FlowFile.ATTRIBUTE_DATABASE, lastDatabase);
+        }
+
+        Long maxProcessedScn = null;
+        if (maxProcessedScnByTable != null) {
+            for (Long scn : maxProcessedScnByTable.values()) {
+                if (scn != null && (maxProcessedScn == null || scn > maxProcessedScn)) {
+                    maxProcessedScn = scn;
+                }
+            }
+        }
+        // binlogPosition 保留「已处理到的最大提交 SCN」语义，便于监控和历史兼容；
+        // resumeFromScn 是新增长事务保护位点，恢复时优先使用它。
+        flowFile.setStatus(
+            component.getId() + "." + "binlogPosition",
+            maxProcessedScn != null ? maxProcessedScn : resumeFromScn
+        );
+        flowFile.setStatus(component.getId() + "." + "resumeFromScn", resumeFromScn);
+        if (maxProcessedScnByTable != null && !maxProcessedScnByTable.isEmpty()) {
+            flowFile.setStatus(
+                component.getId() + "." + "maxProcessedScn",
+                new LinkedHashMap<>(maxProcessedScnByTable)
+            );
+        }
         component.writeRecords(flowFile);
     }
 }

@@ -10,7 +10,8 @@ OracleCDCInput 是一个基于 Oracle **日志挖掘（LogMiner / `DBMS_LOGMNR`�
 
 - **实时数据变更捕获**：基于 LogMiner 挖掘重做日志，秒级捕获数据变更
 - **支持多种事件类型**：`INSERT`、`UPDATE`、`DELETE`
-- **断点续传**：以已提交事务的最大 SCN 作为位点随数据流持久化，任务重启自动续采
+- **断点续传**：低水位（`resumeFromScn`）+ 每表高水位（`maxProcessedScn`）随数据流持久化，任务重启自动续采
+- **长事务保护**：通过 `V$TRANSACTION.START_SCN` 识别活动长事务，避免其他事务提交后位点前移导致长事务数据丢失
 - **表级过滤**：支持基于表名的正则表达式过滤（不区分大小写）
 - **自动定位日志**：CDB/PDB 环境下自动发现所需日志，非 PDB 环境自动注册在线与归档日志
 - **事件合并优化**：按表与事件类型合并，减少下游写入次数
@@ -41,9 +42,13 @@ GRANT SELECT ON SYS.V_$ARCHIVED_LOG TO <采集账号>;
 GRANT SELECT ON SYS.V_$LOGFILE TO <采集账号>;
 GRANT SELECT ON SYS.V_$LOG TO <采集账号>;
 GRANT SELECT ON SYS.V_$DATABASE TO <采集账号>;
+-- 长事务保护需要读取活动事务 START_SCN
+GRANT SELECT ON SYS.V_$TRANSACTION TO <采集账号>;
 ```
 
 > CDB 环境下需在 `CDB$ROOT` 与目标 PDB 中分别开启补充日志，并在访问表的 PDB 中授权。
+>
+> 未授予 `V_$TRANSACTION` 时组件会告警并退化为普通位点推进，长事务场景仍可能丢失数据。
 
 ## 配置参数
 
@@ -138,8 +143,12 @@ GRANT SELECT ON SYS.V_$DATABASE TO <采集账号>;
 3. **注册日志并启动**：非 PDB 环境下按 SCN 区间注册在线与归档日志；PDB 环境下（不允许 `ADD_LOGFILE`）由 `START_LOGMNR` 自动定位所需日志。
 4. **挖掘变更**：调用 `DBMS_LOGMNR.START_LOGMNR(STARTSCN, ENDSCN, OPTIONS => DICT_FROM_ONLINE_CATALOG + COMMITTED_DATA_ONLY)`，查询 `V$LOGMNR_CONTENTS`。
 5. **取值与转换**：按表列定义使用 `DBMS_LOGMNR.MINE_VALUE` 提取前后镜像，数值按列 scale 规范化，时间转为 ISO-8601。
-6. **事件下发**：转换为通用 CDC 事件（`BinlogEvent`）交给下游，事务以已提交的最大 SCN 作为位点。
-7. **状态保存**：位点（`binlogPosition` = 已提交 SCN）随 FlowFile 持久化，任务重启自动续采。
+6. **事件下发**：转换为通用 CDC 事件（`BinlogEvent`）交给下游，事件按提交 SCN 顺序下发；
+   每轮保留固定时间重叠窗口，覆盖「DML 在上一轮、提交在下一轮」的事务。
+7. **状态保存**：同时持久化低水位 `resumeFromScn`（包含，存在活动长事务时回退到事务 `START_SCN`）
+   和每表高水位 `maxProcessedScn`。恢复时从低水位重挖，并按高水位过滤已经处理过的事务，
+   正常情况下不会漏掉晚提交的长事务，也不会重复下发已提交事务；任务在窗口中途停止时，
+   当前窗口可能被重新覆盖，重复的 INSERT 会由目标数据库报主键冲突。
 
 ## 连接异常与重连
 
@@ -157,12 +166,14 @@ GRANT SELECT ON SYS.V_$DATABASE TO <采集账号>;
 
 开启 `snapshot=true` 后，组件首次运行（无历史断点、无 `snapshotDone` 标记）会：
 
-1. 先获取当前 SCN 作为增量起点（保证快照窗口内的变更不丢）；
+1. 先获取当前 SCN 作为增量起点（保证快照窗口内的变更不丢）；如果此时存在未提交的长事务，
+   增量起点会回退到该事务的 `START_SCN`，保证它在快照之后提交时数据不丢失；
 2. 对 schema 下匹配 `tableNamePattern` 的表做一次性全量读取，按 `INSERT` 事件分批下发；快照读取不使用跨表单事务，单个表/分区读取完成后即释放事务；
 3. 再从上述 SCN 启动 LogMiner 增量同步；
 4. 全量完成后写入 `snapshotDone` 状态，任务重启有断点或已完成快照时不会重复全量。
 
-> 采用「简单一致性」策略：快照窗口内发生的变更会由 CDC 补放，存在少量重复的可能；对幂等写入或存量基本稳定的场景足够。
+> 采用「简单一致性」策略：快照窗口内发生的变更会由 CDC 补放，存在少量重复的可能；
+> 重复的 INSERT 会由目标数据库报主键冲突（当前接受该行为）。对存量基本稳定的场景足够。
 
 > 组件并发数 `parallelism > 1` 时，快照会优先按单列主键把表切分为多个区间并发读取；没有可用单列主键时按整表读取。实际并发线程数不超过 `10`。
 
@@ -171,7 +182,12 @@ GRANT SELECT ON SYS.V_$DATABASE TO <采集账号>;
 - **不支持 DDL**：LogMiner 数据挖掘仅发送数据变更（`INSERT/UPDATE/DELETE`），不发送 `ALTER TABLE` 等 DDL。
 - **LOB 列**：`CLOB/BLOB/LONG/ROWID` 等类型暂不通过 `MINE_VALUE` 取值（会被忽略并告警），含此类列的表建议仅同步普通列或改用其它方式。
 - **UPDATE 未变更列**：需开启 `SUPPLEMENTAL LOG DATA (ALL) COLUMNS`，否则未变更列可能缺失。
-- **长事务**：跨越轮询窗口且提交较晚的长事务存在极小概率丢失，建议事务不要长时间持有；存量数据建议先做全量。
+- **长事务**：组件会读取 `V$TRANSACTION.START_SCN` 保护活动长事务，事务提交后会从其起始 SCN 重挖；
+  需要授予 `SELECT ON SYS.V_$TRANSACTION`。任务在事务中途停止/重启时，会从安全低水位重新覆盖该事务；
+  已写入的 INSERT 若被重复下发，会由目标数据库报主键冲突（当前接受该行为，需要人工处理或保证目标端幂等）。
+  超大事务（单事务写入量极大）仍受 Oracle LogMiner 内存上限影响，建议控制单事务规模，或按错误提示调整 `MAX_SGA_SIZE`。
+- **归档日志保留**：任务停止时间过长、位点对应的归档日志被清理时，组件会重试日志切换后
+  仍失败并提示 `ORA-01291 / 起始 SCN 早于最早可用日志`，不会静默卡住；请补充归档日志或重新初始化同步。
 - **初始数据**：增量默认只捕获组件启动后的变更，存量数据请开启 `snapshot` 或另行全量同步。
 
 ## 故障排除
@@ -191,8 +207,23 @@ GRANT SELECT ON SYS.V_$DATABASE TO <采集账号>;
 **问题：UPDATE 事件部分列为空**
 - 开启全列补充日志：`ALTER DATABASE ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS;`。
 
+**问题：`ORA-01291 missing log file` / 起始 SCN 早于最早可用日志**
+- 日志切换瞬间可能短暂出现，组件会自动重试 3 次；持续缺失则直接失败而不是无限重试。
+- 如果是任务停止时间过长、位点对应的归档日志已被清理，请补充归档日志并确认 `V$ARCHIVED_LOG`
+  覆盖位点；或重新初始化同步（必要时重新做快照）。
+
+**问题：`ORA-01341 LogMiner out-of-memory`**
+- 单个大事务超过 LogMiner 内存上限。组件会直接失败并提示。
+- 处理方式：控制单事务规模，或调整 LogMiner 内存参数（如 `MAX_SGA_SIZE`）后重新启动。
+
+**问题：日志提示无法读取 `V$TRANSACTION`**
+- 采集账号缺少长事务保护所需权限，执行：
+  `GRANT SELECT ON SYS.V_$TRANSACTION TO <采集账号>;`
+- 未授权时组件会退化为普通位点推进，长事务场景仍可能丢失数据。
+
 **问题：任务重启后数据重复或缺失**
-- 位点以已提交 SCN 持久化，保持数据源与 schema 配置稳定；长事务场景注意上述限制。
+- 确认采集账号具备 `V_$TRANSACTION` 权限，并保持数据源与 schema 配置稳定；
+  新版本使用低水位 + 每表高水位恢复，正常情况下不会重复或漏数。
 
 ---
 

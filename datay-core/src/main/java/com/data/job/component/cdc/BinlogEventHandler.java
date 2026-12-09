@@ -1,5 +1,7 @@
 package com.data.job.component.cdc;
 
+import java.util.Map;
+
 /**
  * Binlog事件处理器接口
  * 用于处理从MySQL Binlog中解析出的事件
@@ -34,4 +36,15 @@ public interface BinlogEventHandler {
      * @param position 位点值（如 SQL Server 的十六进制 LSN）
      */
     default void checkpoint(String position) {}
+
+    /**
+     * 以「低水位 + 每表高水位」的形式持久化 Oracle LogMiner 检查点。
+     *
+     * <p>低水位用于存在长事务时回退挖掘起点，高水位用于恢复时跳过已经处理过的事务，
+     * 避免长事务提交后其更早的 DML 记录被 STARTSCN 过滤掉。</p>
+     *
+     * @param resumeFromScn 安全恢复位点（SCN 包含）
+     * @param maxProcessedScnByTable 每个源表已经处理到的最大提交 SCN
+     */
+    default void checkpoint(long resumeFromScn, Map<String, Long> maxProcessedScnByTable) {}
 }
