@@ -13,7 +13,7 @@ DMCDCInput 是一个基于达梦 **日志挖掘（DBMS_LOGMNR）** 的实时数�
 
 - **实时数据变更捕获**：基于归档日志挖掘，默认秒级捕获数据变更
 - **支持多种事件类型**：`INSERT`、`UPDATE`、`DELETE`
-- **断点续传**：以已提交事务的最大 `COMMIT_SCN` 作为位点随数据流持久化，任务重启自动续采
+- **断点续传**：以「安全低水位 + 每表已处理提交 SCN 高水位」持久化位点，任务重启自动续采，且不会跨窗口丢掉稍后提交的长事务
 - **表级过滤**：支持基于表名的正则表达式过滤（不区分大小写）
 - **自动切归档**：可配置切换间隔，也可关闭后仅消费已有归档
 - **事件合并优化**：按表与事件类型合并，减少下游写入次数
@@ -67,6 +67,9 @@ GRANT SELECT ON V$DM_ARCH_INI TO <采集账号>;
 GRANT SELECT ON V$LOGMNR_CONTENTS TO <采集账号>;
 GRANT SELECT ON V$LOGMNR_LOGS TO <采集账号>;
 
+-- 长事务保护：读取活动事务起点，避免位点推进越过未提交事务的 DML
+GRANT SELECT ON V$TRX TO <采集账号>;
+
 GRANT EXECUTE ON DBMS_LOGMNR TO <采集账号>;
 
 -- 自动切归档需要归档切换权限；也可直接授予 DBA
@@ -90,7 +93,7 @@ GRANT ALTER DATABASE TO <采集账号>;
 | 参数名 | 类型 | 必填 | 描述 | 示例 |
 |--------|------|------|------|------|
 | `tableNamePattern` | String | ❌ | 表名过滤正则，为空表示采集 schema 下所有表，不区分大小写 | `"CDC_.*"` |
-| `startScn` | Long | ❌ | 指定起始 SCN，为空表示从上次保存位点或当前 SCN 开始 | `2149300` |
+| `startScn` | Long | ❌ | 人工指定起始 SCN（旧语义，从 `startScn + 1` 开始，且不启用长事务回退）；为空表示从上次保存位点或当前 SCN 开始 | `2149300` |
 | `pollIntervalMs` | Long | ❌ | 日志挖掘轮询间隔（毫秒），默认 `1000` | `500` |
 | `archiveSwitch` | Boolean | ❌ | 是否主动切换归档日志，默认 `true` | `false` |
 | `archiveSwitchIntervalMs` | Long | ❌ | 两次归档切换之间的最短间隔（毫秒），默认 `5000`，最小 `1000` | `3000` |
@@ -99,7 +102,7 @@ GRANT ALTER DATABASE TO <采集账号>;
 | `includeEventMeta` | Boolean | ❌ | 是否在输出行中追加 `_event_type` 和 `_timestamp`，默认 `false` | `true` |
 | `reconnectMaxAttempts` | Integer | ❌ | 连续重连失败的最大次数，超过后任务失败，默认 `5`；`0` 表示不重连 | `5` |
 | `reconnectIntervalMs` | Long | ❌ | 两次重连之间的等待时间（毫秒），默认 `3000` | `3000` |
-| `ignoreError` | Boolean | ❌ | 非连接类**挖掘错误**是否仅记录日志而不中断任务，默认 `true`；启动校验错误和连接失败始终使任务失败 | `false` |
+| `ignoreError` | Boolean | ❌ | 非连接类**普通挖掘错误**是否仅记录日志而不中断任务，默认 `true`；启动校验错误、连接失败、位点归档缺失（`CdcMiningException`）始终使任务失败 | `false` |
 
 ## 数据源配置 (DatasourceInfo)
 
@@ -182,13 +185,21 @@ GRANT ALTER DATABASE TO <采集账号>;
 5. **挖掘变更**：查询 `V$LOGMNR_CONTENTS`，使用 `DBMS_LOGMNR.COLUMN_PRESENT` 和
    `DBMS_LOGMNR.MINE_VALUE` 提取变更列；达梦 `MINE_VALUE` 对 UPDATE 的未变更列返回 null，
    组件会解析 `SQL_REDO` 的 WHERE/SET 子句补全完整前后镜像。
-6. **事件下发**：转换为通用 CDC 事件（`BinlogEvent`）交给下游，事务以已提交的最大 SCN 作为位点。
-7. **状态保存**：位点（`binlogPosition` = 已提交 SCN）随 FlowFile 持久化，任务重启自动续采。
+6. **事件下发**：转换为通用 CDC 事件（`BinlogEvent`）交给下游。
+7. **状态保存**：随 FlowFile 持久化以下位点：
+   - `resumeFromScn`：安全低水位（包含），会回退到本窗口起点、仍在活动的长事务
+     `V$TRX.START_LSN` 以及待重放事务起点中的最小值；
+   - `maxProcessedScn`：每张表已经处理到的最大提交 SCN，恢复时用它过滤已经下发过的事务，
+     避免从低水位重挖时重复下发。
+   - `binlogPosition` 仍保留为最近提交 SCN，仅用于监控与向后兼容。
+8. **固定重叠窗口**：每轮挖掘会回退约 2 秒（至少两个轮询周期）重新覆盖最近的重做日志，
+   捕获「DML 在上一窗口、提交在下一窗口」的事务；持续时间更长的事务由 `V$TRX` 活动事务跟踪兜底。
 
 ## 连接异常与重连
 
 - **初始连接失败**或**日志挖掘过程中断**时，组件按 `reconnectIntervalMs` 的间隔自动重连；
-  重连后从已提交的最大 SCN 继续挖掘。
+  重连后从安全低水位继续挖掘（会回退到当前窗口起点、活动长事务起点和待重放事务起点），
+  不会因为某张表已推进位点而跳过同一事务中尚未处理的其它表。
 - 连续失败次数超过 `reconnectMaxAttempts`（默认 `5`）后，组件抛出连接异常，ETL 任务状态
   变为 `FAILED`，不会出现「连接已断开但任务显示成功」的情况。
 - 连接失败不受 `ignoreError` 影响，始终向上抛出；手动停止任务属于正常停止，不会触发重连。
@@ -201,12 +212,14 @@ GRANT ALTER DATABASE TO <采集账号>;
 
 开启 `snapshot=true` 后，组件首次运行（无历史断点、无 `snapshotDone` 标记）会：
 
-1. 先获取当前 SCN 作为增量起点（保证快照窗口内的变更不丢）；
+1. 先获取当前 SCN 作为增量起点；如果快照开始时存在未提交的长事务，会把增量起点回退到
+   该事务的 `V$TRX.START_LSN`（保证快照完成后提交的长事务不丢）；
 2. 对 schema 下匹配 `tableNamePattern` 的表做一次性全量读取，按 `INSERT` 事件分批下发；
-3. 再从上述 SCN 启动 LogMiner 增量同步；
+3. 再从上述起点启动 LogMiner 增量同步；
 4. 全量完成后写入 `snapshotDone` 状态，任务重启有断点或已完成快照时不会重复全量。
 
-> 采用「简单一致性」策略：快照窗口内发生的变更会由 CDC 补放，存在少量重复的可能；对幂等写入或存量基本稳定的场景足够。
+> 采用「简单一致性」策略：快照窗口内发生的变更会由 CDC 补放；回退到活动事务起点时，
+> 快照边界之前的少量变更也可能被重复下发。写入端应为幂等写或按主键 UPSERT。
 
 ## 与其它 CDC 的差异与限制
 
@@ -214,8 +227,13 @@ GRANT ALTER DATABASE TO <采集账号>;
 - **不支持 DDL**：仅发送数据变更（`INSERT/UPDATE/DELETE`），不发送 `ALTER TABLE` 等 DDL。
 - **LOB/二进制列**：`CLOB/BLOB/TEXT/IMAGE/ROWID/XML/BINARY/RAW/ARRAY` 等类型暂不通过 `MINE_VALUE` 取值（会被忽略并告警）。
 - **UPDATE 未变更列 / DELETE 前镜像**：需要 `RLOG_APPEND_LOGIC=2`；`1` 在主键表上只记录主键和变更列。
-- **归档清理**：如果位点对应的归档被 `SPACE_LIMIT` 清理，组件会告警；期间发生的变更无法恢复，请合理设置归档保留空间。
-- **长事务**：跨越轮询窗口且提交较晚的长事务存在极小概率丢失，建议事务不要长时间持有；存量数据建议先做全量。
+- **归档清理**：如果位点对应的归档被 `SPACE_LIMIT` 清理，组件会**快速失败**并提示最早可用归档
+  SCN，而不是静默从更晚的归档开始、永久跳过一段变更。请合理设置归档保留空间。
+- **长事务**：通过 `V$TRX.START_LSN` 活动事务跟踪和固定重叠窗口，长事务提交后不会丢；
+  这要求采集账号具备 `V$TRX` 查询权限。未授权时会退化为固定时间重叠窗口，极长事务
+  仍有丢失风险，并会打印一次告警。
+- **至少一次语义**：为保证不丢数据，连接中断、进程崩溃或快照回退后可能重复下发少量事件；
+  写入端应按主键 UPSERT 或保证幂等。
 - **集群限制**：DMDPC/MPP 不支持跨节点日志同时挖掘；`ADD_LOGFILE` 只能添加数据库实例本机归档。
 - **初始数据**：增量默认只捕获组件启动后的变更，存量数据请开启 `snapshot` 或另行全量同步。
 
@@ -237,7 +255,12 @@ GRANT ALTER DATABASE TO <采集账号>;
 - 将 `RLOG_APPEND_LOGIC` 设置为 `2`，并确认目标表已开启逻辑日志（`RLOG_IGNORE_TABLE_SET=1` 或 `ADD LOGIC LOG`）。
 
 **问题：任务重启后数据重复或缺失**
-- 位点以已提交 SCN 持久化，保持数据源与 schema 配置稳定；检查归档保留空间是否覆盖位点到当前时间。
+- 保持数据源与 schema 配置稳定；检查归档保留空间是否覆盖 `resumeFromScn` 到当前时间。
+- 位点对应的归档已被清理时，组件会快速失败并提示最早可用归档 SCN，需要恢复归档或重新初始化。
+- 为保证不丢数据，崩溃恢复后可能出现重复事件，请使用幂等写或按主键 UPSERT。
+
+**问题：日志提示无法读取 `V$TRX`**
+- 为采集账号授予 `GRANT SELECT ON V$TRX TO <采集账号>`；否则长事务位点保护会退化为固定重叠窗口。
 
 ---
 

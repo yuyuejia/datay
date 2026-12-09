@@ -144,17 +144,21 @@ public class DMCDCInput extends FlowComponent {
         try {
             String schema = resolveSchema();
 
-            // 断点续传：优先使用组件配置的起始 SCN，其次使用上次保存的位点
-            Long beginScn = startScn;
-            if (beginScn == null) {
-                Object statusScn = getStatus("binlogPosition");
-                if (statusScn != null) {
-                    try {
-                        beginScn = Long.parseLong(statusScn.toString());
-                    } catch (NumberFormatException ignored) {
-                    }
-                }
+            // 断点续传：
+            // 1. 用户显式配置 startScn 优先，且不再使用长事务恢复位点，便于人工回溯；
+            // 2. 其次使用新的安全低水位 resumeFromScn（包含）；
+            // 3. 最后兼容历史 binlogPosition 位点（排他）。
+            Long legacyStatusScn = parseScn(getStatus("binlogPosition"));
+            Long resumeFromScn = startScn == null ? parseScn(getStatus("resumeFromScn")) : null;
+            Map<String, Long> maxProcessedScnByTable = startScn == null
+                ? parseMaxProcessedScn(getStatus("maxProcessedScn"))
+                : new LinkedHashMap<>();
+
+            Long legacyStartScn = startScn;
+            if (legacyStartScn == null && resumeFromScn == null) {
+                legacyStartScn = legacyStatusScn;
             }
+            Long positionScn = startScn != null ? startScn : (resumeFromScn != null ? resumeFromScn : legacyStatusScn);
 
             long pollInterval = (pollIntervalMs != null && pollIntervalMs > 0) ? pollIntervalMs : 1000L;
             long switchInterval = (archiveSwitchIntervalMs != null && archiveSwitchIntervalMs > 0)
@@ -168,13 +172,15 @@ public class DMCDCInput extends FlowComponent {
                 datasource,
                 schema,
                 tableNamePattern,
-                beginScn,
+                legacyStartScn,
                 pollInterval,
                 enableArchiveSwitch,
                 switchInterval,
                 continueOnError,
                 eventHandler
             );
+            collector.setResumeFromScn(resumeFromScn);
+            collector.setMaxProcessedScnByTable(maxProcessedScnByTable);
             if (reconnectMaxAttempts != null) {
                 collector.setReconnectMaxAttempts(reconnectMaxAttempts);
             }
@@ -191,11 +197,32 @@ public class DMCDCInput extends FlowComponent {
                 enableArchiveSwitch
             );
 
-            if (Boolean.TRUE.equals(snapshot) && beginScn == null && getStatus("snapshotDone") == null) {
+            if (Boolean.TRUE.equals(snapshot) && positionScn == null && getStatus("snapshotDone") == null) {
                 long consistentScn = collector.prepare();
-                collector.setStartScn(consistentScn);
+                // 快照只读取已提交数据；快照开始时仍在运行的长事务如果在快照之后提交，
+                // 其 DML 的 SCN 可能早于 consistentScn，需要把增量起点回退到该事务的 START_LSN。
+                Long oldestActiveStart = collector.getOldestActiveTransactionStartScn();
+                Long snapshotResumeFrom = oldestActiveStart != null && oldestActiveStart > 0 && oldestActiveStart <= consistentScn
+                    ? oldestActiveStart
+                    : null;
+                if (snapshotResumeFrom != null) {
+                    collector.setStartScn(null);
+                    collector.setResumeFromScn(snapshotResumeFrom);
+                } else {
+                    collector.setStartScn(consistentScn);
+                    collector.setResumeFromScn(null);
+                }
+                collector.setMaxProcessedScnByTable(null);
                 Map<String, Object> startStatus = new LinkedHashMap<>();
                 startStatus.put("binlogPosition", consistentScn);
+                if (snapshotResumeFrom != null) {
+                    startStatus.put("resumeFromScn", snapshotResumeFrom);
+                    logInfo(
+                        "快照开始时检测到活动事务 START_LSN=" +
+                        snapshotResumeFrom +
+                        "，增量起点将回退到该 SCN，保证长事务提交后不丢失"
+                    );
+                }
                 logInfo(
                     "开始读取历史全量数据（snapshot），起始 SCN=" + consistentScn + "，表范围=" + collector.getTargetTables()
                 );
@@ -208,6 +235,10 @@ public class DMCDCInput extends FlowComponent {
 
             collector.start();
         } catch (CdcConnectionException e) {
+            started = false;
+            throw e;
+        } catch (CdcMiningException e) {
+            // 归档缺失 / 位点失效属于不可恢复错误，无论 ignoreError 如何都必须让任务失败
             started = false;
             throw e;
         } catch (Exception e) {
@@ -260,6 +291,37 @@ public class DMCDCInput extends FlowComponent {
 
     public void setTableNamePattern(String tableNamePattern) {
         this.tableNamePattern = tableNamePattern;
+    }
+
+    private Long parseScn(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Long.parseLong(value.toString().trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 解析每表高水位状态。
+     * <p>状态文件反序列化后可能是 fastjson 的 JSONObject，也可能是普通 Map。</p>
+     */
+    private Map<String, Long> parseMaxProcessedScn(Object value) {
+        Map<String, Long> result = new LinkedHashMap<>();
+        if (value instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null) {
+                    continue;
+                }
+                Long scn = parseScn(entry.getValue());
+                if (scn != null) {
+                    result.put(entry.getKey().toString(), scn);
+                }
+            }
+        }
+        return result;
     }
 
     public void setStartScn(Long startScn) {
