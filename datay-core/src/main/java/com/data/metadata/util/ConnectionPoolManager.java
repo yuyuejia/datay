@@ -4,6 +4,7 @@ import com.data.datasource.DataSourceProvider;
 import com.data.datasource.DataSourceProviderFactory;
 import com.data.datasource.provider.JdbcDataSourceProvider;
 import com.data.job.DatasourceInfo;
+import com.data.metadata.DBType;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 
@@ -247,10 +248,21 @@ public class ConnectionPoolManager {
 
     /**
      * 按 JDBC URL 解析对应的数据源 Provider，无法匹配时返回 {@code null}。
+     *
+     * <p>先用数据库类型精确匹配，再回退到 URL 前缀扫描。TiDB、Doris 等
+     * provider 同样使用 {@code jdbc:mysql:} 前缀，仅靠前缀扫描可能拿到非 MySQL
+     * 的 provider（例如给 MySQL 连接套上 Doris 的会话参数）。</p>
      */
     private static JdbcDataSourceProvider resolveJdbcProvider(String url) {
         if (url == null) {
             return null;
+        }
+        DBType dbType = DBUtils.getDBTypeEnum(url);
+        if (dbType != null) {
+            DataSourceProvider typedProvider = DataSourceProviderFactory.provider(dbType.name());
+            if (typedProvider instanceof JdbcDataSourceProvider jdbcProvider) {
+                return jdbcProvider;
+            }
         }
         DataSourceProvider provider = DataSourceProviderFactory.providerForUrl(url);
         return provider instanceof JdbcDataSourceProvider jdbcProvider ? jdbcProvider : null;
