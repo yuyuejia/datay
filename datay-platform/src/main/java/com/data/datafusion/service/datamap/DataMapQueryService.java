@@ -229,7 +229,7 @@ public class DataMapQueryService {
             return "/data-source/" + node.dataSourceId() + "/query";
         }
         if (DataMapAssetTypes.SCHEMA.equals(type)) {
-            return "/data-source/" + node.dataSourceId() + "/view";
+            return "/data-source/" + node.dataSourceId() + "/query";
         }
         if (DataMapAssetTypes.TABLE.equals(type)) {
             return "/data-source/" + node.dataSourceId() + "/query";
@@ -244,13 +244,13 @@ public class DataMapQueryService {
             return "/data-sync/" + id + "/view";
         }
         if (DataMapAssetTypes.DATA_MODEL.equals(type)) {
-            return "/data-model";
+            return "/data-model?modelId=" + id;
         }
         if (DataMapAssetTypes.MODEL_FIELD.equals(type)) {
             return "/data-model";
         }
         if (DataMapAssetTypes.METRIC.equals(type)) {
-            return "/metric";
+            return "/metric?metricId=" + id;
         }
         if (DataMapAssetTypes.DATASET.equals(type)) {
             return "/analysis-dataset";

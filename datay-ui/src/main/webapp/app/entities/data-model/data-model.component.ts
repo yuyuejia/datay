@@ -754,6 +754,15 @@ export default defineComponent({
       }
     };
 
+    watch(
+      () => route.query.modelId,
+      async modelId => {
+        if (modelId) {
+          await handleLineageModelSelect(String(modelId));
+        }
+      },
+    );
+
     const loadModelFields = async (modelId: string) => {
       fieldsLoading.value = true;
       try {

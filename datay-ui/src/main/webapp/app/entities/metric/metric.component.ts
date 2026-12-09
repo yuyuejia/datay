@@ -305,6 +305,15 @@ export default defineComponent({
       }
     };
 
+    watch(
+      () => route.query.metricId,
+      async metricId => {
+        if (metricId) {
+          await selectMetricId(String(metricId));
+        }
+      },
+    );
+
     const showAddDirectoryDialog = (parentId: string | null) => {
       editingDirectoryId.value = null;
       directoryDialogTitle.value = "新增目录";
