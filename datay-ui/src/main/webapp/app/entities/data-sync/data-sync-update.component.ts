@@ -59,6 +59,12 @@ const applyNamingStrategy = (name: string, strategy?: string | null): string => 
   }
 };
 
+/** 并发数非法时回退默认值 1。 */
+const normalizeParallelism = (value?: number | string | null): number => {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric >= 1 ? Math.floor(numeric) : 1;
+};
+
 const parseColumeConfig = (raw?: string | null): { fieldMapping: FieldMapping[]; dbOptions: Record<string, string> } => {
   if (!raw) {
     return { fieldMapping: [], dbOptions: {} };
@@ -185,6 +191,8 @@ export default defineComponent({
         res.updateTime = new Date(res.updateTime);
         res.createTime = new Date(res.createTime);
         res.namingStrategy = res.namingStrategy || 'SOURCE';
+        res.readParallelism = normalizeParallelism(res.readParallelism);
+        res.writeParallelism = normalizeParallelism(res.writeParallelism);
         sourceDataSourceId.value = res.source;
         targetDataSourceId.value = res.target;
         dataSync.value = res;
@@ -207,6 +215,8 @@ export default defineComponent({
     } else {
       dataSync.value.type = 'FULL_SYNC';
       dataSync.value.namingStrategy = 'SOURCE';
+      dataSync.value.readParallelism = 1;
+      dataSync.value.writeParallelism = 1;
       dataSyncLoaded.value = true;
     }
 
@@ -221,6 +231,8 @@ export default defineComponent({
       type: {
         required: validations.required('请选择同步类型'),
       },
+      readParallelism: {},
+      writeParallelism: {},
       source: {},
       target: {},
       cron: {},
@@ -447,6 +459,9 @@ export default defineComponent({
       this.isSaving = true;
       // 保存前按当前命名策略再归一化一次，避免输入框尚未失焦时提交原始大小写
       this.handleNamingStrategyChange();
+      // 并发数非法时回退默认值 1
+      this.dataSync.readParallelism = normalizeParallelism(this.dataSync.readParallelism);
+      this.dataSync.writeParallelism = normalizeParallelism(this.dataSync.writeParallelism);
       // 构建表配置信息
       this.dataSync.selectedTables = this.selectedTables.map(table => ({
         id: table.id,

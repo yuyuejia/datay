@@ -87,6 +87,10 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     // 本次运行解析出的完整表清单，调试模式下写入 FlowFile 供下游获取表名
     private volatile List<String> debugTableNames = List.of();
 
+    // 多表解析结果缓存：并发线程只做一次 schema 表发现，避免每个线程重复查询
+    private volatile String parsedTablesKey;
+    private volatile List<String> parsedTables;
+
     protected AbstractJdbcInput() {
         setType(ComponentType.SOURCE);
     }
@@ -393,8 +397,24 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     /**
      * 解析多表配置。
      * 当 table 为空但 schema 不为空时，获取当前 schema 下的所有表进行同步。
+     * <p>并发线程共享同一个组件实例，这里对解析结果做缓存，保证 schema 表发现只执行一次。</p>
      */
     protected List<String> parseTables() {
+        String key = String.valueOf(schema) + "\u0000" + String.valueOf(table);
+        List<String> cached = parsedTables;
+        if (cached != null && key.equals(parsedTablesKey)) {
+            return cached;
+        }
+        synchronized (this) {
+            if (parsedTables == null || !key.equals(parsedTablesKey)) {
+                parsedTables = List.copyOf(resolveTables());
+                parsedTablesKey = key;
+            }
+            return parsedTables;
+        }
+    }
+
+    private List<String> resolveTables() {
         if ((table == null || table.trim().isEmpty())
                 && schema != null && !schema.trim().isEmpty()) {
             try (Connection conn = getSourceConnection()) {

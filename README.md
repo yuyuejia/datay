@@ -176,8 +176,6 @@ npm run start
 
 浏览器打开 `http://localhost:9000`，默认账号 `admin/admin`。
 
-> 只启动 Vite 时登录页能打开，但登录会失败，因为 8080 后端没有启动。
-> 执行过 `mvn clean` 后，`target/.vite-cache` 会被清理，建议同时重启 Vite。
 在线演示地址：[http://datay-demo.yuyuejia.com.cn/](http://datay-demo.yuyuejia.com.cn/)
 
 ---

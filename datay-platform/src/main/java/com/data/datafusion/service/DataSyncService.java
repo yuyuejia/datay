@@ -599,6 +599,13 @@ public class DataSyncService {
     }
 
     /**
+     * 归一化数据迁移并发数：未配置或非法值回退为 1。
+     */
+    static int normalizeParallelism(Integer parallelism) {
+        return parallelism == null || parallelism < 1 ? 1 : parallelism;
+    }
+
+    /**
      * 是否为 JDBC 数据源。缺省（无类型）按 JDBC 处理，保持历史行为。
      */
     private static boolean isJdbcDatasource(DataSourceDTO dto) {
@@ -645,6 +652,8 @@ public class DataSyncService {
             : dataSyncDTO.getSelectedTables();
         String srcSchema = resolveSourceSchema(dataSyncDTO, source);
         String desSchema = resolveTargetSchema(dataSyncDTO, target);
+        int readParallelism = normalizeParallelism(dataSyncDTO.getReadParallelism());
+        int writeParallelism = normalizeParallelism(dataSyncDTO.getWriteParallelism());
 
         // 生成 JdbcInput 组件
         Map<String, Object> jdbcInput = new LinkedHashMap<>();
@@ -698,6 +707,8 @@ public class DataSyncService {
         jdbcInput.put("incrColumn", incrColumn);
         jdbcInput.put("maxRowsPerPartition", "10000");
         jdbcInput.put("where", ""); // 假设 DataSyncDTO 有 getWhereClause 方法
+        // 源端按主键分区并发读取
+        jdbcInput.put("parallelism", readParallelism);
         units.add(jdbcInput);
 
         // 生成输出组件：JDBC 目标用 StreamJdbcOutput，非 JDBC 目标（如 Elasticsearch）用 ElasticsearchOutput
@@ -725,6 +736,8 @@ public class DataSyncService {
             outputNode.put("schema", desSchema);
             outputNode.put("table", ""); // 目标表由上游 FlowFile 表名属性决定
             outputNode.put("namingStrategy", namingStrategy.name());
+            // 目标端并发写入（仅 JDBC 目标；ElasticsearchOutput 内部状态非线程安全，保持单线程）
+            outputNode.put("parallelism", writeParallelism);
             if (!tableMapping.isEmpty()) {
                 // 目标表重命名映射：StreamJdbcOutput 按上游表名查表，未命中时沿用原表名
                 outputNode.put("tableMapping", tableMapping);

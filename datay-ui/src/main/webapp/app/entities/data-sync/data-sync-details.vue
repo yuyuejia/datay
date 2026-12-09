@@ -41,6 +41,18 @@
             <span>{{ dataSync.namingStrategy }}</span>
           </dd>
           <dt>
+            <span>Read Parallelism</span>
+          </dt>
+          <dd>
+            <span>{{ dataSync.readParallelism }}</span>
+          </dd>
+          <dt>
+            <span>Write Parallelism</span>
+          </dt>
+          <dd>
+            <span>{{ dataSync.writeParallelism }}</span>
+          </dd>
+          <dt>
             <span>Source</span>
           </dt>
           <dd>

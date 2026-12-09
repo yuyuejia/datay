@@ -8,6 +8,8 @@ export interface IDataSync {
   dir?: string | null;
   type?: string | null;
   namingStrategy?: string | null;
+  readParallelism?: number | null;
+  writeParallelism?: number | null;
   source?: string | null;
   target?: string | null;
   cron?: string | null;
@@ -45,5 +47,7 @@ export class DataSync implements IDataSync {
     // 初始化 selectedTables 字段
     public selectedTables: DataSyncTableConfig[] = [],
     public namingStrategy?: string | null,
+    public readParallelism?: number | null,
+    public writeParallelism?: number | null,
   ) {}
 }

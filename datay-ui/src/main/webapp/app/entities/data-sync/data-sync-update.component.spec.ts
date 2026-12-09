@@ -182,6 +182,8 @@ describe('Component Tests', () => {
 
         // THEN
         expect(dataSyncServiceStub.create.calledWith(entity)).toBeTruthy();
+        expect(entity.readParallelism).toEqual(1);
+        expect(entity.writeParallelism).toEqual(1);
         expect(comp.isSaving).toEqual(false);
       });
 

@@ -176,6 +176,70 @@ class DataSyncServiceTest {
     }
 
     @Test
+    void generateETLJobJsonPassesReadAndWriteParallelismSeparately() {
+        DataSourceService dataSourceService = mock(DataSourceService.class);
+        when(dataSourceService.findOne("src"))
+            .thenReturn(Optional.of(datasource("src", "jdbc:mysql://localhost:3306/src", "src_schema")));
+        when(dataSourceService.findOne("tgt"))
+            .thenReturn(Optional.of(datasource("tgt", "jdbc:mysql://localhost:3306/tgt", "tgt_schema")));
+
+        DataSyncService service = new DataSyncService(
+            mock(DataSyncRepository.class),
+            dataSourceService,
+            mock(DataSyncTableConfigMapper.class),
+            mock(DataSyncMapper.class),
+            mock(DataSyncTableConfigRepository.class),
+            mock(JobService.class),
+            mock(MaterializeOptionsService.class)
+        );
+
+        DataSyncDTO dataSyncDTO = new DataSyncDTO();
+        dataSyncDTO.setSource("src");
+        dataSyncDTO.setTarget("tgt");
+        dataSyncDTO.setType("FULL_SYNC");
+        dataSyncDTO.setReadParallelism(4);
+        dataSyncDTO.setWriteParallelism(8);
+        dataSyncDTO.setSelectedTables(List.of(table("orders", "orders", "src_schema", "tgt_schema")));
+
+        JSONArray units = JSONUtil.parseObj(service.generateETLJobJson(dataSyncDTO)).getJSONArray("units");
+
+        // 源端按主键分区并发读取，目标端使用独立的写入并发数
+        assertThat(units.getJSONObject(0).getStr("parallelism")).isEqualTo("4");
+        assertThat(units.getJSONObject(1).getStr("parallelism")).isEqualTo("8");
+    }
+
+    @Test
+    void generateETLJobJsonFallsBackToOneWhenParallelismMissing() {
+        DataSourceService dataSourceService = mock(DataSourceService.class);
+        when(dataSourceService.findOne("src"))
+            .thenReturn(Optional.of(datasource("src", "jdbc:mysql://localhost:3306/src", "src_schema")));
+        when(dataSourceService.findOne("tgt"))
+            .thenReturn(Optional.of(datasource("tgt", "jdbc:mysql://localhost:3306/tgt", "tgt_schema")));
+
+        DataSyncService service = new DataSyncService(
+            mock(DataSyncRepository.class),
+            dataSourceService,
+            mock(DataSyncTableConfigMapper.class),
+            mock(DataSyncMapper.class),
+            mock(DataSyncTableConfigRepository.class),
+            mock(JobService.class),
+            mock(MaterializeOptionsService.class)
+        );
+
+        DataSyncDTO dataSyncDTO = new DataSyncDTO();
+        dataSyncDTO.setSource("src");
+        dataSyncDTO.setTarget("tgt");
+        dataSyncDTO.setType("FULL_SYNC");
+        dataSyncDTO.setSelectedTables(List.of(table("orders", "orders", "src_schema", "tgt_schema")));
+
+        JSONArray units = JSONUtil.parseObj(service.generateETLJobJson(dataSyncDTO)).getJSONArray("units");
+
+        // 历史任务未配置并发数时保持单线程行为
+        assertThat(units.getJSONObject(0).getStr("parallelism")).isEqualTo("1");
+        assertThat(units.getJSONObject(1).getStr("parallelism")).isEqualTo("1");
+    }
+
+    @Test
     void extractsDbOptionsFromTableConfig() {
         java.util.Map<String, String> options = DataSyncService.extractDbOptions(
             "{\"fieldMapping\":[],\"dbOptions\":{\"doris.buckets\":\"8\",\"doris.tableModel\":\"UNIQUE\"}}"

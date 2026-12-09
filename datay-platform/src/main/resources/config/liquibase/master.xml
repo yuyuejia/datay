@@ -80,6 +80,8 @@
     <include file="config/liquibase/changelog/20261202020000_add_data_sync_naming_strategy.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261208000000_add_asset_catalog.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261208000001_add_asset_tags.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261209000000_add_data_sync_parallelism.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261209010000_split_data_sync_parallelism.xml" relativeToChangelogFile="false"/>
     <!-- jhipster-needle-liquibase-add-changelog - JHipster will add liquibase changelogs here -->
     <!-- jhipster-needle-liquibase-add-constraints-changelog - JHipster will add liquibase constraints changelogs here -->
     <!-- jhipster-needle-liquibase-add-incremental-changelog - JHipster will add incremental liquibase changelogs here -->

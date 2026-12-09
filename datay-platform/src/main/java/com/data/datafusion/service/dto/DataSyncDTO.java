@@ -27,6 +27,12 @@ public class DataSyncDTO implements Serializable {
     /** 自动建表时表名/字段名命名策略：SOURCE/UPPER/LOWER。 */
     private String namingStrategy;
 
+    /** 数据迁移源端读取并发线程数，默认 1。 */
+    private Integer readParallelism;
+
+    /** 数据迁移目标端写入并发线程数，默认 1。 */
+    private Integer writeParallelism;
+
     private String source;
 
     private String target;
@@ -106,6 +112,22 @@ public class DataSyncDTO implements Serializable {
 
     public void setNamingStrategy(String namingStrategy) {
         this.namingStrategy = namingStrategy;
+    }
+
+    public Integer getReadParallelism() {
+        return readParallelism;
+    }
+
+    public void setReadParallelism(Integer readParallelism) {
+        this.readParallelism = readParallelism;
+    }
+
+    public Integer getWriteParallelism() {
+        return writeParallelism;
+    }
+
+    public void setWriteParallelism(Integer writeParallelism) {
+        this.writeParallelism = writeParallelism;
     }
 
     public String getSource() {
@@ -228,6 +250,8 @@ public class DataSyncDTO implements Serializable {
             ", dir='" + getDir() + "'" +
             ", type='" + getType() + "'" +
             ", namingStrategy='" + getNamingStrategy() + "'" +
+            ", readParallelism=" + getReadParallelism() +
+            ", writeParallelism=" + getWriteParallelism() +
             ", source='" + getSource() + "'" +
             ", target='" + getTarget() + "'" +
             ", cron='" + getCron() + "'" +

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- 数据迁移并发设置拆分为读取并发与写入并发 -->
+    <changeSet id="20261209010000-1" author="datafusion">
+        <addColumn tableName="dp_data_sync">
+            <column name="read_parallelism" type="integer" defaultValue="1">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="dp_data_sync">
+            <column name="write_parallelism" type="integer" defaultValue="1">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- 兼容已保存的旧 parallelism：迁移为读写相同的值 -->
+    <changeSet id="20261209010000-2" author="datafusion">
+        <update tableName="dp_data_sync">
+            <column name="read_parallelism" valueComputed="parallelism"/>
+            <where>parallelism is not null</where>
+        </update>
+    </changeSet>
+
+    <changeSet id="20261209010000-3" author="datafusion">
+        <update tableName="dp_data_sync">
+            <column name="write_parallelism" valueComputed="parallelism"/>
+            <where>parallelism is not null</where>
+        </update>
+    </changeSet>
+
+    <changeSet id="20261209010000-4" author="datafusion">
+        <dropColumn tableName="dp_data_sync" columnName="parallelism"/>
+    </changeSet>
+</databaseChangeLog>

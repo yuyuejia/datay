@@ -78,6 +78,35 @@
 
         <el-row :gutter="20">
           <el-col :xs="24" :md="12">
+            <el-form-item label="读取并发数">
+              <el-input-number
+                v-model="dataSync.readParallelism"
+                :min="1"
+                :max="1000"
+                :step="1"
+                controls-position="right"
+                style="width: 100%"
+              />
+              <div class="form-hint">源端读取线程数，默认 1；数据源存在单列主键时会按主键分区并发读取。</div>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :md="12">
+            <el-form-item label="写入并发数">
+              <el-input-number
+                v-model="dataSync.writeParallelism"
+                :min="1"
+                :max="1000"
+                :step="1"
+                controls-position="right"
+                style="width: 100%"
+              />
+              <div class="form-hint">目标端写入线程数，默认 1；请结合目标库写入能力和连接池容量设置。</div>
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="20">
+          <el-col :xs="24" :md="12">
             <el-form-item label="命名策略">
               <el-select
                 v-model="dataSync.namingStrategy"

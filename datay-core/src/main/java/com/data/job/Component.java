@@ -89,7 +89,11 @@ public abstract class Component {
     }
 
     private void log(String... messages) {
-        this.taskLogger.writeLog("[" + this.name + "-" + this.id + "] - " + String.join(" ", messages));
+        // 并发执行时在日志前缀追加线程序号（从 1 开始），便于区分不同工作线程
+        String workerSuffix = parallelism > 1 ? "-" + (getWorkerIndex() + 1) : "";
+        this.taskLogger.writeLog(
+            "[" + this.name + "-" + this.id + workerSuffix + "] - " + String.join(" ", messages)
+        );
     }
 
     /**
