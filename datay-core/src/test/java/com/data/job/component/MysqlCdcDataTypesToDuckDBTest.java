@@ -56,7 +56,8 @@ public class MysqlCdcDataTypesToDuckDBTest {
         { "c_datetime", "cast(c_datetime as char)", "cast(c_datetime as varchar)" },
         { "c_timestamp", "cast(c_timestamp as char)", "cast(c_timestamp as varchar)" },
         { "c_bool", "cast(c_bool as char)", "cast(c_bool as varchar)" },
-        { "c_bit", "cast(c_bit+0 as char)", "cast(c_bit as varchar)" },
+        // MySQL BIT(1) 在 DuckDB 中映射为 BOOLEAN，这里统一按 0/1 比较值
+        { "c_bit", "cast(c_bit+0 as char)", "cast(cast(c_bit as int) as varchar)" },
     };
 
     @Test

@@ -366,6 +366,36 @@ public class DefaultBinlogEventHandler implements BinlogEventHandler {
     }
 
     /**
+     * 持久化 MySQL binlog 文件名 + 位点（只在事务提交 / DDL 后调用）。
+     */
+    @Override
+    public synchronized void checkpoint(String binlogFile, String position) {
+        if ((binlogFile == null || binlogFile.isEmpty()) && (position == null || position.isEmpty())) {
+            return;
+        }
+        flush();
+
+        FlowFile flowFile = new FlowFile();
+        flowFile.setAttribute(FlowFile.ATTRIBUTE_ERROR_IGNORE, "true");
+        if (lastTableMeta != null) {
+            flowFile.setJsonArray(new JSONArray());
+            flowFile.setAttribute(
+                FlowFile.ATTRIBUTE_TABLE_METADATA,
+                includeEventMeta ? CdcEventMeta.appendColumns(lastTableMeta) : lastTableMeta
+            );
+            flowFile.setAttribute(FlowFile.ATTRIBUTE_TABLE, lastTable);
+            flowFile.setAttribute(FlowFile.ATTRIBUTE_DATABASE, lastDatabase);
+        }
+        if (binlogFile != null && !binlogFile.isEmpty()) {
+            flowFile.setStatus(component.getId() + "." + "binlogFile", binlogFile);
+        }
+        if (position != null && !position.isEmpty()) {
+            flowFile.setStatus(component.getId() + "." + "binlogPosition", position);
+        }
+        component.writeRecords(flowFile);
+    }
+
+    /**
      * 持久化 Oracle LogMiner 的「低水位 + 每表高水位」检查点。
      *
      * <p>空窗口也需要推进低水位，否则任务长时间没有目标表变更时，恢复位点会一直停在

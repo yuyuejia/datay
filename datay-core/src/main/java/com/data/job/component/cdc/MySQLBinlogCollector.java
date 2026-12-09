@@ -8,6 +8,7 @@ import com.data.metadata.util.DBUtils;
 import com.github.shyiko.mysql.binlog.BinaryLogClient;
 import com.github.shyiko.mysql.binlog.event.*;
 import com.github.shyiko.mysql.binlog.event.deserialization.EventDeserializer;
+import com.github.shyiko.mysql.binlog.event.deserialization.MissingTableMapEventException;
 import com.github.shyiko.mysql.binlog.event.deserialization.json.JsonBinary;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Table;
@@ -111,6 +112,18 @@ public class MySQLBinlogCollector {
     private String lastBinlogFile;
     private long lastBinlogPosition;
 
+    /**
+     * 最近一个安全的事务边界（XID / DDL 之后的位点）。
+     *
+     * <p>行事件本身处于事务中间，不能作为恢复位点；否则重启时会缺少 TABLE_MAP，
+     * 无法解析后续行事件。</p>
+     */
+    private volatile String committedBinlogFile;
+    private volatile long committedBinlogPosition;
+
+    /** 反序列化遇到缺少 TABLE_MAP 时记录为致命错误，避免任务看似运行但不再推进。 */
+    private volatile Exception fatalDeserializationError;
+
     /** 是否收到停止请求；用于区分“手动停止”和“连接异常”。 */
     private volatile boolean stopped = false;
 
@@ -203,6 +216,10 @@ public class MySQLBinlogCollector {
                     log.info("成功连接到MySQL服务器: {}:{}", host, port);
                     running = true;
                     connectedAt = System.currentTimeMillis();
+                    if (committedBinlogFile == null || committedBinlogFile.isEmpty()) {
+                        committedBinlogFile = client.getBinlogFilename();
+                        committedBinlogPosition = client.getBinlogPosition();
+                    }
                 }
 
                 @Override
@@ -214,6 +231,9 @@ public class MySQLBinlogCollector {
                 @Override
                 public void onEventDeserializationFailure(BinaryLogClient client, Exception ex) {
                     log.error("Binlog事件反序列化失败: {}", ex.getMessage(), ex);
+                    if (isMissingTableMap(ex)) {
+                        fatalDeserializationError = ex;
+                    }
                 }
 
                 @Override
@@ -247,6 +267,11 @@ public class MySQLBinlogCollector {
         while (!stopped) {
             connectedAt = 0L;
             boolean connectThrew = false;
+            // 重连时回到最近的事务边界，避免从事务中间恢复导致缺少 TABLE_MAP
+            if (committedBinlogFile != null && !committedBinlogFile.isEmpty()) {
+                client.setBinlogFilename(committedBinlogFile);
+                client.setBinlogPosition(committedBinlogPosition);
+            }
             try {
                 log.info("开始启动MySQL Binlog采集器，连接: {}:{}，server-id: {}", host, port, serverId);
                 client.connect();
@@ -261,6 +286,18 @@ public class MySQLBinlogCollector {
 
             if (stopped) {
                 break;
+            }
+
+            Exception fatal = fatalDeserializationError;
+            if (fatal != null) {
+                fatalDeserializationError = null;
+                running = false;
+                throw new RuntimeException(
+                    "MySQL Binlog 位点不在事务边界，无法解析后续行事件（缺少 TABLE_MAP）：" +
+                    fatal.getMessage() +
+                    "。请回退到上一个事务边界，或重新初始化增量同步。",
+                    fatal
+                );
             }
 
             // client.connect() 在通信中断时会正常返回（异常由 LifecycleListener 接收），
@@ -345,6 +382,10 @@ public class MySQLBinlogCollector {
      * 从指定位置开始采集
      */
     public void startFromPosition(String binlogFile, long position) {
+        this.committedBinlogFile = binlogFile;
+        this.committedBinlogPosition = position;
+        this.lastBinlogFile = binlogFile;
+        this.lastBinlogPosition = position;
         client.setBinlogFilename(binlogFile);
         client.setBinlogPosition(position);
         start();
@@ -443,6 +484,15 @@ public class MySQLBinlogCollector {
         String definition = column.getTypeDefinition().trim();
         String upper = definition.toUpperCase();
         try {
+            // BIT(1) 统一转为 0/1，避免 DuckDB 等目标收到 BitSet/Boolean 后绑定失败
+            if (upper.startsWith("BIT") && column.getLength() <= 1 && value != null) {
+                if (value instanceof Boolean bool) {
+                    return bool ? 1 : 0;
+                }
+                if (value instanceof java.util.BitSet bits) {
+                    return bits.get(0) ? 1 : 0;
+                }
+            }
             // 固定长度 BINARY(n)：Binlog 会去掉尾部 0x00，按列长度补回，保持与源库一致
             if (value instanceof byte[] && ("BINARY".equalsIgnoreCase(column.getType()) || upper.startsWith("BINARY("))) {
                 byte[] bytes = (byte[]) value;
@@ -609,6 +659,18 @@ public class MySQLBinlogCollector {
         binlogEvent.setBinlogPosition(getLastBinlogPosition());
         binlogEvent.setQuery(data.getSql());
         eventHandler.handleEvent(binlogEvent);
+
+        // DDL 是自动提交的，可视为事务边界
+        String file = getLastBinlogFile();
+        if (file == null || file.isEmpty()) {
+            file = client.getBinlogFilename();
+        }
+        long position = getLastBinlogPosition();
+        if (file != null && !file.isEmpty() && position > 0) {
+            committedBinlogFile = file;
+            committedBinlogPosition = position;
+            eventHandler.checkpoint(file, String.valueOf(position));
+        }
     }
 
     /**
@@ -744,15 +806,19 @@ public class MySQLBinlogCollector {
      * 处理XID事件（事务提交）
      */
     private void handleXidEvent(XidEventData data) {
-        // XID 事件表示事务提交：刷新事件缓冲，避免合并缓冲导致数据延迟下发
+        // XID 事件表示事务提交：刷新事件缓冲，并把事务边界持久化为恢复位点
         log.debug("处理commit (XID)事件，事务ID: {}", data.getXid());
         eventHandler.flush();
-
-//        BinlogEvent binlogEvent = new BinlogEvent(BinlogEvent.EventType.XID, null, null);
-//        binlogEvent.setBinlogFileName(getLastBinlogFile());
-//        binlogEvent.setBinlogPosition(getLastBinlogPosition());
-//        binlogEvent.setXid(data.getXid());
-//        eventHandler.handleEvent(binlogEvent);
+        String file = getLastBinlogFile();
+        if (file == null || file.isEmpty()) {
+            file = client.getBinlogFilename();
+        }
+        long position = getLastBinlogPosition();
+        if (file != null && !file.isEmpty() && position > 0) {
+            committedBinlogFile = file;
+            committedBinlogPosition = position;
+            eventHandler.checkpoint(file, String.valueOf(position));
+        }
     }
 
     /**
@@ -776,8 +842,13 @@ public class MySQLBinlogCollector {
     private BinlogEvent createBinlogEvent(BinlogEvent.EventType eventType, TableMeta tableInfo, Event event) {
         BinlogEvent binlogEvent = new BinlogEvent(eventType, tableInfo.getSchema(), tableInfo.getTable());
         binlogEvent.setTableMeta(tableInfo);
-        binlogEvent.setBinlogFileName(getLastBinlogFile());
-        binlogEvent.setBinlogPosition(getLastBinlogPosition());
+        // 行事件只能携带最近的事务边界；事务中间的位置不能作为重启位点
+        String file = committedBinlogFile != null && !committedBinlogFile.isEmpty()
+            ? committedBinlogFile
+            : getLastBinlogFile();
+        long position = committedBinlogPosition > 0 ? committedBinlogPosition : getLastBinlogPosition();
+        binlogEvent.setBinlogFileName(file);
+        binlogEvent.setBinlogPosition(position);
         binlogEvent.setTimestamp(event.getHeader().getTimestamp());
         binlogEvent.setServerId(event.getHeader().getServerId());
         return binlogEvent;
@@ -807,6 +878,22 @@ public class MySQLBinlogCollector {
         BinlogEvent errorEvent = new BinlogEvent(BinlogEvent.EventType.UNKNOWN, null, null);
         errorEvent.setTimestamp(event.getHeader().getTimestamp());
         return errorEvent;
+    }
+
+    /**
+     * 判断反序列化异常是否由「从事务中间开始读取、缺少 TABLE_MAP」导致。
+     */
+    private boolean isMissingTableMap(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof MissingTableMapEventException) {
+                return true;
+            }
+            String message = current.getMessage();
+            if (message != null && message.contains("No TableMapEventData")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -38,6 +38,19 @@ public interface BinlogEventHandler {
     default void checkpoint(String position) {}
 
     /**
+     * 同时持久化 binlog 文件名和位点。
+     *
+     * <p>MySQL 的位点只有在事务提交（XID）或 DDL 之后才是安全恢复点；事务中间的
+     * 位点会缺少 TABLE_MAP，重启后无法继续解析行事件。</p>
+     *
+     * @param binlogFile binlog 文件名
+     * @param position   binlog 位点
+     */
+    default void checkpoint(String binlogFile, String position) {
+        checkpoint(position);
+    }
+
+    /**
      * 以「低水位 + 每表高水位」的形式持久化 Oracle LogMiner 检查点。
      *
      * <p>低水位用于存在长事务时回退挖掘起点，高水位用于恢复时跳过已经处理过的事务，

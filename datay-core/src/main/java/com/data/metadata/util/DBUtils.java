@@ -1604,6 +1604,15 @@ public class DBUtils {
             provider = DataSourceProviderFactory.provider(datasourceInfo.getType());
         }
         if (!(provider instanceof JdbcDataSourceProvider) && datasourceInfo.getUrl() != null) {
+            // URL 能明确识别数据库类型时优先按类型选择 Provider。
+            // 例如 Doris 也使用 MySQL 协议，providerForUrl 可能先匹配到 Doris；
+            // 对 jdbc:mysql: 地址应解析为 MySQL，而不是套用 Doris 的会话参数。
+            DBType dbType = getDBTypeEnum(datasourceInfo.getUrl());
+            if (dbType != null) {
+                provider = DataSourceProviderFactory.provider(dbType.name());
+            }
+        }
+        if (!(provider instanceof JdbcDataSourceProvider) && datasourceInfo.getUrl() != null) {
             provider = DataSourceProviderFactory.providerForUrl(datasourceInfo.getUrl());
         }
         return provider instanceof JdbcDataSourceProvider jdbcProvider ? jdbcProvider : null;
