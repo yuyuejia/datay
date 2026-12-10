@@ -51,71 +51,89 @@
         </small>
       </el-form-item>
 
-      <!-- Binlog文件位置 -->
-      <el-form-item label="Binlog文件">
-        <el-input id="binlogFile" name="binlogFile" v-model="formData.binlogFile" placeholder="例如：mysql-bin.000001" />
-        <small class="form-text text-muted"> 指定从哪个Binlog文件开始采集，为空表示从当前位置开始 </small>
-      </el-form-item>
-
-      <!-- Binlog位置 -->
-      <el-form-item label="Binlog位置">
-        <el-input-number
-          :controls="false"
-          id="binlogPosition"
-          name="binlogPosition"
-          v-model="formData.binlogPosition"
-          placeholder="例如：107"
-          :min="0"
-        />
-        <small class="form-text text-muted"> 指定从Binlog文件的哪个位置开始采集，需要与Binlog文件一起使用 </small>
-      </el-form-item>
-
       <!-- 历史全量快照 -->
       <el-form-item label="首次读取历史全量数据">
         <el-switch id="snapshot" name="snapshot" v-model="formData.snapshot" />
         <small class="form-text text-muted">
-          启用后，首次运行（无断点）会先全量读取匹配表的数据，再启动增量同步；任务重启有断点时不重复全量
+          启用后，首次运行（无断点）会先全量读取匹配表的数据，再启动增量同步；任务重启有断点时不重复全量。快照分批大小可在「高级配置」中调整
         </small>
       </el-form-item>
 
-      <el-form-item v-if="formData.snapshot" label="快照分批大小">
-        <el-input-number :controls="false" id="snapshotFetchSize" name="snapshotFetchSize" v-model="formData.snapshotFetchSize" :min="1" />
-        <small class="form-text text-muted"> 每批下发的记录数，默认 10000 </small>
-      </el-form-item>
-
-      <!-- 输出事件元数据 -->
-      <el-form-item label="输出事件元数据">
-        <el-switch id="includeEventMeta" name="includeEventMeta" v-model="formData.includeEventMeta" />
+      <!-- 采集 DDL -->
+      <el-form-item label="采集 DDL">
+        <el-switch id="collectDdl" name="collectDdl" v-model="formData.collectDdl" />
         <small class="form-text text-muted">
-          开启后增量数据记录额外包含 _event_type（INSERT/UPDATE/DELETE）和 _timestamp（Binlog 事件时间，毫秒）；快照数据仅包含
-          _event_type；FlowFile 属性不受影响
+          开启后会把匹配范围内的 DDL（如 ALTER / CREATE / DROP TABLE）作为 QUERY 事件下发到下游；默认关闭
         </small>
       </el-form-item>
 
-      <el-form-item label="最大重连次数">
-        <el-input-number
-          :controls="false"
-          id="reconnectMaxAttempts"
-          name="reconnectMaxAttempts"
-          v-model="formData.reconnectMaxAttempts"
-          :min="0"
-          placeholder="默认 5"
-        />
-        <small class="form-text text-muted"> 连接异常时自动重连的最大次数，默认 5；0 表示不重连，超过后任务失败 </small>
-      </el-form-item>
+      <el-collapse>
+        <el-collapse-item title="高级配置" name="advanced">
+          <!-- Binlog文件位置 -->
+          <el-form-item label="Binlog文件">
+            <el-input id="binlogFile" name="binlogFile" v-model="formData.binlogFile" placeholder="例如：mysql-bin.000001" />
+            <small class="form-text text-muted"> 指定从哪个Binlog文件开始采集，为空表示从当前位置开始 </small>
+          </el-form-item>
 
-      <el-form-item label="重连间隔（毫秒）">
-        <el-input-number
-          :controls="false"
-          id="reconnectIntervalMs"
-          name="reconnectIntervalMs"
-          v-model="formData.reconnectIntervalMs"
-          :min="0"
-          :step="500"
-          placeholder="默认 3000"
-        />
-        <small class="form-text text-muted"> 两次重连之间的等待时间，默认 3000 毫秒 </small>
-      </el-form-item>
+          <!-- Binlog位置 -->
+          <el-form-item label="Binlog位置">
+            <el-input-number
+              :controls="false"
+              id="binlogPosition"
+              name="binlogPosition"
+              v-model="formData.binlogPosition"
+              placeholder="例如：107"
+              :min="0"
+            />
+            <small class="form-text text-muted"> 指定从Binlog文件的哪个位置开始采集，需要与Binlog文件一起使用 </small>
+          </el-form-item>
+
+          <el-form-item v-if="formData.snapshot" label="快照分批大小">
+            <el-input-number
+              :controls="false"
+              id="snapshotFetchSize"
+              name="snapshotFetchSize"
+              v-model="formData.snapshotFetchSize"
+              :min="1"
+            />
+            <small class="form-text text-muted"> 每批下发的记录数，默认 10000 </small>
+          </el-form-item>
+
+          <!-- 输出事件元数据 -->
+          <el-form-item label="输出事件元数据">
+            <el-switch id="includeEventMeta" name="includeEventMeta" v-model="formData.includeEventMeta" />
+            <small class="form-text text-muted">
+              开启后增量数据记录额外包含 _event_type（INSERT/UPDATE/DELETE）和 _timestamp（Binlog 事件时间，毫秒）；快照数据仅包含
+              _event_type；FlowFile 属性不受影响
+            </small>
+          </el-form-item>
+
+          <el-form-item label="最大重连次数">
+            <el-input-number
+              :controls="false"
+              id="reconnectMaxAttempts"
+              name="reconnectMaxAttempts"
+              v-model="formData.reconnectMaxAttempts"
+              :min="0"
+              placeholder="默认 5"
+            />
+            <small class="form-text text-muted"> 连接异常时自动重连的最大次数，默认 5；0 表示不重连，超过后任务失败 </small>
+          </el-form-item>
+
+          <el-form-item label="重连间隔（毫秒）">
+            <el-input-number
+              :controls="false"
+              id="reconnectIntervalMs"
+              name="reconnectIntervalMs"
+              v-model="formData.reconnectIntervalMs"
+              :min="0"
+              :step="500"
+              placeholder="默认 3000"
+            />
+            <small class="form-text text-muted"> 两次重连之间的等待时间，默认 3000 毫秒 </small>
+          </el-form-item>
+        </el-collapse-item>
+      </el-collapse>
     </div>
   </el-form>
 </template>
@@ -213,6 +231,7 @@ const formData = reactive({
   binlogPosition: props.node?.data?.config?.binlogPosition || null,
   snapshot: props.node?.data?.config?.snapshot || false,
   snapshotFetchSize: props.node?.data?.config?.snapshotFetchSize || 10000,
+  collectDdl: props.node?.data?.config?.collectDdl ?? false,
   includeEventMeta: props.node?.data?.config?.includeEventMeta || false,
   reconnectMaxAttempts: props.node?.data?.config?.reconnectMaxAttempts ?? 5,
   reconnectIntervalMs: props.node?.data?.config?.reconnectIntervalMs ?? 3000,

@@ -136,6 +136,9 @@ public class MySQLBinlogCollector {
     /** 两次重连之间的等待时间（毫秒）。 */
     private volatile long reconnectIntervalMs = DEFAULT_RECONNECT_INTERVAL_MS;
 
+    /** 是否将 DDL 作为 QUERY 事件下发；默认关闭。 */
+    private volatile boolean collectDdl = false;
+
     // 伪装成从库的唯一标识，默认 1000，可配置
     private long serverId = DEFAULT_SERVER_ID;
 
@@ -654,11 +657,15 @@ public class MySQLBinlogCollector {
         }
         // DDL 后表结构已变化，清空 TABLE_MAP 缓存，后续行事件重新读取最新元数据
         tableMapCache.clear();
-        BinlogEvent binlogEvent = new BinlogEvent(BinlogEvent.EventType.QUERY, database, null);
-        binlogEvent.setBinlogFileName(getLastBinlogFile());
-        binlogEvent.setBinlogPosition(getLastBinlogPosition());
-        binlogEvent.setQuery(data.getSql());
-        eventHandler.handleEvent(binlogEvent);
+        if (collectDdl) {
+            BinlogEvent binlogEvent = new BinlogEvent(BinlogEvent.EventType.QUERY, database, null);
+            binlogEvent.setBinlogFileName(getLastBinlogFile());
+            binlogEvent.setBinlogPosition(getLastBinlogPosition());
+            binlogEvent.setQuery(data.getSql());
+            eventHandler.handleEvent(binlogEvent);
+        } else {
+            log.debug("DDL 采集已关闭，跳过下发: {}", data.getSql());
+        }
 
         // DDL 是自动提交的，可视为事务边界
         String file = getLastBinlogFile();
@@ -935,6 +942,14 @@ public class MySQLBinlogCollector {
 
     public void setTableNamePattern(Pattern tableNamePattern) {
         this.tableNamePattern = tableNamePattern;
+    }
+
+    public void setCollectDdl(boolean collectDdl) {
+        this.collectDdl = collectDdl;
+    }
+
+    public boolean isCollectDdl() {
+        return collectDdl;
     }
 
     public long getServerId() {

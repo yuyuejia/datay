@@ -55,6 +55,9 @@ public class MySQLBinlogInput extends FlowComponent {
     /** 是否在输出数据行中追加事件类型和时间戳。 */
     private Boolean includeEventMeta = false;
 
+    /** 是否将 DDL 作为 QUERY 事件下发；默认关闭。 */
+    private Boolean collectDdl = false;
+
     /** 连续重连失败的最大次数，超过后任务失败；默认 5。 */
     private Integer reconnectMaxAttempts = MySQLBinlogCollector.DEFAULT_RECONNECT_MAX_ATTEMPTS;
     /** 两次重连之间的等待时间（毫秒）；默认 3000。 */
@@ -159,6 +162,7 @@ public class MySQLBinlogInput extends FlowComponent {
 
             // 创建Binlog采集器
             collector = new MySQLBinlogCollector(datasource, eventHandler);
+            collector.setCollectDdl(Boolean.TRUE.equals(collectDdl));
             if (serverId != null) {
                 collector.setServerId(serverId);
             }
@@ -375,6 +379,14 @@ public class MySQLBinlogInput extends FlowComponent {
 
     public Boolean getIncludeEventMeta() {
         return includeEventMeta;
+    }
+
+    public void setCollectDdl(Boolean collectDdl) {
+        this.collectDdl = collectDdl;
+    }
+
+    public Boolean getCollectDdl() {
+        return collectDdl;
     }
 
     public void setSnapshotFetchSize(Integer snapshotFetchSize) {

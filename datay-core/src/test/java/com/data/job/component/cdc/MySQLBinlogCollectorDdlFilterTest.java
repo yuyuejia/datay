@@ -125,6 +125,19 @@ class MySQLBinlogCollectorDdlFilterTest {
         assertTrue(events.isEmpty());
     }
 
+    @Test
+    void shouldNotEmitDdlWhenCollectDdlDisabled() throws Exception {
+        List<BinlogEvent> events = handleDdl(
+            "hk_dba",
+            "ALTER TABLE hk_dba.dba_task_log ADD COLUMN test int DEFAULT 0",
+            "hk_dba",
+            null,
+            false
+        );
+
+        assertTrue(events.isEmpty(), "DDL 采集默认关闭时不应下发 QUERY 事件");
+    }
+
     private List<BinlogEvent> handleDdl(String useDatabase, String sql, String databasePattern) throws Exception {
         return handleDdl(useDatabase, sql, databasePattern, null);
     }
@@ -134,6 +147,16 @@ class MySQLBinlogCollectorDdlFilterTest {
         String sql,
         String databasePattern,
         String tablePattern
+    ) throws Exception {
+        return handleDdl(useDatabase, sql, databasePattern, tablePattern, true);
+    }
+
+    private List<BinlogEvent> handleDdl(
+        String useDatabase,
+        String sql,
+        String databasePattern,
+        String tablePattern,
+        boolean collectDdl
     ) throws Exception {
         List<BinlogEvent> events = new ArrayList<>();
         MySQLBinlogCollector collector = new MySQLBinlogCollector(
@@ -148,6 +171,9 @@ class MySQLBinlogCollectorDdlFilterTest {
                 public void handleError(BinlogEvent event, Exception exception) {}
             }
         );
+        if (collectDdl) {
+            collector.setCollectDdl(true);
+        }
         if (databasePattern != null) {
             collector.setDatabaseNamePattern(Pattern.compile(databasePattern));
         }
