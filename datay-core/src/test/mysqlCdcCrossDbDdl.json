@@ -13,6 +13,7 @@
       },
       "databaseNamePattern": "hk_dba",
       "tableNamePattern": "dba_task_log_cross",
+      "collectDdl": true,
       "serverId": 4502
     },
     {

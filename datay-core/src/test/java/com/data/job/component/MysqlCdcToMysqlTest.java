@@ -59,6 +59,11 @@ public class MysqlCdcToMysqlTest {
     private static final String DST_MAPPED_URL =
         "jdbc:mysql://127.0.0.1:13306/cdc_dst_db?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08%3A00&forceConnectionTimeZoneToSession=true";
 
+    private static final String SRC_DDL_URL =
+        "jdbc:mysql://127.0.0.1:3306/cdc_ddl_src?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
+    private static final String DST_DDL_URL =
+        "jdbc:mysql://127.0.0.1:13306/cdc_ddl_dst?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08%3A00&forceConnectionTimeZoneToSession=true";
+
     private static final String SCHEMA = "test";
     private static final String TABLE = "cdc_mysql_verify";
 
@@ -747,6 +752,7 @@ public class MysqlCdcToMysqlTest {
 
         String tableA = "cdc_multi_a";
         String tableB = "cdc_multi_b";
+        String ignoredDb = "cdc_dbddl_ignored";
         try (Connection conn = openSource(); Statement st = conn.createStatement()) {
             st.execute("DROP TABLE IF EXISTS test." + tableA);
             st.execute(
@@ -759,10 +765,12 @@ public class MysqlCdcToMysqlTest {
                 " (id BIGINT PRIMARY KEY, title VARCHAR(50), created_at DATETIME) ENGINE=InnoDB"
             );
         }
+        executeSourceOn(SRC_SERVER_URL, SRC_USER, SRC_PASSWORD, "DROP DATABASE IF EXISTS " + ignoredDb);
         try (Connection conn = targetConnection(); Statement st = conn.createStatement()) {
             st.execute("DROP TABLE IF EXISTS test." + tableA);
             st.execute("DROP TABLE IF EXISTS test." + tableB);
         }
+        executeSourceOn(DST_SERVER_URL, DST_USER, DST_PASSWORD, "DROP DATABASE IF EXISTS " + ignoredDb);
 
         String[][] columnsA = {
             { "id", "cast(id as char)" },
@@ -788,6 +796,10 @@ public class MysqlCdcToMysqlTest {
         try {
             awaitTrue(this::binlogDumpActive, 30000, "等待 MySQL Binlog 采集器就绪超时", job.error);
 
+            // 数据库级 DDL 不应下发；这里创建/修改一个独立库，随后用表 DML 作为 Binlog 顺序屏障。
+            executeSourceOn(SRC_SERVER_URL, SRC_USER, SRC_PASSWORD, "CREATE DATABASE " + ignoredDb + " DEFAULT CHARACTER SET utf8mb4");
+            executeSourceOn(SRC_SERVER_URL, SRC_USER, SRC_PASSWORD, "ALTER DATABASE " + ignoredDb + " CHARACTER SET utf8mb4");
+
             executeSource(
                 "INSERT INTO test." + tableA + " VALUES (1, 'a1', 10.50, 1), (2, 'a2', 20.25, 0)"
             );
@@ -800,6 +812,7 @@ public class MysqlCdcToMysqlTest {
                 "等待多表 INSERT 同步到目标 MySQL 超时",
                 job.error
             );
+            assertTrue(!targetDatabaseExists(ignoredDb), "数据库级 CREATE/ALTER DDL 不应下发到目标 MySQL");
             collectMismatches("多表 INSERT A", tableA, columnsA, mismatches);
             collectMismatches("多表 INSERT B", tableB, columnsB, mismatches);
 
@@ -813,6 +826,9 @@ public class MysqlCdcToMysqlTest {
             );
             collectMismatches("多表 UPDATE/DELETE A", tableA, columnsA, mismatches);
             collectMismatches("多表 UPDATE/DELETE B", tableB, columnsB, mismatches);
+
+            // DROP DATABASE 也不应下发；后面的表级 DDL/DML 作为 Binlog 顺序屏障。
+            executeSourceOn(SRC_SERVER_URL, SRC_USER, SRC_PASSWORD, "DROP DATABASE IF EXISTS " + ignoredDb);
 
             // DDL 只作用于 A 表，B 表结构不应受影响
             executeSource("ALTER TABLE test." + tableA + " ADD COLUMN note VARCHAR(20) DEFAULT 'n'");
@@ -828,10 +844,19 @@ public class MysqlCdcToMysqlTest {
                 "等待多表 DDL 后的 INSERT 同步到目标 MySQL 超时",
                 job.error
             );
+            assertTrue(!targetDatabaseExists(ignoredDb), "数据库级 DROP DDL 不应影响目标 MySQL");
             collectMismatches("多表 DDL 后 A", tableA, columnsAWithNote, mismatches);
             collectMismatches("多表 DDL 后 B", tableB, columnsB, mismatches);
         } finally {
             stopJob(job);
+            try {
+                executeSourceOn(SRC_SERVER_URL, SRC_USER, SRC_PASSWORD, "DROP DATABASE IF EXISTS " + ignoredDb);
+            } catch (Exception ignored) {
+            }
+            try {
+                executeSourceOn(DST_SERVER_URL, DST_USER, DST_PASSWORD, "DROP DATABASE IF EXISTS " + ignoredDb);
+            } catch (Exception ignored) {
+            }
         }
 
         assertJobSucceeded(job);
@@ -945,7 +970,173 @@ public class MysqlCdcToMysqlTest {
         assertTrue(mismatches.isEmpty(), "跨库 DDL/数据同步校验失败:\n - " + String.join("\n - ", mismatches));
     }
 
+    /**
+     * 验证表级 DDL（CREATE/ALTER/DROP TABLE）会同步到目标 MySQL；
+     * 同时验证视图、存储过程、函数、触发器、事件等库级对象 DDL 不下发；
+     * 并验证开启 ignoreError 后，目标端 DDL 执行失败会被忽略、任务继续运行。
+     */
+    @Test
+    public void testTableDdlAndIgnoreFailureWhenEnabled() throws Exception {
+        assumeTrue(supportsRowBinlog(), "源 MySQL 未开启 binlog ROW 格式，跳过测试");
+        assumeTrue(targetReachable(), "目标 MySQL 不可用，跳过测试");
+
+        String table = "ddl_object_table";
+        String view = "ddl_object_view";
+        String procedure = "ddl_object_proc";
+        String function = "ddl_object_func";
+        String trigger = "ddl_object_trigger";
+        String event = "ddl_object_event";
+        String preexistingTable = "ddl_preexisting_table";
+
+        DBUtils.closePool(SRC_DDL_URL, null);
+        DBUtils.closePool(DST_DDL_URL, null);
+        java.io.File statusFile = new java.io.File("./log/etl_status.json");
+        if (statusFile.exists()) {
+            statusFile.delete();
+        }
+
+        try (Connection conn = DriverManager.getConnection(SRC_SERVER_URL, SRC_USER, SRC_PASSWORD);
+             Statement st = conn.createStatement()) {
+            st.execute("DROP DATABASE IF EXISTS cdc_ddl_src");
+            st.execute("CREATE DATABASE cdc_ddl_src DEFAULT CHARACTER SET utf8mb4");
+        }
+        try (Connection conn = DriverManager.getConnection(DST_SERVER_URL, DST_USER, DST_PASSWORD);
+             Statement st = conn.createStatement()) {
+            st.execute("DROP DATABASE IF EXISTS cdc_ddl_dst");
+            st.execute("CREATE DATABASE cdc_ddl_dst DEFAULT CHARACTER SET utf8mb4");
+        }
+
+        // 该表在任务启动前创建，不会产生 DDL 事件；目标端将缺少它，用于制造后续 ALTER 失败。
+        executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD,
+            "CREATE TABLE " + preexistingTable + " (id INT PRIMARY KEY)");
+
+        JobHandle job = startJob("mysqlCdcTableDdlToMysql.json");
+        try {
+            awaitTrue(this::binlogDumpActive, 30000, "等待 MySQL Binlog 采集器就绪超时", job.error);
+
+            executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD,
+                "CREATE TABLE " + table + " (id BIGINT PRIMARY KEY, name VARCHAR(50))");
+            awaitTrue(() -> targetBaseTableExists(table), 30000, "CREATE TABLE 未同步到目标 MySQL", job.error);
+
+            // 库级对象 DDL 不应下发到目标 MySQL
+            executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD,
+                "CREATE VIEW " + view + " AS SELECT id, name FROM " + table);
+            executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD,
+                "CREATE PROCEDURE " + procedure + "() BEGIN SELECT COUNT(*) FROM " + table + "; END");
+            executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD,
+                "CREATE FUNCTION " + function + "() RETURNS INT DETERMINISTIC RETURN 1");
+            executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD,
+                "CREATE TRIGGER " + trigger + " BEFORE INSERT ON " + table +
+                " FOR EACH ROW SET NEW.name = NEW.name");
+            executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD,
+                "CREATE EVENT " + event + " ON SCHEDULE EVERY 1 DAY DO SELECT 1");
+
+            // 用表级 ALTER 作为屏障：它到达目标后，前面的库级对象 DDL 必然已被消费并跳过。
+            executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD,
+                "ALTER TABLE " + table + " ADD COLUMN age INT DEFAULT 0");
+            awaitTrue(() -> targetColumnExists(table, "age"), 30000, "ALTER TABLE 未同步到目标 MySQL", job.error);
+
+            assertTrue(!targetViewExists(view), "视图 DDL 不应下发到目标 MySQL");
+            assertTrue(!targetRoutineExists(procedure, "PROCEDURE"), "存储过程 DDL 不应下发到目标 MySQL");
+            assertTrue(!targetRoutineExists(function, "FUNCTION"), "函数 DDL 不应下发到目标 MySQL");
+            assertTrue(!targetTriggerExists(trigger), "触发器 DDL 不应下发到目标 MySQL");
+            assertTrue(!targetEventExists(event), "事件 DDL 不应下发到目标 MySQL");
+
+            // 源端表存在、目标端表不存在，ALTER 会在目标端失败；开启 ignoreError 后应忽略并继续运行。
+            executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD,
+                "ALTER TABLE " + preexistingTable + " ADD COLUMN extra INT DEFAULT 0");
+
+            // 失败 DDL 之后继续执行一条可成功的表级 DDL 作为屏障；
+            // 如果任务已退出，这条 DDL 不会到达目标端。
+            executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD,
+                "ALTER TABLE " + table + " ADD COLUMN age2 INT DEFAULT 0");
+            awaitTrue(() -> targetColumnExists(table, "age2"), 30000, "DDL 失败后任务未继续处理后续 DDL", job.error);
+            assertTrue(job.error.get() == null, "开启 ignoreError 后 DDL 执行失败不应导致任务退出: " + job.error.get());
+
+            executeSourceOn(SRC_DDL_URL, SRC_USER, SRC_PASSWORD, "DROP TABLE " + table);
+            awaitTrue(() -> !targetBaseTableExists(table), 30000, "DROP TABLE 未同步到目标 MySQL", job.error);
+        } finally {
+            stopJobWithoutClosingPools(job);
+            DBUtils.closePool(SRC_DDL_URL, null);
+            DBUtils.closePool(DST_DDL_URL, null);
+            dropDdlDatabases();
+        }
+    }
+
+    private void dropDdlDatabases() {
+        try (Connection conn = DriverManager.getConnection(SRC_SERVER_URL, SRC_USER, SRC_PASSWORD);
+             Statement st = conn.createStatement()) {
+            st.execute("DROP DATABASE IF EXISTS cdc_ddl_src");
+        } catch (Exception ignored) {
+        }
+        try (Connection conn = DriverManager.getConnection(DST_SERVER_URL, DST_USER, DST_PASSWORD);
+             Statement st = conn.createStatement()) {
+            st.execute("DROP DATABASE IF EXISTS cdc_ddl_dst");
+        } catch (Exception ignored) {
+        }
+    }
+
+    private boolean targetBaseTableExists(String table) {
+        return targetTableExists(table, "BASE TABLE");
+    }
+
+    private boolean targetViewExists(String view) {
+        return targetTableExists(view, "VIEW");
+    }
+
+    private boolean targetTableExists(String table, String tableType) {
+        return targetQueryInt(
+            "select count(*) from information_schema.tables where table_schema='cdc_ddl_dst' " +
+            "and table_name='" + table + "' and table_type='" + tableType + "'"
+        ) > 0;
+    }
+
+    private boolean targetColumnExists(String table, String column) {
+        return targetQueryInt(
+            "select count(*) from information_schema.columns where table_schema='cdc_ddl_dst' " +
+            "and table_name='" + table + "' and column_name='" + column + "'"
+        ) > 0;
+    }
+
+    private boolean targetRoutineExists(String routine, String routineType) {
+        return targetQueryInt(
+            "select count(*) from information_schema.routines where routine_schema='cdc_ddl_dst' " +
+            "and routine_name='" + routine + "' and routine_type='" + routineType + "'"
+        ) > 0;
+    }
+
+    private boolean targetTriggerExists(String trigger) {
+        return targetQueryInt(
+            "select count(*) from information_schema.triggers where trigger_schema='cdc_ddl_dst' " +
+            "and trigger_name='" + trigger + "'"
+        ) > 0;
+    }
+
+    private boolean targetEventExists(String event) {
+        return targetQueryInt(
+            "select count(*) from information_schema.events where event_schema='cdc_ddl_dst' " +
+            "and event_name='" + event + "'"
+        ) > 0;
+    }
+
+    private boolean targetDatabaseExists(String database) {
+        return targetQueryInt(
+            "select count(*) from information_schema.schemata where schema_name='" + database + "'"
+        ) > 0;
+    }
+
+    private int targetQueryInt(String sql) {
+        try (Connection conn = DriverManager.getConnection(DST_SERVER_URL, DST_USER, DST_PASSWORD);
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            return rs.next() ? rs.getInt(1) : 0;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     private void executeSourceOn(String url, String user, String password, String sql) throws Exception {
+
         try (Connection conn = DriverManager.getConnection(url, user, password); Statement st = conn.createStatement()) {
             st.execute(sql);
         }

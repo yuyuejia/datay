@@ -95,6 +95,27 @@ public class MySQLBinlogCollector {
         "(?i)\\brename\\s+table\\s+(?:([`\"']?[\\w$]+[`\"']?)\\s*\\.\\s*)?([`\"']?[\\w$]+[`\"']?)"
     );
 
+    /**
+     * 匹配视图、存储过程、函数、触发器、事件等库级对象 DDL。
+     * 这类 DDL 没有可解析的目标表，当前不参与下游同步。
+     */
+    private static final Pattern DDL_SCHEMA_OBJECT_PATTERN = Pattern.compile(
+        "(?is)^\\s*(?:" +
+        "create\\s+(?:or\\s+replace\\s+)?(?:algorithm\\s*=\\s*\\w+\\s+)?(?:definer\\s*=\\s*\\S+\\s+)?" +
+        "(?:sql\\s+security\\s+\\w+\\s+)?view\\b" +
+        "|alter\\s+(?:algorithm\\s*=\\s*\\w+\\s+)?(?:definer\\s*=\\s*\\S+\\s+)?" +
+        "(?:sql\\s+security\\s+\\w+\\s+)?view\\b" +
+        "|create\\s+(?:or\\s+replace\\s+)?(?:definer\\s*=\\s*\\S+\\s+)?(?:procedure|function|trigger|event)\\b" +
+        "|alter\\s+(?:definer\\s*=\\s*\\S+\\s+)?(?:procedure|function|event)\\b" +
+        "|drop\\s+(?:view|procedure|function|trigger|event)\\b" +
+        ")"
+    );
+
+    /** 数据库级 DDL 不参与下游同步。 */
+    private static final Pattern DDL_DATABASE_PATTERN = Pattern.compile(
+        "(?is)^\\s*(?:create|alter|drop)\\s+(?:database|schema)\\b"
+    );
+
     /** DDL 目标解析结果；{@code schema} 为空表示语句未限定库名，应回退到 {@code USE} 指定的默认库。 */
     private static final class DdlTarget {
 
@@ -637,6 +658,11 @@ public class MySQLBinlogCollector {
         }
 
         DdlTarget target = parseDdlTarget(data.getSql());
+        // 视图、存储过程、函数、触发器、事件及数据库级 DDL 不参与下游同步
+        if (isSchemaObjectDdl(data.getSql()) || isDatabaseDdl(data.getSql())) {
+            log.debug("库级对象或数据库 DDL 不参与同步，跳过下发: {}", data.getSql());
+            return;
+        }
         // DDL 语句中显式限定的库名优先于 USE 指定的默认库：
         // 例如 USE hk_test; ALTER TABLE hk_dba.t ... 应按 hk_dba 过滤和下发。
         String database = target != null && target.schema != null ? target.schema : data.getDatabase();
@@ -807,6 +833,14 @@ public class MySQLBinlogCollector {
 //            sql.startsWith("begin") ||
 //            sql.startsWith("commit")
         );
+    }
+
+    private boolean isSchemaObjectDdl(String sql) {
+        return sql != null && DDL_SCHEMA_OBJECT_PATTERN.matcher(sql).find();
+    }
+
+    private boolean isDatabaseDdl(String sql) {
+        return sql != null && DDL_DATABASE_PATTERN.matcher(sql).find();
     }
 
     /**

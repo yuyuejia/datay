@@ -12,6 +12,7 @@
       },
       "databaseNamePattern": "cdc_src_db",
       "tableNamePattern": "cdc_schema_verify",
+      "collectDdl": true,
       "serverId": 4493
     },
     {

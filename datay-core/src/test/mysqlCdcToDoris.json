@@ -12,6 +12,7 @@
       },
       "databaseNamePattern": "test",
       "tableNamePattern": "cdc_mysql_doris",
+      "collectDdl": true,
       "serverId": 4492
     },
     {

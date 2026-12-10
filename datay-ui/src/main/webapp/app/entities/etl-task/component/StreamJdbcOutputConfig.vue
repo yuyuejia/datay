@@ -136,6 +136,12 @@
           <el-form-item label="批处理数">
             <el-input-number :controls="false" v-model="formData.maxRows" controls-position="right" />
           </el-form-item>
+
+          <!-- 忽略执行错误 -->
+          <el-form-item label="忽略执行错误">
+            <el-switch id="ignoreError" name="ignoreError" v-model="formData.ignoreError" />
+            <small class="form-text text-muted"> 开启后，DDL 或数据写入等操作失败时记录日志并继续运行；默认关闭，失败时任务退出 </small>
+          </el-form-item>
         </el-collapse-item>
       </el-collapse>
     </div>
@@ -250,6 +256,7 @@ const formData = reactive({
   namingStrategy: props.node?.data?.config?.namingStrategy || 'SOURCE',
   updateColumn: props.node?.data?.config?.updateColumn,
   maxRows: props.node?.data?.config?.maxRows || 20000,
+  ignoreError: props.node?.data?.config?.ignoreError ?? false,
   header_map: normalizeHeaderMap(props.node?.data?.config?.header_map),
   tableMapping: normalizeTableMapping(props.node?.data?.config?.tableMapping),
 });

@@ -90,11 +90,14 @@ public class StreamJdbcOutput extends FlowComponent {
         try {
             executeInternal(flowFile);
         } catch (RuntimeException e) {
-            if (!Boolean.TRUE.equals(this.ignoreError)) {
-                // CDC 合并 FlowFile 默认带 _error_ignore，Sink 默认应让异常暴露出来，
-                // 否则写入失败会被 FlowComponent 静默忽略，流任务继续运行并丢失该批次数据。
-                flowFile.getAttributeMap().remove(FlowFile.ATTRIBUTE_ERROR_IGNORE);
+            if (Boolean.TRUE.equals(this.ignoreError)) {
+                // ignoreError=true 时，任何操作失败都不应导致任务退出。
+                logWarn("组件执行失败，已按 ignoreError=true 忽略: " + e.getMessage());
+                return;
             }
+            // CDC 合并 FlowFile 默认带 _error_ignore，Sink 默认应让异常暴露出来，
+            // 否则写入失败会被 FlowComponent 静默忽略，流任务继续运行并丢失该批次数据。
+            flowFile.getAttributeMap().remove(FlowFile.ATTRIBUTE_ERROR_IGNORE);
             throw e;
         }
     }
@@ -113,8 +116,13 @@ public class StreamJdbcOutput extends FlowComponent {
         if ("auto".equals(this.model) &&("QUERY".equals(getEventType(flowFile)) || "DDL".equals(getEventType(flowFile)))) {
             try (Connection targetConn = DBUtils.getConnection(this.datasource)) {
                 executeDDLSQL(targetConn, flowFile);
-            } catch (SQLException e) {
-                throw new RuntimeException(e);
+            } catch (Exception e) {
+                if (!Boolean.TRUE.equals(this.ignoreError)) {
+                    throw new RuntimeException("DDL执行失败", e);
+                }
+                // ignoreError=true 时忽略任何操作失败，包括 DDL。
+                Object failedSql = flowFile.getAttribute(FlowFile.ATTRIBUTE_QUERY);
+                logWarn("DDL执行失败，已忽略并继续运行，SQL: " + failedSql + "，原因: " + e.getMessage());
             }
             return;
         }

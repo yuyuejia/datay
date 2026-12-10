@@ -1,0 +1,42 @@
+{
+  "units": [
+    {
+      ".id": "MySQLBinlogInput",
+      ".name": "MySQLBinlogInput",
+      "sourceId": {
+        "url": "jdbc:mysql://127.0.0.1:3306/cdc_ddl_src?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai",
+        "driver": "com.mysql.cj.jdbc.Driver",
+        "username": "root",
+        "password": "1234qwer",
+        "dbschema": "cdc_ddl_src"
+      },
+      "databaseNamePattern": "^cdc_ddl_src$",
+      "tableNamePattern": "ddl_.*",
+      "collectDdl": true,
+      "serverId": 4496
+    },
+    {
+      ".id": "StreamJdbcOutput",
+      ".name": "StreamJdbcOutput",
+      "sourceId": {
+        "url": "jdbc:mysql://127.0.0.1:13306/cdc_ddl_dst?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08%3A00&forceConnectionTimeZoneToSession=true",
+        "driver": "com.mysql.cj.jdbc.Driver",
+        "username": "root",
+        "password": "Datay@12345",
+        "dbschema": "cdc_ddl_dst"
+      },
+      "schema": "cdc_ddl_dst",
+      "table": "",
+      "model": "auto",
+      "ignoreError": true
+    }
+  ],
+  "connections": [
+    {
+      "sourceId": "MySQLBinlogInput",
+      "targetId": "StreamJdbcOutput",
+      "sourcePort": 0
+    }
+  ],
+  "version": "1.0.0"
+}

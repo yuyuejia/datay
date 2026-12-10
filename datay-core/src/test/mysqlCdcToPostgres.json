@@ -12,6 +12,7 @@
       },
       "databaseNamePattern": "test",
       "tableNamePattern": "cdc_pg_verify",
+      "collectDdl": true,
       "serverId": 4488
     },
     {

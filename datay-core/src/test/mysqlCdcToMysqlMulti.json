@@ -12,6 +12,7 @@
       },
       "databaseNamePattern": "test",
       "tableNamePattern": "cdc_multi_.*",
+      "collectDdl": true,
       "serverId": 4492
     },
     {
