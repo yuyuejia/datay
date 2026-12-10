@@ -844,24 +844,46 @@ public class StreamJdbcOutput extends FlowComponent {
             throw new IllegalArgumentException("query事件类型需要提供_query属性");
         }
 
-        String sql = sqlAttr.toString();
+        String originalSql = sqlAttr.toString();
         String targetDbType = DBUtils.getDBType(this.datasource.getType(), this.datasource.getUrl());
         Object sourceSchemaAttr = flowFile.getAttribute(FlowFile.ATTRIBUTE_DATABASE);
         String sourceSchema = sourceSchemaAttr == null ? null : sourceSchemaAttr.toString();
         String targetSchema = getTargetSchema(flowFile);
-        sql = DatabaseConverter.translateDDL(targetDbType, sql, sourceSchema, targetSchema);
-        DatabaseConverter.prepareDDLConnection(targetDbType, targetConn, targetSchema);
+        String sql = originalSql;
+        try {
+            sql = DatabaseConverter.translateDDL(targetDbType, originalSql, sourceSchema, targetSchema);
+            DatabaseConverter.prepareDDLConnection(targetDbType, targetConn, targetSchema);
 
-        // 如果没有记录数据，直接执行SQL
-        try (Statement stmt = targetConn.createStatement()) {
-            stmt.execute(sql);
-            int updateCount = stmt.getUpdateCount();
-            this.logInfo("已成功执行DDL语句，影响行数：" + updateCount);
+            // 如果没有记录数据，直接执行SQL
+            try (Statement stmt = targetConn.createStatement()) {
+                stmt.execute(sql);
+                int updateCount = stmt.getUpdateCount();
+                this.logInfo("已成功执行DDL语句，影响行数：" + updateCount);
+            }
+        } catch (SQLException e) {
+            logDdlFailure(targetDbType, targetSchema, originalSql, sql, e);
+            throw e;
+        } catch (RuntimeException e) {
+            logDdlFailure(targetDbType, targetSchema, originalSql, sql, e);
+            throw e;
         }
         // DDL 会改变目标表结构，清空元数据缓存，让后续数据事件按新结构绑定参数
         this.tableMetaMap.clear();
         this.tableExistsCache.clear();
         this.columnMappingCache.clear();
+    }
+
+    private void logDdlFailure(
+        String targetDbType, String targetSchema, String originalSql, String translatedSql, Exception e) {
+        StringBuilder message = new StringBuilder("执行DDL失败")
+            .append("，目标类型: ").append(targetDbType)
+            .append("，目标Schema: ").append(targetSchema)
+            .append("，SQL: ").append(translatedSql);
+        if (translatedSql != null && !translatedSql.equals(originalSql)) {
+            message.append("；原始SQL: ").append(originalSql);
+        }
+        message.append("；原因: ").append(e.getMessage());
+        this.logError(message.toString());
     }
 
     /**
