@@ -1,5 +1,6 @@
 package com.data.job.component;
 
+import com.data.job.DatasourceInfo;
 import com.data.job.DuckDBEngine;
 import com.data.job.ETLFlowTask;
 import com.data.job.TaskInstance;
@@ -14,6 +15,8 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -187,7 +190,7 @@ public class OracleCdcToDuckLakeTest {
 
     private String targetString(String sql) {
         try (
-            Connection conn = DuckDBEngine.getInstance().getConnection(INSTANCE_CODE);
+            Connection conn = DBUtils.getConnection(lakeDatasource());
             Statement st = conn.createStatement();
             ResultSet rs = st.executeQuery(sql)
         ) {
@@ -197,11 +200,26 @@ public class OracleCdcToDuckLakeTest {
         }
     }
 
+    private DatasourceInfo lakeDatasource() {
+        DatasourceInfo datasource = new DatasourceInfo();
+        datasource.setType("ducklake");
+        datasource.setUrl(DUCKLAKE_URL);
+        datasource.setDbschema("main");
+        Map<String, String> extraParams = new HashMap<>();
+        extraParams.put("s3.data_path", DUCKLAKE_DATA);
+        datasource.setExtraParams(extraParams);
+        return datasource;
+    }
+
     private Connection openOracle() throws Exception {
         return DriverManager.getConnection(ORACLE_URL, ORACLE_USER, ORACLE_PASSWORD);
     }
 
     private void closeEngine() {
+        try {
+            DBUtils.closePool(DBUtils.resolveDuckLakeJdbcUrl(lakeDatasource()), null);
+        } catch (Exception ignored) {
+        }
         try {
             DuckDBEngine.deleteDBFile(INSTANCE_CODE);
         } catch (Exception ignored) {

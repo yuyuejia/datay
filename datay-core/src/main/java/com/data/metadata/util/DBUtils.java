@@ -167,7 +167,13 @@ public class DBUtils {
             if (!file.isAbsolute()) {
                 file = new File(System.getProperty("user.dir"), meta);
             }
-            meta = file.toPath().normalize().toAbsolutePath().toString();
+            try {
+                // getCanonicalPath 会解析符号链接并统一 Windows 盘符/大小写，
+                // 避免同一元数据因相对路径、绝对路径或大小写不同而生成多个 DuckDB 实例。
+                meta = file.getCanonicalPath();
+            } catch (java.io.IOException e) {
+                meta = file.toPath().normalize().toAbsolutePath().toString();
+            }
         }
         return meta;
     }

@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONObject;
 import com.data.datasource.provider.DuckDbAppenderWriter;
 import com.data.datasource.provider.DuckLakeDataSourceProvider;
 import com.data.job.DatasourceInfo;
-import com.data.job.DuckDBEngine;
 import com.data.job.ExecutionContext;
 import com.data.job.FlowFile;
 import com.data.job.TaskLogger;
@@ -86,8 +85,8 @@ public class DuckLakeWritePerformanceTest {
                 writer.execute(flowFile);
             }
         } finally {
-            // DuckLake 元数据在同一进程中只能挂载一次，校验前先释放引擎 scratch 库
-            DuckDBEngine.close(instanceCode);
+            // 写入连接来自数据源连接池，释放后其他连接才能安全复用同一 DuckLake 元数据
+            closeLakePool(meta, dataDir);
         }
         double seconds = (System.nanoTime() - start) / 1e9;
         double rowsPerSecond = ROWS / seconds;
@@ -105,8 +104,6 @@ public class DuckLakeWritePerformanceTest {
                 "DuckLakeWrite 吞吐低于基线：" + rowsPerSecond + " < " + MIN_ROWS_PER_SEC
             );
         }
-
-        DuckDBEngine.deleteDBFile(instanceCode);
     }
 
     @Test
@@ -175,7 +172,7 @@ public class DuckLakeWritePerformanceTest {
             update.setJsonArray(updateRows);
             writer.execute(update);
         } finally {
-            DuckDBEngine.close(instanceCode);
+            closeLakePool(meta, dataDir);
         }
 
         assertEquals(1, countRows(meta, dataDir), "UPDATE 不应退化成追加 INSERT");
@@ -184,7 +181,6 @@ public class DuckLakeWritePerformanceTest {
             scalar(meta, dataDir, "SELECT count(*) FROM ducklake.main.bench WHERE id = 1 AND remark = 'updated-1'"),
             "UPDATE 应更新原行"
         );
-        DuckDBEngine.deleteDBFile(instanceCode);
     }
 
     @Test
@@ -196,9 +192,14 @@ public class DuckLakeWritePerformanceTest {
             assertTrue(DuckDbAppenderWriter.supports(eventType), "应允许 Appender：" + eventType);
             assertTrue(provider.supportsTableWrite(null, table, eventType), "DuckLake 应走 Appender：" + eventType);
         }
-        for (String eventType : new String[] { "UPDATE", "DELETE", "REPLACE", null }) {
+        // UPDATE / DELETE 不走 Appender，但由 DuckLakeTableWriter 使用前镜像/主键处理
+        for (String eventType : new String[] { "UPDATE", "DELETE" }) {
             assertFalse(DuckDbAppenderWriter.supports(eventType), "不应允许 Appender：" + eventType);
-            assertFalse(provider.supportsTableWrite(null, table, eventType), "DuckLake 不应走 Appender：" + eventType);
+            assertTrue(provider.supportsTableWrite(null, table, eventType), "DuckLake 应支持 CDC 写入：" + eventType);
+        }
+        for (String eventType : new String[] { "REPLACE", null }) {
+            assertFalse(DuckDbAppenderWriter.supports(eventType), "不应允许 Appender：" + eventType);
+            assertFalse(provider.supportsTableWrite(null, table, eventType), "DuckLake 不应支持写入：" + eventType);
         }
     }
 
@@ -291,23 +292,18 @@ public class DuckLakeWritePerformanceTest {
     }
 
     private long scalar(String meta, String dataDir, String sql) throws Exception {
-        try (Connection conn = DriverManager.getConnection("jdbc:duckdb:")) {
-            Statement statement = conn.createStatement();
-            try {
-                statement.execute("LOAD ducklake");
-            } catch (Exception e) {
-                statement.execute("INSTALL ducklake");
-                statement.execute("LOAD ducklake");
-            }
-            try {
-                statement.execute("ATTACH 'ducklake:" + meta + "' AS ducklake (data_path '" + dataDir + "')");
-            } catch (Exception e) {
-                Assumptions.assumeTrue(false, "DuckLake 元数据仍被占用，跳过校验: " + e.getMessage());
-            }
-            try (ResultSet rs = statement.executeQuery(sql)) {
-                rs.next();
-                return rs.getLong(1);
-            }
+        try (Connection conn = DBUtils.getConnection(duckLakeDatasource(meta, dataDir));
+             Statement statement = conn.createStatement();
+             ResultSet rs = statement.executeQuery(sql)) {
+            rs.next();
+            return rs.getLong(1);
+        }
+    }
+
+    private void closeLakePool(String meta, String dataDir) {
+        try {
+            DBUtils.closePool(DBUtils.resolveDuckLakeJdbcUrl(duckLakeDatasource(meta, dataDir)), null);
+        } catch (Exception ignored) {
         }
     }
 

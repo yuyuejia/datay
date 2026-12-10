@@ -1,8 +1,9 @@
 package com.data.job.component;
 
-import com.data.job.DuckDBEngine;
+import com.data.job.DatasourceInfo;
 import com.data.job.ETLFlowTask;
 import com.data.job.TaskInstance;
+import com.data.metadata.util.DBUtils;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -13,6 +14,8 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -93,7 +96,7 @@ public class MysqlToDuckLakePerformanceTest {
         long targetRows;
         long distinctIds;
         long payloadBytes;
-        try (Connection conn = DuckDBEngine.getInstance().getConnection(instanceCode);
+        try (Connection conn = DBUtils.getConnection(lakeDatasource(meta, dataDir));
              Statement statement = conn.createStatement()) {
             try (ResultSet rs = statement.executeQuery(
                 "SELECT count(*), count(DISTINCT id), sum(length(payload)) FROM ducklake.main.big_sync"
@@ -121,6 +124,17 @@ public class MysqlToDuckLakePerformanceTest {
         );
 
         assertTrue(seconds > 0, "耗时异常");
+    }
+
+    private DatasourceInfo lakeDatasource(String meta, String dataDir) {
+        DatasourceInfo datasource = new DatasourceInfo();
+        datasource.setType("ducklake");
+        datasource.setUrl("ducklake:" + meta);
+        datasource.setDbschema("main");
+        Map<String, String> extraParams = new HashMap<>();
+        extraParams.put("s3.data_path", dataDir);
+        datasource.setExtraParams(extraParams);
+        return datasource;
     }
 
     private String jobJson(String meta, String dataDir) {

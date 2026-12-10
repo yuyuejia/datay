@@ -216,7 +216,7 @@ public class OracleCdcToDuckLakeExistingTableTest {
 
     private String targetString(String sql) {
         try (
-            Connection conn = DuckDBEngine.getInstance().getConnection(INSTANCE_CODE);
+            Connection conn = DBUtils.getConnection(duckLakeDatasource());
             Statement st = conn.createStatement();
             ResultSet rs = st.executeQuery(sql)
         ) {
@@ -243,6 +243,10 @@ public class OracleCdcToDuckLakeExistingTableTest {
     }
 
     private void closeEngine() {
+        try {
+            DBUtils.closePool(DBUtils.resolveDuckLakeJdbcUrl(duckLakeDatasource()), null);
+        } catch (Exception ignored) {
+        }
         try {
             DuckDBEngine.deleteDBFile(INSTANCE_CODE);
         } catch (Exception ignored) {

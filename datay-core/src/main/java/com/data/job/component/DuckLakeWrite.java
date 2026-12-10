@@ -6,7 +6,6 @@ import com.data.datasource.provider.DuckDbAppenderWriter;
 import com.data.datasource.provider.JdbcDataSourceProvider;
 import com.data.job.ComponentRegister;
 import com.data.job.DatasourceInfo;
-import com.data.job.DuckDBEngine;
 import com.data.job.FlowComponent;
 import com.data.job.FlowFile;
 import com.data.metadata.ColumnMeta;
@@ -41,8 +40,6 @@ public class DuckLakeWrite extends FlowComponent {
     private DatasourceInfo datasource;
 
     private final Map<String, TableMeta> tableMetaMap = new HashMap<>();
-
-    private boolean isAttach = false;
 
     // Appender 不可用时只提示一次，避免每批日志刷屏
     private boolean appenderFallbackLogged = false;
@@ -85,67 +82,13 @@ public class DuckLakeWrite extends FlowComponent {
             return;
         }
 
-        try (Connection targetConn = DuckDBEngine.getInstance().getConnection(getContext().getJobInstanceCode())) {
-            setupDuckLakeConnection(targetConn);
-            // 流式数据写入DuckLake
+        try (Connection targetConn = DBUtils.getConnection(this.datasource)) {
+            // 统一使用数据源 Provider 的本地 DuckDB 实例，避免同一 DuckLake 元数据
+            // 同时被任务实例 scratch 库和数据源连接池挂载，触发 Unique file handle conflict
             migrateData(targetConn, targetTable, flowFile);
         } catch (SQLException e) {
             logError("DuckLake数据写入失败，" + e.getMessage());
             throw new RuntimeException("DuckLake数据写入失败", e);
-        }
-    }
-
-    private void setupDuckLakeConnection(Connection conn) throws SQLException {
-        if (!isAttach) {
-            Map<String, String> extraParams = this.datasource.getExtraParams();
-            String store = null;
-            if (extraParams != null) {
-                store = extraParams.get("s3.data_path");
-            }
-
-            if (store == null || store.trim().isEmpty()) {
-                throw new IllegalArgumentException("DuckLake数据源配置中缺少 data_path 参数 (s3.data_path)");
-            }
-
-            boolean isS3Path = store.startsWith("s3://");
-
-            if (isS3Path) {
-                String keyId = extraParams.get("s3.key_id");
-                String secret = extraParams.get("s3.secret");
-                String endpoint = extraParams.get("s3.endpoint");
-                String urlStyle = extraParams.get("s3.url_style");
-                String useSsl = extraParams.get("s3.use_ssl");
-
-                if (keyId == null || secret == null || endpoint == null || urlStyle == null || useSsl == null) {
-                    throw new IllegalArgumentException("DuckLake数据源配置中S3配置不完整");
-                }
-                String s3Secret = String.format(
-                        """
-                                CREATE OR REPLACE SECRET (
-                                      TYPE s3,
-                                      KEY_ID '%s',
-                                      SECRET '%s',
-                                      ENDPOINT '%s',
-                                      url_style '%s',
-                                      USE_SSL '%s'
-                                  );""",
-                    keyId,
-                    secret,
-                    endpoint,
-                    urlStyle,
-                    useSsl
-                );
-                conn.createStatement().execute(s3Secret);
-            }
-
-            String attachSql = String.format("ATTACH '%s' AS %s (data_path '%s');", datasource.getUrl(), CATALOG, store);
-            // 同名 catalog 可能已被同一 DuckDB 实例挂载（如复用引擎库），先卸载再挂载，保证指向正确目标
-            try (Statement detachStmt = conn.createStatement()) {
-                detachStmt.execute("DETACH " + CATALOG + ";");
-            } catch (Exception ignored) {
-            }
-            conn.createStatement().execute(attachSql);
-            isAttach = true;
         }
     }
 
@@ -226,8 +169,7 @@ public class DuckLakeWrite extends FlowComponent {
         String tableKey = schema + "." + table;
         TableMeta targetTable = this.tableMetaMap.get(tableKey);
         if (targetTable == null) {
-            try (Connection targetConn = DuckDBEngine.getInstance().getConnection(getContext().getJobInstanceCode())) {
-                setupDuckLakeConnection(targetConn);
+            try (Connection targetConn = DBUtils.getConnection(this.datasource)) {
                 if (!DBUtils.tableExists(targetConn, CATALOG, schema, table)) {
                     if (flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA) != null) {
                         logInfo("表 " + schema + "." + table + " 不存在，从flowfile属性获取表元数据");
@@ -562,10 +504,6 @@ public class DuckLakeWrite extends FlowComponent {
 
     public void setDatasource(DatasourceInfo datasource) {
         this.datasource = datasource;
-    }
-
-    public boolean isAttach() {
-        return isAttach;
     }
 
     public void setSchema(String schema) {

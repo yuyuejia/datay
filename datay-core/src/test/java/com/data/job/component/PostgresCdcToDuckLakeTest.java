@@ -1,7 +1,8 @@
 package com.data.job.component;
 
-import com.data.job.DuckDBEngine;
+import com.data.job.DatasourceInfo;
 import com.data.job.ETLFlowTask;
+import com.data.metadata.util.DBUtils;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -12,6 +13,8 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -181,7 +184,7 @@ public class PostgresCdcToDuckLakeTest {
     }
 
     private Integer queryInt(String sql) {
-        try (Connection conn = DuckDBEngine.getInstance().getConnection(); Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+        try (Connection conn = lakeConnection(); Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
             return rs.next() ? rs.getInt(1) : null;
         } catch (Exception e) {
             return null;
@@ -189,11 +192,26 @@ public class PostgresCdcToDuckLakeTest {
     }
 
     private String queryString(String sql) {
-        try (Connection conn = DuckDBEngine.getInstance().getConnection(); Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+        try (Connection conn = lakeConnection(); Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
             return rs.next() ? rs.getString(1) : null;
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private Connection lakeConnection() throws Exception {
+        return DBUtils.getConnection(lakeDatasource());
+    }
+
+    private DatasourceInfo lakeDatasource() {
+        DatasourceInfo datasource = new DatasourceInfo();
+        datasource.setType("ducklake");
+        datasource.setUrl("ducklake:" + DUCKLAKE_META);
+        datasource.setDbschema("main");
+        Map<String, String> extraParams = new HashMap<>();
+        extraParams.put("s3.data_path", DUCKLAKE_DATA_DIR);
+        datasource.setExtraParams(extraParams);
+        return datasource;
     }
 
     private Connection openPg() throws Exception {
@@ -225,8 +243,12 @@ public class PostgresCdcToDuckLakeTest {
         return false;
     }
     private void detachDuckLake() {
-        try (Connection conn = DuckDBEngine.getInstance().getConnection(); Statement st = conn.createStatement()) {
+        try (Connection conn = lakeConnection(); Statement st = conn.createStatement()) {
             st.execute("DETACH ducklake");
+        } catch (Exception ignored) {
+        }
+        try {
+            DBUtils.closePool(DBUtils.resolveDuckLakeJdbcUrl(lakeDatasource()), null);
         } catch (Exception ignored) {
         }
     }
