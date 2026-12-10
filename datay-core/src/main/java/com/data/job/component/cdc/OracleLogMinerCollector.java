@@ -147,6 +147,9 @@ public class OracleLogMinerCollector {
     /** 两次重连之间的等待时间（毫秒）。 */
     private volatile long reconnectIntervalMs = DEFAULT_RECONNECT_INTERVAL_MS;
 
+    /** 是否将匹配表的 DDL 作为 QUERY 事件下发；默认关闭。 */
+    private volatile boolean collectDdl = false;
+
     /** 挖掘会话连接（LogMiner 会话与连接绑定，必须在同一连接上开始/查询/结束）。 */
     private Connection miningConnection;
 
@@ -582,7 +585,7 @@ public class OracleLogMinerCollector {
         String tableKey = schema + "." + table;
         long tableHighWatermark = maxProcessedScnByTable.getOrDefault(tableKey, 0L);
         StringBuilder select = new StringBuilder(
-            "SELECT SCN, COMMIT_SCN, OPERATION, ROW_ID, TIMESTAMP AS EVT_TS"
+            "SELECT SCN, COMMIT_SCN, OPERATION, ROW_ID, TIMESTAMP AS EVT_TS, SQL_REDO"
         );
         for (int i = 0; i < columns.size(); i++) {
             String qualified = schema + "." + table + "." + columns.get(i).getName();
@@ -599,7 +602,12 @@ public class OracleLogMinerCollector {
         }
         select
             .append(" FROM V$LOGMNR_CONTENTS WHERE SEG_OWNER = ? AND TABLE_NAME = ?")
-            .append(" AND OPERATION IN ('INSERT','UPDATE','DELETE') AND NVL(CSF,0) = 0")
+            .append(" AND OPERATION IN ('INSERT','UPDATE','DELETE'");
+        if (collectDdl) {
+            select.append(",'DDL'");
+        }
+        select
+            .append(") AND NVL(CSF,0) = 0")
             // 恢复时从低水位重挖，通过每表高水位跳过已经处理过的事务
             .append(" AND NVL(COMMIT_SCN, SCN) > ?")
             // 按提交 SCN 排序，保证同一事务连续下发，高水位单调推进
@@ -620,6 +628,31 @@ public class OracleLogMinerCollector {
                     if (rs.wasNull()) {
                         commitScn = rs.getLong("SCN");
                     }
+
+                    if ("DDL".equalsIgnoreCase(operation)) {
+                        if (!collectDdl) {
+                            continue;
+                        }
+                        String ddl = rs.getString("SQL_REDO");
+                        if (ddl == null || ddl.isBlank()) {
+                            continue;
+                        }
+                        BinlogEvent ddlEvent = new BinlogEvent(BinlogEvent.EventType.QUERY, schema, table);
+                        ddlEvent.setTimestamp(resolveTimestamp(rs));
+                        ddlEvent.setBinlogFileName("ORACLE");
+                        ddlEvent.setBinlogPosition(commitScn);
+                        ddlEvent.setResumeFromScn(windowStart);
+                        ddlEvent.setMaxProcessedScnByTable(new LinkedHashMap<>(maxProcessedScnByTable));
+                        ddlEvent.setQuery(ddl);
+                        eventHandler.handleEvent(ddlEvent);
+                        // DDL 可能改变列结构，下一轮重新解析表元数据
+                        tableMetaCache.remove(tableKey);
+                        if (commitScn > maxCommit) {
+                            maxCommit = commitScn;
+                        }
+                        continue;
+                    }
+
                     BinlogEvent.EventType eventType = toEventType(operation);
                     if (eventType == null) {
                         continue;
@@ -1304,6 +1337,14 @@ public class OracleLogMinerCollector {
 
     public long getReconnectIntervalMs() {
         return reconnectIntervalMs;
+    }
+
+    public boolean isCollectDdl() {
+        return collectDdl;
+    }
+
+    public void setCollectDdl(boolean collectDdl) {
+        this.collectDdl = collectDdl;
     }
 
     /**

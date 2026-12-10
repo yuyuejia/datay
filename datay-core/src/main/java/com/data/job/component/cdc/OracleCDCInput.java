@@ -55,6 +55,9 @@ public class OracleCDCInput extends FlowComponent {
     private Integer snapshotFetchSize = 10000;
     private Boolean ignoreError = true;
 
+    /** 是否采集匹配表的 DDL；默认关闭。 */
+    private Boolean collectDdl = false;
+
     /** 连续重连失败的最大次数，超过后任务失败；默认 5。 */
     private Integer reconnectMaxAttempts = OracleLogMinerCollector.DEFAULT_RECONNECT_MAX_ATTEMPTS;
     /** 两次重连之间的等待时间（毫秒）；默认 3000。 */
@@ -167,6 +170,7 @@ public class OracleCDCInput extends FlowComponent {
             long pollInterval = (pollIntervalMs != null && pollIntervalMs > 0) ? pollIntervalMs : 1000L;
             BinlogEventHandler eventHandler = new DefaultBinlogEventHandler(this, queue);
             collector = new OracleLogMinerCollector(datasource, schema, tableNamePattern, legacyStartScn, pollInterval, eventHandler);
+            collector.setCollectDdl(Boolean.TRUE.equals(collectDdl));
             collector.setResumeFromScn(resumeFromScn);
             collector.setMaxProcessedScnByTable(maxProcessedScnByTable);
             if (reconnectMaxAttempts != null) {
@@ -321,6 +325,14 @@ public class OracleCDCInput extends FlowComponent {
 
     public void setIgnoreError(Boolean ignoreError) {
         this.ignoreError = ignoreError;
+    }
+
+    public Boolean getCollectDdl() {
+        return collectDdl;
+    }
+
+    public void setCollectDdl(Boolean collectDdl) {
+        this.collectDdl = collectDdl;
     }
 
     public void setReconnectMaxAttempts(Integer reconnectMaxAttempts) {
