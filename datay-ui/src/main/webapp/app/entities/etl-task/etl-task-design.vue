@@ -9,6 +9,8 @@ import ETLComponentService from '../etl-component/etl-component.service';
 import ETLTaskService from '../etl-task/etl-task.service';
 import ETLTaskNode from './etl-task-node.vue';
 import EtlTaskEdge from './EtlTaskEdge.vue';
+import SyncProgressPanel from '@/components/SyncProgressPanel.vue';
+import { createSyncProgressParser } from '@/shared/job/sync-progress';
 
 import DynamicComponentForm from './dynamic/DynamicComponentForm.vue';
 import EtlTaskAiAssistant from './etl-task-ai-assistant.vue';
@@ -953,6 +955,28 @@ let logAutoRefreshTimer = null;
 let logStickToBottom = true;
 let logRefreshing = false;
 
+const syncProgress = ref(null);
+const syncProgressParser = createSyncProgressParser();
+
+const resetSyncProgress = () => {
+  syncProgressParser.reset();
+  syncProgress.value = null;
+};
+
+const consumeSyncProgress = chunk => {
+  if (!chunk || isRealtimeTask.value) {
+    return;
+  }
+  syncProgress.value = syncProgressParser.consume(chunk);
+};
+
+const flushSyncProgress = () => {
+  if (!syncProgress.value || isRealtimeTask.value) {
+    return;
+  }
+  syncProgress.value = syncProgressParser.consume('\n');
+};
+
 const isLogNearBottom = () => {
   const el = logContentRef.value;
   if (!el) {
@@ -1020,6 +1044,7 @@ const refreshRunLog = async (silent = false) => {
     if (logData.success) {
       logOffset.value = Number(logData.newOffset ?? logOffset.value);
       if (logData.content) {
+        consumeSyncProgress(logData.content);
         appendLogContent(logData.content);
         logStickToBottom = stickToBottom;
         await scrollLogToBottom();
@@ -1057,6 +1082,7 @@ const checkRunLogFinished = async () => {
     }
     currentLogInstance.value = { ...currentLogInstance.value, ...latest };
     await refreshRunLog(true);
+    flushSyncProgress();
     stopLogAutoRefresh();
     await scrollLogToBottom();
   } catch {
@@ -1088,6 +1114,7 @@ const handleLogAutoRefreshChange = enabled => {
 const openRunLog = async instance => {
   stopLogAutoRefresh();
   currentLogInstance.value = instance;
+  resetSyncProgress();
   logContent.value = '';
   logOffset.value = 0;
   logStickToBottom = true;
@@ -1096,8 +1123,12 @@ const openRunLog = async instance => {
   try {
     const logData = await eTLTaskService().getTaskLog(instance.jobCode, instance.instanceCode, 0, 10485760, LOG_MAX_LINES);
     if (logData.success) {
+      consumeSyncProgress(logData.content);
       logContent.value = limitLogLines(logData.content || '');
       logOffset.value = Number(logData.newOffset || 0);
+      if (TERMINAL_STATUSES.includes((instance.status || '').toUpperCase())) {
+        flushSyncProgress();
+      }
     }
   } catch {
     // 日志文件可能尚未生成，交给自动刷新继续尝试
@@ -1119,6 +1150,7 @@ const closeLogModal = () => {
   stopLogAutoRefresh();
   logOffset.value = 0;
   logModal.value.hide();
+  resetSyncProgress();
   logContent.value = '';
   currentLogInstance.value = {};
 };
@@ -1242,13 +1274,7 @@ const cancelTask = () => {
         <el-button @click="aiPanelVisible = true">
           <span>AI 设计</span>
         </el-button>
-        <el-button
-          v-if="!isRealtimeTask && !isCreateMode"
-          type="success"
-          :loading="runningTask"
-          data-cy="entityRunButton"
-          @click="runTask"
-        >
+        <el-button v-if="!isRealtimeTask && !isCreateMode" type="success" :loading="runningTask" data-cy="entityRunButton" @click="runTask">
           <span>立即执行</span>
         </el-button>
         <el-button type="primary" @click="saveTask">
@@ -1462,6 +1488,11 @@ const cancelTask = () => {
         <span>本次执行日志 - {{ currentLogInstance?.instanceCode }}</span>
       </template>
       <div class="modal-body">
+        <SyncProgressPanel
+          v-if="!isRealtimeTask && syncProgress?.available"
+          :progress="syncProgress"
+          :status="currentLogInstance?.status"
+        />
         <div class="log-hint">正在跟踪本次执行日志，最多显示最近 {{ LOG_MAX_LINES }} 行；自动刷新间隔 3 秒，任务结束后自动停止。</div>
         <div v-if="isLogLoading && !logContent" class="text-center">
           <font-awesome-icon icon="spinner" spin></font-awesome-icon>

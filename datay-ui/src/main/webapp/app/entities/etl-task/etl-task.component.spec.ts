@@ -81,6 +81,34 @@ describe('Component Tests', () => {
         });
       });
     });
+
+    describe('Sync progress', () => {
+      it('parses sync progress when viewing a task log', async () => {
+        eTLTaskServiceStub.retrieve.resolves({ headers: {}, data: [] });
+        eTLTaskServiceStub.getTaskLog.resolves({
+          success: true,
+          content: [
+            '2026-12-09 21:28:00 - [StreamJdbcInput-1] - [INFO] 表 multi_read_source 待读取 50000 行，不超过 splitSize 100000，整表读取\n',
+            '2026-12-09 21:28:00 - [StreamJdbcInput-1] - [INFO] 已处理 10000 条记录, table: multi_read_source',
+          ].join(''),
+          newOffset: 100,
+        } as any);
+
+        const wrapper = shallowMount(ETLTask, { global: mountOptions });
+        const comp = wrapper.vm;
+        await flushPromises();
+
+        await comp.prepareViewLog({ jobCode: 'job', instanceCode: 'instance', status: 'SUCCESSFUL' } as any);
+        await flushPromises();
+
+        expect(comp.syncProgress?.readRows).toBe(10000);
+        expect(comp.syncProgress?.knownTotalRows).toBe(50000);
+        expect(comp.syncProgress?.percent).toBe(20);
+
+        comp.closeLogModal();
+        expect(comp.syncProgress).toBeNull();
+      });
+    });
     describe('Realtime task action buttons', () => {
       const mountRealtime = async (lastStatus: string) => {
         eTLTaskServiceStub.retrieve.resolves({ headers: {}, data: [{ id: 1, lastStatus }] });

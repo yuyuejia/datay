@@ -157,26 +157,29 @@
                 <font-awesome-icon icon="spinner" spin></font-awesome-icon>
                 <span>正在加载日志...</span>
               </div>
-              <pre
-                v-else
-                class="log-content"
-                style="
-                  max-height: 320px;
-                  overflow-y: auto;
-                  background-color: #f8f9fa;
-                  padding: 10px;
-                  border-radius: 4px;
-                  font-size: 12px;
-                  white-space: pre-wrap;
-                  word-break: break-all;
-                "
-                >{{ sub.content || '暂无日志内容' }}</pre
-              >
+              <template v-else>
+                <SyncProgressPanel v-if="sub.syncProgress?.available" :progress="sub.syncProgress" :status="sub.instance.status" />
+                <pre
+                  class="log-content"
+                  style="
+                    max-height: 320px;
+                    overflow-y: auto;
+                    background-color: #f8f9fa;
+                    padding: 10px;
+                    border-radius: 4px;
+                    font-size: 12px;
+                    white-space: pre-wrap;
+                    word-break: break-all;
+                  "
+                  >{{ sub.content || '暂无日志内容' }}</pre
+                >
+              </template>
             </el-collapse-item>
           </el-collapse>
         </div>
         <!-- 普通任务：单一日志文件 -->
         <div v-else>
+          <SyncProgressPanel v-if="syncProgress?.available" :progress="syncProgress" :status="currentLogInstance?.status" />
           <div v-if="isLogLoading" class="text-center">
             <font-awesome-icon icon="spinner" spin></font-awesome-icon>
             <span>正在加载日志...</span>
@@ -206,7 +209,14 @@
         </div>
       </div>
       <template #modal-footer>
-        <div>
+        <div class="job-log-footer">
+          <el-switch
+            v-model="logAutoRefresh"
+            active-text="自动刷新"
+            title="运行中每 3 秒自动刷新，任务结束后自动停止"
+            :disabled="isLogTerminal"
+            @change="handleLogAutoRefreshChange"
+          />
           <el-button type="primary" @click="refreshLog" title="刷新">刷新</el-button>
           <el-button type="primary" @click="downloadLog" title="下载日志">下载日志</el-button>
           <el-button @click="closeLogDialog()">关闭</el-button>
@@ -232,3 +242,13 @@
 </template>
 
 <script lang="ts" src="./job-instance.component.ts"></script>
+
+<style scoped>
+.job-log-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  gap: 12px;
+}
+</style>

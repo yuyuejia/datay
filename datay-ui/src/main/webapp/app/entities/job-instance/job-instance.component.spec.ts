@@ -1,5 +1,6 @@
-import { type MountingOptions, shallowMount } from '@vue/test-utils';
+import { type MountingOptions, flushPromises, shallowMount } from '@vue/test-utils';
 import sinon, { type SinonStubbedInstance } from 'sinon';
+import { vi } from 'vitest';
 
 import JobInstance from './job-instance.vue';
 import JobInstanceService from './job-instance.service';
@@ -71,6 +72,144 @@ describe('Component Tests', () => {
         expect(jobInstanceServiceStub.retrieve.lastCall.firstArg).toMatchObject({
           sort: ['createTime,desc', 'id'],
         });
+      });
+    });
+    describe('Sync progress', () => {
+      const syncLog = [
+        '2026-12-09 21:28:00 - [StreamJdbcInput-1] - [INFO] 表 multi_read_source 待读取 50000 行，不超过 splitSize 100000，整表读取\n',
+        '2026-12-09 21:28:00 - [StreamJdbcInput-1] - [INFO] 已处理 10000 条记录, table: multi_read_source',
+      ].join('');
+
+      it('parses progress for a normal task log', async () => {
+        jobInstanceServiceStub.getTaskLog.resolves({
+          success: true,
+          content: syncLog,
+          newOffset: 100,
+          hasMore: false,
+        });
+
+        const wrapper = shallowMount(JobInstance, { global: mountOptions });
+        const comp = wrapper.vm;
+        await flushPromises();
+
+        await comp.prepareViewLog({
+          jobCode: 'job',
+          instanceCode: 'instance',
+          type: 'ETL',
+          status: 'SUCCESSFUL',
+        } as any);
+        await flushPromises();
+
+        expect(comp.syncProgress?.available).toBe(true);
+        expect(comp.syncProgress?.readRows).toBe(10000);
+        expect(comp.syncProgress?.knownTotalRows).toBe(50000);
+        expect(comp.syncProgress?.percent).toBe(20);
+        expect(comp.logAutoRefresh).toBe(false);
+
+        comp.closeLogDialog();
+        expect(comp.syncProgress).toBeNull();
+      });
+
+      it('enables auto refresh for a running instance and stops it when closed', async () => {
+        jobInstanceServiceStub.getTaskLog.resolves({
+          success: true,
+          content: syncLog,
+          newOffset: 100,
+          hasMore: false,
+        });
+        jobInstanceServiceStub.find.resolves({ id: 'running-instance', status: 'RUNNING' } as any);
+
+        const wrapper = shallowMount(JobInstance, { global: mountOptions });
+        const comp = wrapper.vm;
+        await flushPromises();
+
+        await comp.prepareViewLog({
+          id: 'running-instance',
+          jobCode: 'job',
+          instanceCode: 'running-instance',
+          type: 'ETL',
+          status: 'RUNNING',
+        } as any);
+        await flushPromises();
+
+        expect(comp.logAutoRefresh).toBe(true);
+
+        comp.closeLogDialog();
+        expect(comp.logAutoRefresh).toBe(false);
+      });
+
+      it('stops auto refresh after the instance reaches a terminal status', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        jobInstanceServiceStub.getTaskLog.resolves({
+          success: true,
+          content: syncLog,
+          newOffset: 100,
+          hasMore: false,
+        });
+        jobInstanceServiceStub.find.resolves({ id: 'running-instance', status: 'SUCCESSFUL' } as any);
+
+        const wrapper = shallowMount(JobInstance, { global: mountOptions });
+        const comp = wrapper.vm;
+        try {
+          await flushPromises();
+          await comp.prepareViewLog({
+            id: 'running-instance',
+            jobCode: 'job',
+            instanceCode: 'running-instance',
+            type: 'ETL',
+            status: 'RUNNING',
+          } as any);
+          await flushPromises();
+
+          expect(comp.logAutoRefresh).toBe(true);
+
+          await vi.advanceTimersByTimeAsync(3000);
+          await flushPromises();
+
+          expect(jobInstanceServiceStub.find.called).toBeTruthy();
+          expect(comp.logAutoRefresh).toBe(false);
+        } finally {
+          comp.closeLogDialog();
+          vi.useRealTimers();
+        }
+      });
+
+      it('parses progress for each DAG sub-task log', async () => {
+        jobInstanceServiceStub.getSubInstances.resolves([
+          {
+            jobCode: 'sub-job',
+            instanceCode: 'sub-instance',
+            type: 'ETL',
+            status: 'SUCCESSFUL',
+          },
+        ]);
+        jobInstanceServiceStub.getTaskLog.resolves({
+          success: true,
+          content: syncLog,
+          newOffset: 100,
+          hasMore: false,
+        });
+
+        const wrapper = shallowMount(JobInstance, { global: mountOptions });
+        const comp = wrapper.vm;
+        await flushPromises();
+
+        await comp.prepareViewLog({
+          jobCode: 'dag-job',
+          instanceCode: 'dag-instance',
+          type: 'DAG',
+          status: 'SUCCESSFUL',
+        } as any);
+        await flushPromises();
+
+        expect(comp.subTaskLogs).toHaveLength(1);
+        expect(comp.subTaskLogs[0].syncProgress?.available).toBe(true);
+        expect(comp.subTaskLogs[0].syncProgress?.readRows).toBe(10000);
+        expect(comp.subTaskLogs[0].syncProgress?.percent).toBe(20);
+        expect(comp.logAutoRefresh).toBe(false);
+
+        comp.closeLogDialog();
+        expect(comp.subTaskLogs).toEqual([]);
       });
     });
     describe('Handles', () => {

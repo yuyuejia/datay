@@ -1,7 +1,9 @@
-import { type Ref, defineComponent, inject, onMounted, ref, watch } from 'vue';
+import { type Ref, computed, defineComponent, inject, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import ExecutionLoadPanel from './ExecutionLoadPanel.vue';
 import JobInstanceService from './job-instance.service';
+import SyncProgressPanel from '@/components/SyncProgressPanel.vue';
+import { createSyncProgressParser, parseSyncProgress, type SyncProgressState } from '@/shared/job/sync-progress';
 import { type IJobInstance } from '@/shared/model/job-instance.model';
 import { useDateFormat } from '@/shared/composables';
 import { useAlertService } from '@/shared/alert/alert.service';
@@ -9,7 +11,7 @@ import { jobTypeLabel } from '@/shared/job/job-type';
 
 export default defineComponent({
   name: 'JobInstance',
-  components: { ExecutionLoadPanel },
+  components: { ExecutionLoadPanel, SyncProgressPanel },
   setup() {
     const dateFormat = useDateFormat();
     const jobInstanceService = inject('jobInstanceService', () => new JobInstanceService());
@@ -47,6 +49,10 @@ export default defineComponent({
     const logOffset = ref(0);
     const hasMoreLog = ref(false);
     const logFileSize = ref(0);
+    const logAutoRefresh = ref(false);
+    const LOG_AUTO_REFRESH_INTERVAL_MS = 3000;
+    let logAutoRefreshTimer: ReturnType<typeof setInterval> | null = null;
+    let logRefreshing = false;
 
     // 新增：DAG 子任务日志相关状态
     interface SubTaskLog {
@@ -54,10 +60,44 @@ export default defineComponent({
       content: string;
       loading: boolean;
       depth: number;
+      offset: number;
+      syncProgress: SyncProgressState | null;
     }
     const isDagLog = ref(false);
     const subTaskLogs: Ref<SubTaskLog[]> = ref([]);
     const activeSubTaskPanels = ref<string[]>([]);
+
+    const TERMINAL_STATUSES = ['SUCCESSFUL', 'FAILED', 'TIMEOUT', 'INTERRUPTED'];
+    const isLogTerminal = computed(() => TERMINAL_STATUSES.includes((currentLogInstance.value?.status || '').toUpperCase()));
+    const syncProgress = ref<SyncProgressState | null>(null);
+    const syncProgressParser = createSyncProgressParser();
+
+    const stopLogAutoRefresh = () => {
+      if (logAutoRefreshTimer) {
+        clearInterval(logAutoRefreshTimer);
+        logAutoRefreshTimer = null;
+      }
+      logAutoRefresh.value = false;
+    };
+
+    const resetSyncProgress = () => {
+      syncProgressParser.reset();
+      syncProgress.value = null;
+    };
+
+    const consumeSyncProgress = (chunk: string | null | undefined) => {
+      if (!chunk) {
+        return;
+      }
+      syncProgress.value = syncProgressParser.consume(chunk);
+    };
+
+    const flushSyncProgress = () => {
+      if (!syncProgress.value) {
+        return;
+      }
+      syncProgress.value = syncProgressParser.consume('\n');
+    };
 
     // 新增：终止任务相关状态
     const stopEntity = ref<any>(null);
@@ -132,6 +172,10 @@ export default defineComponent({
       await retrieveJobInstances();
     });
 
+    onUnmounted(() => {
+      stopLogAutoRefresh();
+    });
+
     const removeId: Ref<string> = ref(null);
     const removeEntity = ref<any>(null);
     const prepareRemove = (instance: IJobInstance) => {
@@ -192,6 +236,7 @@ export default defineComponent({
 
     // 新增：准备查看日志
     const prepareViewLog = async (instance: IJobInstance) => {
+      stopLogAutoRefresh();
       currentLogInstance.value = instance;
       logContent.value = '';
       logOffset.value = 0;
@@ -199,6 +244,7 @@ export default defineComponent({
       logFileSize.value = 0;
       subTaskLogs.value = [];
       activeSubTaskPanels.value = [];
+      resetSyncProgress();
 
       // DAG 编排任务的日志按各子任务分别展示
       isDagLog.value = (instance.type || '').toUpperCase() === 'DAG';
@@ -219,6 +265,11 @@ export default defineComponent({
       } catch (error) {
         alertService.showHttpError(error.response);
       }
+
+      logAutoRefresh.value = !isLogTerminal.value;
+      if (logAutoRefresh.value) {
+        startLogAutoRefresh();
+      }
     };
 
     // 新增：加载 DAG 所有子任务实例（含嵌套子编排的后代实例）并逐个加载日志
@@ -229,7 +280,14 @@ export default defineComponent({
       isLogLoading.value = true;
       try {
         const subs = await jobInstanceService().getSubInstances(target.instanceCode, true);
-        const items: SubTaskLog[] = (subs || []).map(sub => ({ instance: sub, content: '', loading: true, depth: 0 }));
+        const items: SubTaskLog[] = (subs || []).map(sub => ({
+          instance: sub,
+          content: '',
+          loading: true,
+          depth: 0,
+          offset: 0,
+          syncProgress: null,
+        }));
         const byInstanceCode = new Map<string, SubTaskLog>();
         items.forEach(item => {
           if (item.instance.instanceCode) {
@@ -273,31 +331,73 @@ export default defineComponent({
     };
 
     // 新增：加载单个子任务日志
-    const loadSubTaskLog = async (item: SubTaskLog) => {
+    const loadSubTaskLog = async (item: SubTaskLog, silent = false) => {
+      if (!silent) {
+        item.loading = true;
+      }
       try {
-        const logData = await jobInstanceService().getTaskLog(item.instance.jobCode, item.instance.instanceCode, 0);
-        item.content = logData?.success ? logData.content : logData?.message || '';
+        const logData = await jobInstanceService().getTaskLog(item.instance.jobCode, item.instance.instanceCode, item.offset || 0);
+        if (logData?.success) {
+          item.content += logData.content || '';
+          item.offset = Number(logData.newOffset ?? item.offset ?? 0);
+          item.syncProgress = parseSyncProgress(item.content);
+        } else if (!silent) {
+          item.content = logData?.message || '';
+          item.syncProgress = parseSyncProgress(item.content);
+        }
       } catch (error) {
-        item.content = '日志加载失败';
+        if (!silent) {
+          item.content = '日志加载失败';
+          item.syncProgress = parseSyncProgress(item.content);
+        }
       } finally {
         item.loading = false;
       }
     };
 
+    const refreshSubTaskLogs = async () => {
+      const target = currentLogInstance.value;
+      if (target?.instanceCode) {
+        try {
+          const subs = await jobInstanceService().getSubInstances(target.instanceCode, true);
+          const byInstanceCode = new Map((subs || []).map(sub => [sub.instanceCode, sub]));
+          subTaskLogs.value.forEach(item => {
+            const latest = item.instance.instanceCode ? byInstanceCode.get(item.instance.instanceCode) : null;
+            if (latest) {
+              item.instance = { ...item.instance, ...latest };
+            }
+          });
+        } catch {
+          // 状态刷新失败不影响日志增量刷新
+        }
+      }
+      await Promise.all(subTaskLogs.value.map(item => loadSubTaskLog(item, true)));
+    };
+
     // 新增：刷新日志（DAG 重新加载所有子任务，普通任务继续增量加载）
     const refreshLog = async () => {
-      if (isDagLog.value) {
-        await loadSubTaskLogs();
-      } else {
-        await loadLogContent();
+      if (logRefreshing) {
+        return;
+      }
+      logRefreshing = true;
+      try {
+        if (isDagLog.value) {
+          await loadSubTaskLogs();
+        } else {
+          await loadLogContent();
+        }
+      } finally {
+        logRefreshing = false;
       }
     };
 
     // 新增：加载日志内容
-    const loadLogContent = async () => {
+    const loadLogContent = async (silent = false) => {
       if (!currentLogInstance.value) return;
 
-      isLogLoading.value = true;
+      if (!silent) {
+        isLogLoading.value = true;
+      }
       try {
         const logData = await jobInstanceService().getTaskLog(
           currentLogInstance.value.jobCode,
@@ -306,16 +406,24 @@ export default defineComponent({
         );
 
         if (logData.success) {
-          logContent.value += logData.content;
+          logContent.value += logData.content || '';
           logOffset.value = logData.newOffset;
           hasMoreLog.value = logData.hasMore;
-        } else {
+          consumeSyncProgress(logData.content);
+          if (!logData.hasMore && TERMINAL_STATUSES.includes((currentLogInstance.value?.status || '').toUpperCase())) {
+            flushSyncProgress();
+          }
+        } else if (!silent) {
           alertService.showInfo(logData.message, { variant: 'warning' });
         }
       } catch (error) {
-        alertService.showHttpError(error.response);
+        if (!silent) {
+          alertService.showHttpError(error.response);
+        }
       } finally {
-        isLogLoading.value = false;
+        if (!silent) {
+          isLogLoading.value = false;
+        }
       }
     };
 
@@ -327,8 +435,67 @@ export default defineComponent({
       // }
     };
 
+    const refreshLogSilently = async () => {
+      if (isDagLog.value) {
+        await refreshSubTaskLogs();
+      } else {
+        await loadLogContent(true);
+      }
+    };
+
+    const checkLogFinished = async (): Promise<boolean> => {
+      const instance = currentLogInstance.value;
+      if (!instance?.id) {
+        return false;
+      }
+      try {
+        const latest = await jobInstanceService().find(instance.id);
+        if (latest) {
+          currentLogInstance.value = { ...instance, ...latest };
+        }
+        return TERMINAL_STATUSES.includes((latest?.status || instance.status || '').toUpperCase());
+      } catch {
+        return false;
+      }
+    };
+
+    const refreshLogTick = async () => {
+      if (logRefreshing) {
+        return;
+      }
+      logRefreshing = true;
+      try {
+        await refreshLogSilently();
+        const finished = await checkLogFinished();
+        if (finished) {
+          await refreshLogSilently();
+          stopLogAutoRefresh();
+        }
+      } finally {
+        logRefreshing = false;
+      }
+    };
+
+    const startLogAutoRefresh = () => {
+      stopLogAutoRefresh();
+      logAutoRefresh.value = true;
+      logAutoRefreshTimer = setInterval(() => {
+        void refreshLogTick();
+      }, LOG_AUTO_REFRESH_INTERVAL_MS);
+    };
+
+    const handleLogAutoRefreshChange = (enabled: boolean) => {
+      if (enabled) {
+        startLogAutoRefresh();
+      } else {
+        stopLogAutoRefresh();
+      }
+    };
+
     // 新增：关闭日志对话框
     const closeLogDialog = () => {
+      stopLogAutoRefresh();
+      logRefreshing = false;
       logEntity.value.hide();
       currentLogInstance.value = null;
       logContent.value = '';
@@ -338,6 +505,7 @@ export default defineComponent({
       isDagLog.value = false;
       subTaskLogs.value = [];
       activeSubTaskPanels.value = [];
+      resetSyncProgress();
     };
 
     // 新增：复制日志内容到剪贴板
@@ -495,9 +663,13 @@ export default defineComponent({
       currentLogInstance,
       hasMoreLog,
       logFileSize,
+      logAutoRefresh,
+      isLogTerminal,
+      syncProgress,
       prepareViewLog,
       loadMoreLog,
       refreshLog,
+      handleLogAutoRefreshChange,
       closeLogDialog,
       copyLogToClipboard,
       downloadLog,

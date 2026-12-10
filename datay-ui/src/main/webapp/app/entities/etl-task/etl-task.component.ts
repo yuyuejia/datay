@@ -12,6 +12,8 @@ import type { ITaskOnlineConfirmPayload } from '@/shared/model/task-dependency.m
 import { useDateFormat } from '@/shared/composables';
 import { useAlertService } from '@/shared/alert/alert.service';
 import TaskOnlineModal from '@/components/TaskOnlineModal.vue';
+import SyncProgressPanel from '@/components/SyncProgressPanel.vue';
+import { createSyncProgressParser, type SyncProgressState } from '@/shared/job/sync-progress';
 
 interface IStateRow {
   key: string;
@@ -31,6 +33,7 @@ export default defineComponent({
   name: 'ETLTask',
   components: {
     TaskOnlineModal,
+    SyncProgressPanel,
   },
   setup() {
     const route = useRoute();
@@ -381,6 +384,28 @@ export default defineComponent({
     let logStickToBottom = true;
     let logRefreshing = false;
 
+    const syncProgress = ref<SyncProgressState | null>(null);
+    const syncProgressParser = createSyncProgressParser();
+
+    const resetSyncProgress = () => {
+      syncProgressParser.reset();
+      syncProgress.value = null;
+    };
+
+    const consumeSyncProgress = (chunk: string | null | undefined) => {
+      if (!chunk) {
+        return;
+      }
+      syncProgress.value = syncProgressParser.consume(chunk);
+    };
+
+    const flushSyncProgress = () => {
+      if (!syncProgress.value) {
+        return;
+      }
+      syncProgress.value = syncProgressParser.consume('\n');
+    };
+
     const isLogNearBottom = () => {
       const el = logContentRef.value;
       if (!el) {
@@ -448,6 +473,9 @@ export default defineComponent({
         if (logData.success) {
           logOffset.value = Number(logData.newOffset ?? logOffset.value);
           if (logData.content) {
+            if (!isRealtimeLog.value) {
+              consumeSyncProgress(logData.content);
+            }
             appendLogContent(logData.content);
             logStickToBottom = stickToBottom;
             await scrollLogToBottom();
@@ -486,6 +514,7 @@ export default defineComponent({
         }
         currentLogInstance.value = { ...currentLogInstance.value, ...latest };
         await refreshRealtimeLog(true);
+        flushSyncProgress();
         stopLogAutoRefresh();
         await scrollLogToBottom();
       } catch {
@@ -519,6 +548,7 @@ export default defineComponent({
     const openLatestRealtimeLog = async (task: IETLTask) => {
       currentTask.value = task;
       currentLogInstance.value = {};
+      resetSyncProgress();
       logContent.value = '';
       logOffset.value = 0;
       isRealtimeLog.value = true;
@@ -559,6 +589,7 @@ export default defineComponent({
       stopLogAutoRefresh();
       currentTask.value = task;
       currentLogInstance.value = instance;
+      resetSyncProgress();
       logContent.value = '';
       logOffset.value = 0;
       logStickToBottom = true;
@@ -569,8 +600,12 @@ export default defineComponent({
       try {
         const logData = await eTLTaskService().getTaskLog(instance.jobCode, instance.instanceCode, 0, 10485760, LOG_MAX_LINES);
         if (logData.success) {
+          consumeSyncProgress(logData.content);
           logContent.value = limitLogLines(logData.content || '');
           logOffset.value = Number(logData.newOffset || 0);
+          if (TERMINAL_STATUSES.includes((instance.status || '').toUpperCase())) {
+            flushSyncProgress();
+          }
         }
       } catch {
         // 日志文件可能尚未生成，交给自动刷新继续尝试
@@ -699,12 +734,15 @@ export default defineComponent({
       isRunLog.value = false;
       logOffset.value = 0;
       currentLogInstance.value = instance;
+      resetSyncProgress();
       logContent.value = '';
       isLogLoading.value = true;
       try {
         const logData = await eTLTaskService().getTaskLog(instance.jobCode, instance.instanceCode, 0);
         if (logData.success) {
+          consumeSyncProgress(logData.content);
           logContent.value = logData.content || '';
+          flushSyncProgress();
         } else {
           logContent.value = logData.message || '加载日志失败';
         }
@@ -719,11 +757,14 @@ export default defineComponent({
     const refreshLog = async () => {
       if (!currentLogInstance.value?.instanceCode) return;
       isLogLoading.value = true;
+      resetSyncProgress();
       logContent.value = '';
       try {
         const logData = await eTLTaskService().getTaskLog(currentLogInstance.value.jobCode, currentLogInstance.value.instanceCode, 0);
         if (logData.success) {
+          consumeSyncProgress(logData.content);
           logContent.value = logData.content || '';
+          flushSyncProgress();
         } else {
           logContent.value = logData.message || '加载日志失败';
         }
@@ -748,6 +789,7 @@ export default defineComponent({
       isRunLog.value = false;
       logOffset.value = 0;
       logModal.value.hide();
+      resetSyncProgress();
       logContent.value = '';
       currentLogInstance.value = null;
     };
@@ -1292,6 +1334,7 @@ export default defineComponent({
       isRealtimeLog,
       isRunLog,
       logPlaceholder,
+      syncProgress,
       logMaxLines: LOG_MAX_LINES,
       prepareViewLog,
       refreshLog,

@@ -335,6 +335,7 @@
         <span>{{ isRealtimeLog ? '实时任务日志' : isRunLog ? '本次执行日志' : '任务日志' }} - {{ currentLogInstance?.instanceCode }}</span>
       </template>
       <div class="modal-body">
+        <SyncProgressPanel v-if="!isRealtimeLog && syncProgress?.available" :progress="syncProgress" :status="currentLogInstance?.status" />
         <div v-if="isRealtimeLog" class="log-hint">
           最近一次执行实例日志，最多显示最近 {{ logMaxLines }} 行；自动刷新间隔 3 秒，滚动到底部时跟随最新日志。
         </div>
