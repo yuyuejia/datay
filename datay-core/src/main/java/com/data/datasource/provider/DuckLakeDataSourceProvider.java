@@ -154,20 +154,21 @@ public class DuckLakeDataSourceProvider extends DuckDbDataSourceProvider {
     }
 
     /**
-     * DuckLake 的 INSERT / APPEND / OVERWRITE 使用 DuckDB Appender。
+     * DuckLake 写入统一由 {@link DuckLakeTableWriter} 处理。
      *
-     * <p>DuckLake 没有主键/唯一约束，UPDATE / DELETE 必须继续走通用 SQL（CDC 依赖变更前镜像），
-     * 因此这里只放行 Appender 支持的事件类型。</p>
+     * <p>DuckLake 没有主键/唯一约束：INSERT 使用 Appender；
+     * UPDATE / DELETE 必须使用 CDC 变更前镜像或上游主键定位旧行，
+     * 不能依赖 {@code INSERT OR REPLACE} / {@code ON CONFLICT}。</p>
      */
     @Override
     public boolean supportsTableWrite(DatasourceInfo info, TableMeta table, String eventType) {
-        return table != null && DuckDbAppenderWriter.supports(eventType);
+        return table != null && DuckLakeTableWriter.INSTANCE.supports(eventType);
     }
 
     @Override
     public String writeTable(DatasourceInfo info, Connection connection, TableMeta table, JSONArray records,
                              String eventType, Map<String, String> columnMapping) throws SQLException {
-        return DuckDbTableWriter.INSTANCE.write(connection, table, records, eventType, columnMapping);
+        return DuckLakeTableWriter.INSTANCE.write(connection, table, records, eventType, columnMapping);
     }
 
     private static void setupDuckLakeConnection(Connection conn, DatasourceInfo datasourceInfo) throws SQLException {

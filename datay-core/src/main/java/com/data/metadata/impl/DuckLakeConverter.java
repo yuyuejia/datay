@@ -513,14 +513,15 @@ public class DuckLakeConverter implements TypeConverter {
         if (!primaryKeyColumns.isEmpty()) {
             List<String> whereConditions = new ArrayList<>();
             for (String pkColumn : primaryKeyColumns) {
-                whereConditions.add(pkColumn + " = ?");
+                // IS NOT DISTINCT FROM 可正确匹配 NULL（DuckLake 无物理主键约束，历史上按全列删除时尤其重要）
+                whereConditions.add(pkColumn + " IS NOT DISTINCT FROM ?");
             }
             return String.format("DELETE FROM %s WHERE %s", tableName, String.join(" AND ", whereConditions));
         } else {
             // 如果没有主键，使用所有列作为WHERE条件
             List<String> whereConditions = new ArrayList<>();
             for (String column : allColumns) {
-                whereConditions.add(column + " = ?");
+                whereConditions.add(column + " IS NOT DISTINCT FROM ?");
             }
             return String.format("DELETE FROM %s WHERE %s", tableName, String.join(" AND ", whereConditions));
         }

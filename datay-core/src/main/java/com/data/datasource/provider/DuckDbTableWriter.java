@@ -25,8 +25,9 @@ import java.util.regex.Pattern;
  *       {@code DELETE ... USING}，避免 DuckDB JDBC {@code executeBatch} 逐行规划执行。</li>
  * </ul>
  *
- * <p>DuckLake 只复用其中的 Appender 路径（由 {@link DuckLakeDataSourceProvider#supportsTableWrite}
- * 限定为 INSERT / APPEND / OVERWRITE）；Quack 仍走通用 JDBC 写入。</p>
+ * <p>DuckLake 只复用其中的 Appender 路径（INSERT / APPEND / OVERWRITE 由
+ * {@link DuckLakeDataSourceProvider#supportsTableWrite} 转交 {@link DuckLakeTableWriter}，
+ * UPDATE / DELETE 也由后者按变更前镜像处理）；Quack 仍走通用 JDBC 写入。</p>
  */
 final class DuckDbTableWriter {
 

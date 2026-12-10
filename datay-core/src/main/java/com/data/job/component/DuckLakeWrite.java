@@ -358,7 +358,8 @@ public class DuckLakeWrite extends FlowComponent {
             if (i > 0) {
                 sql.append(" AND ");
             }
-            sql.append(whereColumns.get(i).getName()).append(" = ?");
+            // IS NOT DISTINCT FROM 才能正确匹配变更前镜像中的 NULL 列
+            sql.append(whereColumns.get(i).getName()).append(" IS NOT DISTINCT FROM ?");
         }
 
         try (PreparedStatement stmt = targetConn.prepareStatement(sql.toString())) {

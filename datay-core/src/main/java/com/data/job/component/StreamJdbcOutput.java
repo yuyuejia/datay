@@ -448,6 +448,9 @@ public class StreamJdbcOutput extends FlowComponent {
      * 的 MERGE 无法生成，update 模式会退化为普通 INSERT，已有数据不会被更新。上游表元数据
      * 携带主键时，按字段名（忽略大小写）回填后即可生成 MERGE 语句。</p>
      *
+     * <p>DuckLake 没有物理主键约束，但上游主键可用于 UPDATE / DELETE 定位旧行，
+     * 避免退化为全列匹配。</p>
+     *
      * <p>MySQL/PostgreSQL 等方言的 UPSERT 依赖目标表真实的唯一约束（REPLACE / ON CONFLICT），
      * 不能仅凭上游主键推断，否则可能生成无法执行的 SQL，因此不做回填。</p>
      */
@@ -456,7 +459,7 @@ public class StreamJdbcOutput extends FlowComponent {
             return;
         }
         String targetDbType = DBUtils.getDBType(this.datasource.getType(), this.datasource.getUrl());
-        if (!MERGE_UPSERT_DB_TYPES.contains(targetDbType)) {
+        if (!MERGE_UPSERT_DB_TYPES.contains(targetDbType) && !"DUCKLAKE".equals(targetDbType)) {
             return;
         }
         Object sourceMeta = flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
