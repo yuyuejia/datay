@@ -376,6 +376,10 @@
             :key="group.label"
             :data-group-index="groupIndex"
             class="jh-nav-drawer__section"
+            :class="{
+              'is-active': activeDrawerGroup === group.label,
+              'is-pulsing': pulseDrawerGroup === group.label,
+            }"
           >
             <div class="jh-nav-drawer__section-title">{{ group.label }}</div>
             <div class="jh-nav-drawer__grid">
@@ -794,10 +798,48 @@
   background: #fff;
 }
 
+.jh-nav-drawer__section {
+  padding: 4px 6px;
+  border-radius: 8px;
+  transition: background-color 0.18s ease;
+}
+
 .jh-nav-drawer__section + .jh-nav-drawer__section {
-  margin-top: 8px;
+  margin-top: 4px;
   padding-top: 8px;
   border-top: 1px dashed #e8eef7;
+}
+
+.jh-nav-drawer__section.is-active {
+  background: #f0f6ff;
+}
+
+.jh-nav-drawer__section.is-active .jh-nav-drawer__section-title {
+  color: #2563eb;
+}
+
+/* 右栏内容全部可见、无需滚动时，点击一级菜单仍能获得可见反馈。 */
+@keyframes jh-nav-drawer-section-pulse {
+  0% {
+    background: #dbeafe;
+  }
+  100% {
+    background: #f0f6ff;
+  }
+}
+
+.jh-nav-drawer__section.is-pulsing {
+  animation: jh-nav-drawer-section-pulse 0.65s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jh-nav-drawer__section {
+    transition: none;
+  }
+
+  .jh-nav-drawer__section.is-pulsing {
+    animation: none;
+  }
 }
 
 .jh-nav-drawer__section-title {

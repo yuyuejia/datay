@@ -7,6 +7,7 @@ import {
   ref,
   watch,
   onMounted,
+  onBeforeUnmount,
 } from "vue";
 
 import { useRouter } from "vue-router";
@@ -185,7 +186,9 @@ export default defineComponent({
     // 左上角常驻菜单：两栏平铺，左栏一级菜单，右栏二级菜单。
     const navDrawerVisible = ref(false);
     const activeDrawerGroup = ref('');
+    const pulseDrawerGroup = ref('');
     const rightPaneRef = ref<HTMLElement | null>(null);
+    let pulseTimer: ReturnType<typeof setTimeout> | null = null;
 
     const drawerNavEntries = computed<NavDrawerEntry[]>(() => {
       if (!authenticated.value) {
@@ -303,15 +306,8 @@ export default defineComponent({
       router.push(index);
     };
 
-    const selectDrawerGroup = (entry: NavDrawerEntry) => {
-      if (!entry.children || entry.children.length === 0) {
-        if (entry.route) {
-          handleDrawerSelect(entry.route);
-        }
-        return;
-      }
-      activeDrawerGroup.value = entry.label;
-      const groupIndex = drawerGroups.value.findIndex(group => group.label === entry.label);
+    const scrollDrawerGroupIntoView = (label: string) => {
+      const groupIndex = drawerGroups.value.findIndex(group => group.label === label);
       if (groupIndex < 0) {
         return;
       }
@@ -321,24 +317,68 @@ export default defineComponent({
           return;
         }
         const section = container.querySelector<HTMLElement>(`[data-group-index="${groupIndex}"]`);
-        if (section) {
+        if (section && typeof container.scrollTo === 'function') {
           container.scrollTo({ top: section.offsetTop, behavior: 'smooth' });
         }
       });
     };
 
+    // 高分辨率下右栏无需滚动，点击一级菜单时用短暂脉冲提示对应的二级分组。
+    const pulseDrawerSection = (label: string) => {
+      if (pulseTimer) {
+        clearTimeout(pulseTimer);
+        pulseTimer = null;
+      }
+      pulseDrawerGroup.value = '';
+      nextTick(() => {
+        pulseDrawerGroup.value = label;
+        pulseTimer = setTimeout(() => {
+          pulseDrawerGroup.value = '';
+          pulseTimer = null;
+        }, 650);
+      });
+    };
+
+    const resolveDrawerGroupByRoute = () => {
+      const currentPath = router.currentRoute.value.path;
+      const matched = drawerGroups.value.find(group =>
+        (group.children ?? []).some(child => {
+          return currentPath === child.route || currentPath.startsWith(`${child.route}/`);
+        }),
+      );
+      return matched?.label ?? drawerGroups.value[0]?.label ?? '';
+    };
+
+    const selectDrawerGroup = (entry: NavDrawerEntry) => {
+      if (!entry.children || entry.children.length === 0) {
+        if (entry.route) {
+          handleDrawerSelect(entry.route);
+        }
+        return;
+      }
+      activeDrawerGroup.value = entry.label;
+      pulseDrawerSection(entry.label);
+      scrollDrawerGroupIntoView(entry.label);
+    };
+
     watch(navDrawerVisible, visible => {
       if (visible) {
-        activeDrawerGroup.value = drawerGroups.value[0]?.label ?? '';
-        nextTick(() => {
-          rightPaneRef.value?.scrollTo({ top: 0 });
-        });
+        const label = resolveDrawerGroupByRoute();
+        activeDrawerGroup.value = label;
+        scrollDrawerGroupIntoView(label);
       }
     });
 
     watch(drawerGroups, groups => {
       if (navDrawerVisible.value && !groups.some(group => group.label === activeDrawerGroup.value)) {
         activeDrawerGroup.value = groups[0]?.label ?? '';
+      }
+    });
+
+    onBeforeUnmount(() => {
+      if (pulseTimer) {
+        clearTimeout(pulseTimer);
+        pulseTimer = null;
       }
     });
 
@@ -395,6 +435,7 @@ export default defineComponent({
       goToMenu,
       navDrawerVisible,
       activeDrawerGroup,
+      pulseDrawerGroup,
       drawerNavEntries,
       drawerGroups,
       rightPaneRef,

@@ -1,5 +1,5 @@
 import { vitest } from 'vitest';
-import { computed } from 'vue';
+import { computed, nextTick } from 'vue';
 import { shallowMount } from '@vue/test-utils';
 import { type Router } from 'vue-router';
 import { createTestingPinia } from '@pinia/testing';
@@ -106,5 +106,26 @@ describe('JhiNavbar', () => {
 
     expect(jhiNavbar.drawerNavEntries.length).toBeGreaterThan(0);
     expect(jhiNavbar.drawerGroups.every(group => (group.children?.length ?? 0) > 0)).toBeTruthy();
+  });
+
+  it('should switch active drawer group and trigger pulse feedback', async () => {
+    store.setAuthentication({ login: 'test' });
+    const group = jhiNavbar.drawerGroups[1];
+
+    jhiNavbar.selectDrawerGroup(group);
+    await nextTick();
+
+    expect(jhiNavbar.activeDrawerGroup).toBe(group.label);
+    expect(jhiNavbar.pulseDrawerGroup).toBe(group.label);
+  });
+
+  it('should select the drawer group matching the current route when opening', async () => {
+    store.setAuthentication({ login: 'test' });
+    await router.push('/metric');
+
+    jhiNavbar.navDrawerVisible = true;
+    await nextTick();
+
+    expect(jhiNavbar.activeDrawerGroup).toBe('数据模型');
   });
 });
