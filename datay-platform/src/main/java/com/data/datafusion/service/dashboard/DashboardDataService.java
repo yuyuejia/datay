@@ -4,6 +4,7 @@ import com.data.datafusion.domain.AnalysisDashboard;
 import com.data.datafusion.domain.DataModel;
 import com.data.datafusion.repository.AnalysisDashboardRepository;
 import com.data.datafusion.repository.DataModelRepository;
+import com.data.datafusion.security.SecurityUtils;
 import com.data.datafusion.service.DimensionValueService;
 import com.data.datafusion.service.dataset.DatasetScopeSqlBuilder;
 import java.sql.SQLException;
@@ -225,7 +226,19 @@ public class DashboardDataService {
         }
         Collections.sort(queryParts);
         Map<String, Object> filters = filterValues == null ? Map.of() : new TreeMap<>(filterValues);
-        return dashboardId + "|" + ids + "|" + queryParts + "|" + filters;
+        // 用户作用域放在末尾：{@link #evictDashboardCache(String)} 按 dashboardId 前缀清理缓存。
+        return dashboardId + "|" + ids + "|" + queryParts + "|" + filters + "|" + cacheUserScope();
+    }
+
+    /**
+     * 缓存结果按调用者隔离。
+     *
+     * <p>数据集执行结果已经带上调用者视角的可见性（字段脱敏/裁剪、行级数据权限），
+     * 同一份缓存不能再被其他用户复用，否则管理员查到的明文或他人的行级范围会泄漏给
+     * 后续访问者。未认证上下文（例如内部调用）使用固定作用域。</p>
+     */
+    private String cacheUserScope() {
+        return SecurityUtils.getCurrentUserLogin().orElse("__anonymous__");
     }
 
     private record CacheEntry(Map<String, Object> result, long expiresAt) {}
