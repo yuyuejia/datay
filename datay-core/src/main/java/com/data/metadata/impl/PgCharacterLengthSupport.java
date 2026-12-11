@@ -22,7 +22,7 @@ final class PgCharacterLengthSupport {
      * <p>Oracle、达梦等按字节声明长度的数据库不能套用该规则。</p>
      */
     private static final Set<String> CHARACTER_LENGTH_SOURCE_TYPES = Set.of(
-        "postgresql", "kingbase", "gaussdb", "greenplum", "ymatrix"
+        "postgresql", "kingbase", "gaussdb", "greenplum", "ymatrix", "duckdb"
     );
 
     private PgCharacterLengthSupport() {

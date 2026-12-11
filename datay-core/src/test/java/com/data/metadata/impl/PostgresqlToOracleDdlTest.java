@@ -138,6 +138,51 @@ class PostgresqlToOracleDdlTest {
         assertFalse(ddl.contains("2147483647"), ddl);
     }
 
+    @Test
+    void duckDbUnboundedVarcharBecomesClob() {
+        // DuckDB 的 VARCHAR 没有长度（COLUMN_SIZE=0/MAX），不能按默认 255 截断。
+        ColumnMeta content = DatabaseConverter.convert(
+            "duckdb", "oracle", new ColumnMeta("content", "VARCHAR", 0, -1, -1));
+        assertEquals("CLOB", content.getType());
+
+        ColumnMeta name = DatabaseConverter.convert(
+            "duckdb", "oracle", new ColumnMeta("name", "VARCHAR", Integer.MAX_VALUE, -1, -1));
+        assertEquals("CLOB", name.getType());
+
+        // 显式长度按字符数处理，中文按 3 倍放大
+        ColumnMeta sized = DatabaseConverter.convert(
+            "duckdb", "oracle", new ColumnMeta("name", "VARCHAR", 100, -1, -1));
+        assertEquals("VARCHAR2", sized.getType());
+        assertEquals(300, sized.getLength());
+    }
+
+    @Test
+    void duckdbParameterizedTypesAreNormalizedBeforeLookup() {
+        ColumnMeta amount = new ColumnMeta("amount", "DECIMAL(18,2)", 18, 18, 2);
+        ColumnMeta target = DatabaseConverter.convert("duckdb", "oracle", amount);
+
+        assertEquals("NUMBER", target.getType());
+        assertEquals(18, target.getPrecision());
+        assertEquals(2, target.getScale());
+
+        TableMeta table = new TableMeta("t_duck");
+        table.addColumn(target);
+        table.setDbType("oracle");
+        table.setTable("t_duck");
+        String ddl = converter.generateTableDDL(table);
+        assertTrue(ddl.contains("\"AMOUNT\" NUMBER(18,2)"), ddl);
+
+        assertEquals("TIMESTAMP", converter.toTargetColumnType(new ColumnMeta("ts", "TIMESTAMP(6)")).getType());
+        assertEquals(
+            "TIMESTAMP_WITH_TIME_ZONE",
+            converter.toTargetColumnType(new ColumnMeta("tz", "TIMESTAMP(6) WITH TIME ZONE")).getType()
+        );
+        assertEquals(
+            "TIMESTAMP_WITH_LOCAL_TZ",
+            converter.toTargetColumnType(new ColumnMeta("ltz", "TIMESTAMP(6) WITH LOCAL TIME ZONE")).getType()
+        );
+    }
+
     private ColumnMeta toOracleColumn(String type, int length, boolean primaryKey) {
         return DatabaseConverter.convert("postgresql", "oracle", column("c", type, length, primaryKey));
     }

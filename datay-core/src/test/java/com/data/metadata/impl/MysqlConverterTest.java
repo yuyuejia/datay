@@ -40,7 +40,7 @@ class MysqlConverterTest {
     }
 
     @Test
-    void duckDbUnboundedVarcharUsesDefaultVarcharLength() {
+    void duckDbUnboundedVarcharFallsBackToLongText() {
         ColumnMeta varchar = new ColumnMeta("c", "VARCHAR");
         varchar.setLength(Integer.MAX_VALUE);
         varchar.setPrecision(Integer.MAX_VALUE);
@@ -48,21 +48,24 @@ class MysqlConverterTest {
         // 不带源库上下文时保持既有行为：超长 VARCHAR 仍按 LONGTEXT 处理
         assertEquals("LONGTEXT", converter.toTargetColumnType(varchar).getType());
 
-        // DuckDB 的 VARCHAR 不携带长度，转换为 MySQL 方言时使用默认 VARCHAR 长度
+        // DuckDB 的 VARCHAR 不携带长度，不能截断为 VARCHAR(255)，应保留完整数据能力
         ColumnMeta converted = converter.toTargetColumnType(varchar, "duckdb");
-        assertEquals("VARCHAR", converted.getType());
-        assertEquals(255, converted.getLength());
-        assertEquals(255, converted.getPrecision());
+        assertEquals("LONGTEXT", converted.getType());
 
-        // 走统一的 DatabaseConverter 入口时也必须携带 DuckDB 源类型上下文
+        // 走统一的 DatabaseConverter 入口时也必须保持数据安全
         ColumnMeta viaDatabaseConverter = DatabaseConverter.convert("duckdb", "mysql", varchar);
-        assertEquals("VARCHAR", viaDatabaseConverter.getType());
-        assertEquals(255, viaDatabaseConverter.getLength());
+        assertEquals("LONGTEXT", viaDatabaseConverter.getType());
+
+        // DuckDB JDBC 对无界 VARCHAR 实际返回 COLUMN_SIZE=0，同样不能截断
+        ColumnMeta zeroLength = new ColumnMeta("c", "VARCHAR");
+        zeroLength.setLength(0);
+        ColumnMeta zeroConverted = DatabaseConverter.convert("duckdb", "mysql", zeroLength);
+        assertEquals("LONGTEXT", zeroConverted.getType());
 
         TableMeta table = new TableMeta("t_varchar");
         table.addColumn(viaDatabaseConverter);
         assertTrue(
-            DatabaseConverter.generateTableDDL("mysql", table).contains("`c` VARCHAR(255)"),
+            DatabaseConverter.generateTableDDL("mysql", table).contains("`c` LONGTEXT"),
             DatabaseConverter.generateTableDDL("mysql", table)
         );
     }

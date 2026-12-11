@@ -458,40 +458,25 @@ public class MysqlConverter implements TypeConverter {
     }
 
     /**
-     * DuckDB 结果集中的 {@code VARCHAR} 没有长度概念，JDBC 元数据会返回
-     * {@link Integer#MAX_VALUE}。直接按超长字符串处理会落成 {@code LONGTEXT}，
-     * 与用户期望的普通字符串列不一致；这里在转换为 MySQL/SQLite 等 MySQL 方言目标时，
-     * 将其归一化为默认的 {@code VARCHAR(255)}。
+     * DuckDB 的 {@code VARCHAR} 没有长度概念，JDBC 元数据会返回 {@code COLUMN_SIZE=0}
+     * 或 {@link Integer#MAX_VALUE}。不能把它收敛为 {@code VARCHAR(255)}，否则
+     * 超过 255 字符的数据会在写入 MySQL 时被截断。这里保留无界语义，映射为可承载
+     * 完整数据的 {@code LONGTEXT}。
      */
     @Override
     public ColumnMeta toTargetColumnType(ColumnMeta columnMeta, String sourceDbType) {
-        return toTargetColumnType(normalizeDuckDbUnboundedVarchar(columnMeta, sourceDbType));
-    }
-
-    private ColumnMeta normalizeDuckDbUnboundedVarchar(ColumnMeta columnMeta, String sourceDbType) {
+        ColumnMeta target = toTargetColumnType(columnMeta);
         if (columnMeta == null || sourceDbType == null || !"duckdb".equalsIgnoreCase(sourceDbType.trim())) {
-            return columnMeta;
+            return target;
         }
-        String type = columnMeta.getType();
-        if (type == null || !type.trim().toUpperCase().startsWith(MysqlType.VARCHAR.name())) {
-            return columnMeta;
+        String baseType = columnMeta.getType() == null
+            ? ""
+            : DatabaseConverter.stripTypeParameters(columnMeta.getType().toUpperCase(Locale.ROOT));
+        if (("VARCHAR".equals(baseType) || "CHAR".equals(baseType)) && columnMeta.getLength() <= 0) {
+            target.setType(MysqlType.LONGTEXT.name());
+            target.setLength(0);
         }
-        // DuckDB 结果集元数据中 VARCHAR 的长度为 Integer.MAX_VALUE。
-        // 已有明确长度（包括 0，DDL 会自动补默认长度）时保持原值。
-        if (columnMeta.getLength() <= MYSQL_VARCHAR_MAX_LENGTH) {
-            return columnMeta;
-        }
-        int defaultLength = getDefaultLength(MysqlType.VARCHAR.name());
-        ColumnMeta normalized = new ColumnMeta(columnMeta.getName(), columnMeta.getType(), defaultLength, defaultLength, columnMeta.getScale());
-        normalized.setComment(columnMeta.getComment());
-        normalized.setDefaultValue(columnMeta.getDefaultValue());
-        normalized.setNullable(columnMeta.isNullable());
-        normalized.setTypeDefinition(columnMeta.getTypeDefinition());
-        normalized.setDefaultDefinition(columnMeta.getDefaultDefinition());
-        normalized.setPrimaryKey(columnMeta.isPrimaryKey());
-        normalized.setAutoIncrement(columnMeta.isAutoIncrement());
-        normalized.setExtra(columnMeta.getExtra());
-        return normalized;
+        return target;
     }
 
     //    public String generateColumnDDL(ColumnMeta column) {

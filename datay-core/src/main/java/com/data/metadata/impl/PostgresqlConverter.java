@@ -234,6 +234,27 @@ public class PostgresqlConverter implements TypeConverter {
     }
 
     /**
+     * DuckDB 的 {@code VARCHAR} 没有长度概念，JDBC 元数据会返回 {@code COLUMN_SIZE=0}
+     * 或 {@link Integer#MAX_VALUE}。若按默认长度落成 {@code VARCHAR(255)}，超过 255
+     * 字符的数据会在写入 PostgreSQL 时被截断。这里保留无界语义，映射为 {@code TEXT}。
+     */
+    @Override
+    public ColumnMeta toTargetColumnType(ColumnMeta columnMeta, String sourceDbType) {
+        ColumnMeta target = toTargetColumnType(columnMeta);
+        if (columnMeta == null || sourceDbType == null || !"duckdb".equalsIgnoreCase(sourceDbType.trim())) {
+            return target;
+        }
+        String baseType = columnMeta.getType() == null
+            ? ""
+            : DatabaseConverter.stripTypeParameters(columnMeta.getType().toUpperCase(Locale.ROOT));
+        if (("VARCHAR".equals(baseType) || "CHAR".equals(baseType)) && (columnMeta.getLength() <= 0 || columnMeta.getLength() > 16383)) {
+            target.setType(PostgresType.TEXT.name());
+            target.setLength(0);
+        }
+        return target;
+    }
+
+    /**
      * PostgreSQL 的 BOOLEAN / BIT / JSONB 列不接受驱动按 VARCHAR/INTEGER 推断的参数类型，
      * 需要以 {@link Types#OTHER}（未指定类型）下发文本，由服务端按目标列类型解析。
      */

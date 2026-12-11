@@ -100,6 +100,10 @@ public class OracleConverter implements TypeConverter {
         commonDataType2ColumnType.put(AllDataType.TIMESTAMP.name(), OracleType.TIMESTAMP.name());
         commonDataType2ColumnType.put(AllDataType.TIMESTAMPTZ.name(), OracleType.TIMESTAMP_WITH_TIME_ZONE.name());
         commonDataType2ColumnType.put(AllDataType.TIMESTAMP_WITH_TIME_ZONE.name(), OracleType.TIMESTAMP_WITH_TIME_ZONE.name());
+        commonDataType2ColumnType.put(
+            AllDataType.TIMESTAMP_WITH_LOCAL_TIME_ZONE.name(),
+            OracleType.TIMESTAMP_WITH_LOCAL_TZ.name()
+        );
 
         commonDataType2ColumnType.put(AllDataType.INTERVAL.name(), OracleType.VARCHAR2.name());
         // 其他类型
@@ -110,7 +114,18 @@ public class OracleConverter implements TypeConverter {
 
     public ColumnMeta toTargetColumnType(ColumnMeta columnMeta) {
         String upperType = columnMeta.getType().toUpperCase();
-        String type = commonDataType2ColumnType.get(upperType);
+        // DuckDB 等驱动返回的类型名会带精度，如 DECIMAL(18,4)、TIMESTAMP(6)；
+        // 查表前先去掉参数，否则会落入 unknown 分支退化成 VARCHAR2。
+        // 但带时区的类型不能简单截断，否则会丢掉 WITH TIME ZONE 语义。
+        String baseType;
+        if (upperType.contains("WITH LOCAL TIME ZONE")) {
+            baseType = "TIMESTAMP_WITH_LOCAL_TIME_ZONE";
+        } else if (upperType.contains("WITH TIME ZONE")) {
+            baseType = "TIMESTAMP_WITH_TIME_ZONE";
+        } else {
+            baseType = DatabaseConverter.stripTypeParameters(upperType);
+        }
+        String type = commonDataType2ColumnType.get(baseType);
         if (type == null) {
             System.out.println("oracle not found type:" + upperType);
             type = OracleType.VARCHAR2.name();

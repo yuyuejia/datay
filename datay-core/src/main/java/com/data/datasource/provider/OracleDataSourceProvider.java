@@ -6,6 +6,7 @@ import com.data.datasource.provider.jdbc.JdbcMetadata;
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.DBType;
 import com.data.metadata.TableMeta;
+import java.lang.reflect.Method;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -89,7 +90,38 @@ public class OracleDataSourceProvider extends JdbcDataSourceProvider {
         if (value instanceof java.sql.Clob) {
             return clobToString((java.sql.Clob) value);
         }
+        if (value != null && value.getClass().getName().startsWith("oracle.sql.")) {
+            // oracle.sql.TIMESTAMP / DATE 等专有 Datum 直接参与 JSON 序列化会变成二进制，
+            // 写入 MySQL 等目标库时被当作字节串，报 Incorrect datetime value。
+            // 统一转成标准 java.sql.Timestamp，保证跨库写入和比对拿到可读时间。
+            Object normalized = oracleDatumToTimestamp(value);
+            if (normalized != null) {
+                return normalized;
+            }
+        }
         return value;
+    }
+
+    private static Object oracleDatumToTimestamp(Object value) {
+        try {
+            Method timestampValue = value.getClass().getMethod("timestampValue");
+            Object timestamp = timestampValue.invoke(value);
+            if (timestamp instanceof java.sql.Timestamp) {
+                return timestamp;
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // 继续尝试 stringValue
+        }
+        try {
+            Method stringValue = value.getClass().getMethod("stringValue");
+            Object text = stringValue.invoke(value);
+            if (text instanceof String) {
+                return text;
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // 保持原值
+        }
+        return null;
     }
 
     private static String clobToString(java.sql.Clob clob) {
