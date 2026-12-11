@@ -754,13 +754,26 @@ public class DBUtils {
         if (value instanceof java.time.ZonedDateTime) {
             return ((java.time.ZonedDateTime) value).toOffsetDateTime();
         }
+        if (value instanceof LocalDateTime) {
+            // pgoutput 下发的 timestamptz 是 UTC 墙上时间，解码后为无时区 LocalDateTime，
+            // 写入 TIMESTAMP WITH TIME ZONE 目标列时按 UTC 还原，避免回退成字符串导致类型不匹配。
+            return ((LocalDateTime) value).atOffset(ZoneOffset.UTC);
+        }
         if (value instanceof java.sql.Timestamp) {
             return ((java.sql.Timestamp) value).toInstant().atOffset(ZoneOffset.UTC);
+        }
+        if (value instanceof java.util.Date) {
+            return ((java.util.Date) value).toInstant().atOffset(ZoneOffset.UTC);
         }
         String text = value.toString().trim();
         // 兼容 "2026-10-24 12:34:56.1234567 +08:00" 这类带空格的表示
         text = text.replaceFirst(" ", "T").replaceAll("\\s+(?=[+-]\\d{2}:?\\d{2}$)", "");
-        return OffsetDateTime.parse(text);
+        try {
+            return OffsetDateTime.parse(text);
+        } catch (Exception ignored) {
+            // 无偏移的日期时间同样按 UTC 处理
+            return parseDateTime(text).atOffset(ZoneOffset.UTC);
+        }
     }
 
     /**
@@ -780,6 +793,16 @@ public class DBUtils {
             value = byteBufferToByteArray((java.nio.ByteBuffer) value);
         }
         String type = fieldType == null ? "" : fieldType.toUpperCase().trim();
+        // CDC（如 pgoutput 的 timestamptz）解码后是无时区的 UTC 墙上时间，绑定到带时区
+        // 目标列时必须显式补上 UTC 偏移，否则 DuckDB 等驱动会按会话时区解释，产生整体偏移。
+        if ("TIMESTAMPTZ".equals(type) || type.contains("WITH TIME ZONE")) {
+            if (value instanceof LocalDateTime) {
+                return ((LocalDateTime) value).atOffset(ZoneOffset.UTC);
+            }
+            if (value instanceof LocalDate) {
+                return ((LocalDate) value).atStartOfDay().atOffset(ZoneOffset.UTC);
+            }
+        }
         if ("BIT".equals(type)) {
             return toBitValue(value);
         }

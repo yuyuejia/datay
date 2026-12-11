@@ -52,7 +52,7 @@ public class PostgresCdcDataTypesToDuckDBTest {
         { "c_date", "cast(c_date as varchar)", "cast(c_date as varchar)" },
         { "c_time", "cast(c_time as varchar)", "cast(c_time as varchar)" },
         { "c_timestamp", "to_char(c_timestamp, 'YYYY-MM-DD HH24:MI:SS')", "cast(c_timestamp as varchar)" },
-        { "c_timestamptz", "to_char(c_timestamptz, 'YYYY-MM-DD HH24:MI:SS')", "cast(c_timestamptz as varchar)" },
+        { "c_timestamptz", "to_char(c_timestamptz at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS')", "cast(c_timestamptz at time zone 'UTC' as varchar)" },
         { "c_bool", "cast(c_bool as varchar)", "cast(c_bool as varchar)" },
         { "c_uuid", "cast(c_uuid as varchar)", "cast(c_uuid as varchar)" },
         { "c_jsonb", "cast(c_jsonb as varchar)", "cast(c_jsonb as varchar)" },
@@ -153,7 +153,7 @@ public class PostgresCdcDataTypesToDuckDBTest {
     }
 
     private void assertTargetTypes() throws Exception {
-        assertTargetType("c_int", "BIGINT");
+        assertTargetType("c_int", "INTEGER");
         assertTargetType("c_bigint", "BIGINT");
         assertTargetType("c_double", "DOUBLE");
         assertTargetType("c_numeric", "DECIMAL");
@@ -162,7 +162,7 @@ public class PostgresCdcDataTypesToDuckDBTest {
         assertTargetType("c_time", "TIME");
         assertTargetType("c_timestamp", "TIMESTAMP");
         assertTargetType("c_bool", "BOOLEAN");
-        assertTargetType("c_uuid", "VARCHAR");
+        assertTargetType("c_uuid", "UUID");
         assertTargetType("c_jsonb", "VARCHAR");
     }
 

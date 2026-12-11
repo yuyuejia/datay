@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -380,7 +381,10 @@ public class PgOutputDecoder {
     private static LocalDateTime parseOffsetDateTime(String text) {
         String normalized = normalizeOffset(text.trim().replace(' ', 'T'));
         try {
-            return OffsetDateTime.parse(normalized).toLocalDateTime();
+            // pgoutput 的 timestamptz 文本可能带会话时区偏移（如 +08:00）。这里统一换算为
+            // UTC 墙上时间，保留原始时刻；写入 TIMESTAMPTZ 目标列时再按 UTC 还原，
+            // 若直接取 toLocalDateTime() 会丢失偏移，导致同步后时间整体偏移。
+            return OffsetDateTime.parse(normalized).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
         } catch (Exception e) {
             return LocalDateTime.parse(stripTimeZone(normalized));
         }
