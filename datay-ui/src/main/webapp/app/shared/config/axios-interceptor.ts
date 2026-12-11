@@ -38,7 +38,11 @@ const onRequestSuccess = config => {
     config.headers.Authorization = `Bearer ${token}`;
   }
   config.timeout = TIMEOUT;
-  config.url = `${SERVER_API_URL}${config.url}`;
+  const url = config.url ?? '';
+  const hasSchemeOrHost = /^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//');
+  if (!hasSchemeOrHost && !url.startsWith('/')) {
+    config.url = `${SERVER_API_URL}${url}`;
+  }
   return config;
 };
 const setupAxiosInterceptors = (onUnauthenticated, onServerError) => {

@@ -27,6 +27,24 @@ describe('Axios interceptor', () => {
     expect(result.url.indexOf(SERVER_API_URL)).toBeGreaterThan(-1);
   });
 
+  it('should not double-prefix an absolute path', () => {
+    const result = setupAxiosConfig.onRequestSuccess({ url: '/api/features', headers: {} });
+
+    expect(result.url).toBe('/api/features');
+  });
+
+  it('should prefix a relative api path', () => {
+    const result = setupAxiosConfig.onRequestSuccess({ url: 'api/features', headers: {} });
+
+    expect(result.url).toBe('/api/features');
+  });
+
+  it('should leave an absolute url untouched', () => {
+    const result = setupAxiosConfig.onRequestSuccess({ url: 'https://example.com/api/x', headers: {} });
+
+    expect(result.url).toBe('https://example.com/api/x');
+  });
+
   it('should not attach a stale bearer to the login endpoint', () => {
     localStorage.setItem('jhi-authenticationToken', 'expired-auth');
     const result = setupAxiosConfig.onRequestSuccess({ url: 'api/authenticate', headers: {} });
