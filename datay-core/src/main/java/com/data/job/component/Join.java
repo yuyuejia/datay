@@ -19,11 +19,17 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Join 组件 - 支持配置多表关联并生成 DuckDB SQL，将结果输出到结果集表中。
@@ -58,6 +64,13 @@ public class Join extends FlowComponent {
     private static final String DEFAULT_OUTPUT_TABLE = "join_result";
     private static final String DUCKDB_SCHEMA = "main";
     private static final int FETCH_SIZE = 10000;
+
+    private static final Pattern AS_ALIAS_PATTERN = Pattern.compile(
+        "(?is)^(.+?)\\s+AS\\s+(\"[^\"]+\"|`[^`]+`|[^\\s,()]+)$");
+    private static final Pattern IMPLICIT_ALIAS_PATTERN = Pattern.compile(
+        "(?is)^(.+?)\\s+(\"[^\"]+\"|`[^`]+`|[^\\s,()]+)$");
+    private static final Pattern PLAIN_COLUMN_PATTERN = Pattern.compile(
+        "^[^\\s(),+\\-*/%=<>!|&^~]+(\\.[^\\s(),+\\-*/%=<>!|&^~]+)*$");
 
     // 结果集输出表名
     private String outputTable;
@@ -265,6 +278,9 @@ public class Join extends FlowComponent {
             try (ResultSet rs = stmt.executeQuery(query)) {
                 TableMeta outputMeta = DBUtils.getTableMetaFromResultSet(rs.getMetaData());
                 DBUtils.fillCharacterColumnLengths(outputMeta, tableMetaMap.values());
+                // 结果集列名可能被 AS 改写。字段名回填只能处理“输出名恰好等于源字段名”的情况，
+                // 这里再按 selectColumns / * 的列来源精确回填一次，避免改名字段退化成 LONGTEXT。
+                applySourceColumnLengths(outputMeta, resolveOutputColumnSources());
                 outputMeta.setDbType("duckdb");
                 outputMeta.setSchema(DUCKDB_SCHEMA);
                 outputMeta.setTable(resolveOutputTable());
@@ -292,6 +308,286 @@ public class Join extends FlowComponent {
                 logInfo("Join 结果共 " + total + " 条记录，分 " + batchIndex + " 批次发送下游");
             }
         }
+    }
+
+    /**
+     * 解析 Join 输出字段到上游字段的对应关系。
+     * <p>
+     * DuckDB 结果集元数据对 {@code VARCHAR} 不返回真实长度，且 {@code AS} 改名后无法再按
+     * 输出字段名从上游元数据中找回。这里在生成 Join SQL 的同一层解析 selectColumns：
+     * 显式列按 {@code table.column} / {@code column} 解析；通配符按 DuckDB 的列顺序和
+     * 重名规则还原。无法解析的表达式（函数、算术、CAST 等）不加入映射，继续走按名称
+     * 回填的兜底逻辑。
+     */
+    private Map<String, ColumnMeta> resolveOutputColumnSources() {
+        String select = selectColumns == null ? "" : selectColumns.trim();
+        if (select.isEmpty() || "*".equals(select)) {
+            return resolveStarColumnSources();
+        }
+        Map<String, ColumnMeta> result = new LinkedHashMap<>();
+        Set<String> usedNames = new HashSet<>();
+        for (String item : splitSelectItems(select)) {
+            SelectColumn selectColumn = parseSelectColumn(item);
+            if (selectColumn == null) {
+                continue;
+            }
+            // DuckDB 对重复输出列名会自动追加 _1、_2，这里同步去重，避免第二个同名列取不到长度。
+            String outputName = uniqueColumnName(selectColumn.outputName, usedNames);
+            if (selectColumn.column == null) {
+                continue;
+            }
+            ColumnMeta source = findSourceColumn(selectColumn.table, selectColumn.column);
+            if (source != null) {
+                result.put(outputName, source);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 还原 {@code SELECT *} 的输出列顺序：主表字段在前，关联表字段按配置顺序追加；
+     * 重名字段按 DuckDB 规则追加 {@code _1}、{@code _2} 后缀。
+     */
+    private Map<String, ColumnMeta> resolveStarColumnSources() {
+        Map<String, ColumnMeta> result = new LinkedHashMap<>();
+        Set<String> usedNames = new HashSet<>();
+        List<TableMeta> sources = new ArrayList<>();
+        TableMeta from = findSourceTable(fromTable);
+        if (from != null) {
+            sources.add(from);
+        }
+        for (Object item : resolveJoins()) {
+            JSONObject join = toJsonObject(item);
+            String table = join.getString("table");
+            if (table == null || table.trim().isEmpty()) {
+                continue;
+            }
+            TableMeta source = findSourceTable(table);
+            if (source != null) {
+                sources.add(source);
+            }
+        }
+        for (TableMeta source : sources) {
+            for (ColumnMeta column : source.columns()) {
+                String outputName = uniqueColumnName(column.getName(), usedNames);
+                result.put(outputName, column);
+            }
+        }
+        return result;
+    }
+
+    private String uniqueColumnName(String name, Set<String> usedNames) {
+        String base = name == null ? "" : name;
+        String candidate = base;
+        int suffix = 1;
+        while (!usedNames.add(candidate.toLowerCase(Locale.ROOT))) {
+            candidate = base + "_" + suffix++;
+        }
+        return candidate;
+    }
+
+    /**
+     * 按逗号拆分 select 列表，忽略括号和引号内的逗号。
+     */
+    private List<String> splitSelectItems(String select) {
+        List<String> items = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        int depth = 0;
+        char quote = 0;
+        for (int i = 0; i < select.length(); i++) {
+            char c = select.charAt(i);
+            if (quote != 0) {
+                current.append(c);
+                if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '\'' || c == '"' || c == '`') {
+                quote = c;
+                current.append(c);
+                continue;
+            }
+            if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth = Math.max(0, depth - 1);
+            }
+            if (c == ',' && depth == 0) {
+                addSelectItem(items, current);
+                current.setLength(0);
+                continue;
+            }
+            current.append(c);
+        }
+        addSelectItem(items, current);
+        return items;
+    }
+
+    private void addSelectItem(List<String> items, StringBuilder current) {
+        String item = current.toString().trim();
+        if (!item.isEmpty()) {
+            items.add(item);
+        }
+    }
+
+    /**
+     * 解析单个 select 项。无法识别为普通列引用的表达式也会保留输出名（用于重名去重），
+     * 但 column 为 null，不会参与长度回填。
+     */
+    private SelectColumn parseSelectColumn(String item) {
+        if (item == null || item.trim().isEmpty()) {
+            return null;
+        }
+        String text = item.trim();
+        String expression = text;
+        String alias = null;
+        Matcher asMatcher = AS_ALIAS_PATTERN.matcher(text);
+        if (asMatcher.matches()) {
+            expression = asMatcher.group(1).trim();
+            alias = asMatcher.group(2);
+        } else {
+            Matcher implicitMatcher = IMPLICIT_ALIAS_PATTERN.matcher(text);
+            if (implicitMatcher.matches() && isPlainColumnReference(implicitMatcher.group(1))) {
+                expression = implicitMatcher.group(1).trim();
+                alias = implicitMatcher.group(2);
+            }
+        }
+        String outputName = alias == null ? deriveOutputName(expression) : unquoteIdentifier(alias);
+        if (outputName.isEmpty()) {
+            return null;
+        }
+        String columnRef = unquoteIdentifier(expression);
+        String table = null;
+        String column = null;
+        if (isPlainColumnReference(columnRef)) {
+            String[] parts = columnRef.split("\\.");
+            if (parts.length > 0) {
+                column = parts[parts.length - 1].trim();
+                table = parts.length >= 2 ? parts[parts.length - 2].trim() : null;
+            }
+        }
+        return new SelectColumn(outputName, table, column);
+    }
+
+    /**
+     * 推断未写别名时的输出列名。普通列取最后一段；复杂表达式保留原文，仅用于重名去重。
+     */
+    private String deriveOutputName(String expression) {
+        String text = expression == null ? "" : expression.trim();
+        String columnRef = unquoteIdentifier(text);
+        if (isPlainColumnReference(columnRef)) {
+            String[] parts = columnRef.split("\\.");
+            return parts[parts.length - 1].trim();
+        }
+        return text;
+    }
+
+    private boolean isPlainColumnReference(String expression) {
+        if (expression == null) {
+            return false;
+        }
+        String text = unquoteIdentifier(expression.trim());
+        return !text.isEmpty() && PLAIN_COLUMN_PATTERN.matcher(text).matches();
+    }
+
+    private String unquoteIdentifier(String identifier) {
+        if (identifier == null) {
+            return "";
+        }
+        return identifier.replace("\"", "").replace("`", "").trim();
+    }
+
+    private ColumnMeta findSourceColumn(String tableName, String columnName) {
+        if (columnName == null || columnName.trim().isEmpty()) {
+            return null;
+        }
+        if (tableName != null && !tableName.trim().isEmpty()) {
+            TableMeta table = findSourceTable(tableName);
+            return findColumn(table, columnName);
+        }
+        // 未限定表名时优先主表；否则在全量上游表中查找。
+        ColumnMeta fromColumn = findColumn(findSourceTable(fromTable), columnName);
+        if (fromColumn != null) {
+            return fromColumn;
+        }
+        for (TableMeta source : tableMetaMap.values()) {
+            ColumnMeta column = findColumn(source, columnName);
+            if (column != null) {
+                return column;
+            }
+        }
+        return null;
+    }
+
+    private TableMeta findSourceTable(String tableName) {
+        if (tableName == null || tableName.trim().isEmpty()) {
+            return null;
+        }
+        String simple = simpleName(unquoteIdentifier(tableName.trim())).toLowerCase(Locale.ROOT);
+        for (Map.Entry<String, TableMeta> entry : tableMetaMap.entrySet()) {
+            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(simple)) {
+                return entry.getValue();
+            }
+        }
+        for (TableMeta source : tableMetaMap.values()) {
+            if (source == null || source.getTable() == null) {
+                continue;
+            }
+            if (simpleName(source.getTable()).equalsIgnoreCase(simple)) {
+                return source;
+            }
+        }
+        return null;
+    }
+
+    private ColumnMeta findColumn(TableMeta table, String columnName) {
+        if (table == null || columnName == null) {
+            return null;
+        }
+        String target = unquoteIdentifier(columnName);
+        for (ColumnMeta column : table.columns()) {
+            if (column.getName() != null && column.getName().equalsIgnoreCase(target)) {
+                return column;
+            }
+        }
+        return null;
+    }
+
+    private void applySourceColumnLengths(TableMeta outputMeta, Map<String, ColumnMeta> sources) {
+        if (outputMeta == null || sources == null || sources.isEmpty()) {
+            return;
+        }
+        for (ColumnMeta target : outputMeta.columns()) {
+            if (!isCharacterColumn(target)) {
+                continue;
+            }
+            ColumnMeta source = sources.get(target.getName());
+            if (source == null) {
+                for (Map.Entry<String, ColumnMeta> entry : sources.entrySet()) {
+                    if (entry.getKey().equalsIgnoreCase(target.getName())) {
+                        source = entry.getValue();
+                        break;
+                    }
+                }
+            }
+            if (source == null || !isCharacterColumn(source)) {
+                continue;
+            }
+            int length = source.getLength() > 0 ? source.getLength() : source.getPrecision();
+            if (length > 0 && length < Integer.MAX_VALUE) {
+                target.setLength(length);
+                target.setPrecision(length);
+            }
+        }
+    }
+
+    private boolean isCharacterColumn(ColumnMeta column) {
+        if (column == null || column.getType() == null) {
+            return false;
+        }
+        String type = column.getType().trim().toUpperCase(Locale.ROOT);
+        return type.startsWith("VARCHAR") || type.contains("CHAR");
     }
 
     private void writeResultBatch(TableMeta outputMeta, JSONArray batch, int batchIndex, boolean isLastBatch) {
@@ -467,5 +763,20 @@ public class Join extends FlowComponent {
 
     public void setJoins(Object joins) {
         this.joins = joins;
+    }
+
+    /**
+     * 单个 select 项解析结果。
+     */
+    private static final class SelectColumn {
+        private final String outputName;
+        private final String table;
+        private final String column;
+
+        private SelectColumn(String outputName, String table, String column) {
+            this.outputName = outputName;
+            this.table = table;
+            this.column = column;
+        }
     }
 }
