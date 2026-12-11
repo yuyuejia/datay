@@ -19,7 +19,11 @@
       </div>
     </div>
     <el-form-item label="请求URL">
-      <el-input id="url" name="url" v-model="formData.url" placeholder="请输入HTTP请求URL" required />
+      <el-input id="url" name="url" v-model="formData.url" placeholder="如 https://api.example.com/items/${id}" required />
+      <div class="form-tip">
+        URL 支持动态参数：${字段名} 取当前行或 FlowFile 属性，${attr:属性名} 强制取 FlowFile 属性，#{NOW - 1d, yyyy-MM-dd}
+        为时间表达式；分页时还支持 ${pageNo}、${pageSize}。引用行字段时会按行逐条请求。
+      </div>
     </el-form-item>
     <el-form-item label="请求方法">
       <el-select v-model="formData.method">
@@ -35,7 +39,14 @@
       <el-input-number :controls="false" id="timeout" name="timeout" v-model="formData.timeout" :min="1000" />
     </el-form-item>
     <el-form-item v-if="hasBody" label="请求体">
-      <el-input type="textarea" id="body" name="body" v-model="formData.body" :rows="4" placeholder="请输入JSON格式的请求体" />
+      <el-input
+        type="textarea"
+        id="body"
+        name="body"
+        v-model="formData.body"
+        :rows="4"
+        placeholder="请输入JSON格式的请求体，支持 ${字段名} 动态参数"
+      />
     </el-form-item>
     <el-form-item label="请求头">
       <el-input
@@ -44,7 +55,7 @@
         name="headers"
         v-model="formData.headersText"
         :rows="3"
-        placeholder='JSON格式，如: {"Authorization": "Bearer token"}'
+        placeholder='JSON格式，如: {"Authorization": "Bearer ${token}"}'
       />
     </el-form-item>
     <el-form-item label="数据路径">

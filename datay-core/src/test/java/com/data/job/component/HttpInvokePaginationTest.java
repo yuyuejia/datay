@@ -35,6 +35,7 @@ public class HttpInvokePaginationTest {
     private final AtomicInteger requestCount = new AtomicInteger();
     private final List<Integer> requestedPages = new ArrayList<>();
     private final List<JSONObject> requestBodies = new ArrayList<>();
+    private final List<String> requestedQueries = new ArrayList<>();
     private int totalRows = 7;
 
     @BeforeEach
@@ -113,6 +114,31 @@ public class HttpInvokePaginationTest {
         }
     }
 
+    @Test
+    @Timeout(60000)
+    public void shouldResolveInputRowFieldsInPaginatedUrlAndBody() throws Exception {
+        HttpInvoke component = newComponent();
+        component.setUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/query?tenant=${tenant}");
+        component.setBody("{\"tenant\":\"${tenant}\",\"page_no\":${pageNo},\"page_size\":${pageSize}}");
+
+        JSONObject params = new JSONObject();
+        params.put("tenant", "acme");
+        FlowFile input = new FlowFile();
+        input.setJsonObject(params);
+
+        component.execute(input);
+
+        assertEquals(3, requestCount.get());
+        assertEquals(List.of(1, 2, 3), requestedPages);
+        assertEquals(3, requestedQueries.size());
+        for (String query : requestedQueries) {
+            assertEquals("tenant=acme", query);
+        }
+        for (JSONObject body : requestBodies) {
+            assertEquals("acme", body.getString("tenant"));
+        }
+    }
+
     private HttpInvoke newComponent() {
         HttpInvoke component = new HttpInvoke();
         ExecutionContext context = new ExecutionContext();
@@ -174,6 +200,7 @@ public class HttpInvokePaginationTest {
         requestCount.incrementAndGet();
         requestedPages.add(pageNo);
         requestBodies.add(request);
+        requestedQueries.add(exchange.getRequestURI().getQuery());
 
         int total = totalRows;
         int start = (pageNo - 1) * pageSize;

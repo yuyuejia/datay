@@ -244,6 +244,8 @@ DataY 用四组写法分别处理：
 | `${authToken}` | `Bearer ${authToken}` | 上游属性 | 每次请求 |
 | `${FLOW_FILE_DATA}` | `Bearer ${FLOW_FILE_DATA}` | 上游数据体 | 非分页场景 |
 
+> URL、Header、Body 都支持 `${字段名}`。如果上游是多行数据（JSON 数组）且模板中引用了行字段，DataY 会按行逐条发起请求；如果只引用 FlowFile 属性或 `${attr:属性名}`，则仍然只发一次请求。
+
 ### 1. 时间参数：让日期自己往前走
 
 最常用的是“昨天”：

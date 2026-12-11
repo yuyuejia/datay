@@ -3,6 +3,8 @@ package com.data.job.component;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONPath;
+import com.data.expression.ParameterInfo;
+import com.data.expression.ParameterType;
 import com.data.expression.ParameterUtil;
 import com.data.job.ComponentRegister;
 import com.data.job.DebugLimitReachedException;
@@ -21,19 +23,21 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
  * HttpInvoke组件 - 调用外部HTTP接口并获取数据，向下游传递数据
  * 支持GET/POST请求，可配置URL、Header、Body等参数
+ * URL、Header、Body 均支持动态参数，可按上游数据行逐行发起请求
  * 支持JSON响应数据解析，可提取JSON属性生成FlowFile
  */
 @ComponentRegister(
     value = "HttpInvoke",
     name = "HTTP调用",
     group = "数据输入",
-    desc = "调用外部 HTTP 接口获取数据，支持 GET/POST、Header、Body 配置及 JSON 响应解析。",
+    desc = "调用外部 HTTP 接口获取数据，支持 GET/POST、URL/Header/Body 动态参数、按行请求及 JSON 响应解析。",
     order = 60
 )
 public class HttpInvoke extends FlowComponent {
@@ -122,14 +126,134 @@ public class HttpInvoke extends FlowComponent {
 
     /**
      * 单次请求模式：调用一次接口并向下游传递响应数据。
+     *
+     * <p>如果上游是多行数据，且 URL / Header / Body 引用了当前行字段，则按行发起请求；
+     * 否则保持一次请求，仅使用 FlowFile 属性与内置参数。</p>
      */
     private void executeSingle(FlowFile flowFile) throws IOException {
-        Request request = buildHttpRequest(flowFile);
+        JSONArray records = flowFile.getJsonArray();
+        if (records != null && !records.isEmpty() && shouldProcessPerRow(records)) {
+            executePerRow(flowFile, records);
+            return;
+        }
+
+        Map<String, Object> variables = null;
+        JSONObject single = flowFile.getJsonObject();
+        if (single != null) {
+            variables = buildRowVariables(single);
+        }
+
+        Request request = buildHttpRequest(flowFile, this.body, variables);
         FlowFile resultFlowFile;
         try (Response response = executeHttpRequest(request)) {
             resultFlowFile = processHttpResponse(response, flowFile);
         }
+        resultFlowFile.setAttribute("_httpUrl", request.url().toString());
         writeRecords(resultFlowFile);
+    }
+
+    /**
+     * 按行发起请求：每行响应作为独立 FlowFile 下发，避免大量结果堆积在内存中。
+     */
+    private void executePerRow(FlowFile flowFile, JSONArray records) throws IOException {
+        for (int i = 0; i < records.size(); i++) {
+            Object row = records.get(i);
+            Map<String, Object> variables = buildRowVariables(row);
+            Request request = buildHttpRequest(flowFile, this.body, variables);
+            FlowFile resultFlowFile;
+            try (Response response = executeHttpRequest(request)) {
+                resultFlowFile = processHttpResponse(response, flowFile);
+            }
+            resultFlowFile.setAttribute("_httpUrl", request.url().toString());
+            resultFlowFile.setAttribute("_httpRowIndex", i + 1);
+            writeRecords(resultFlowFile);
+        }
+        logInfo("HttpInvoke按行调用完成，共 " + records.size() + " 行");
+    }
+
+    /**
+     * 判断多行数据是否需要按行发起请求：URL、请求头或请求体中引用了行字段时才拆分，
+     * 仅引用 FlowFile 属性或内置参数的场景仍保持一次请求。
+     */
+    private boolean shouldProcessPerRow(JSONArray records) {
+        Object first = records.get(0);
+        if (!(first instanceof JSONObject)) {
+            return false;
+        }
+        JSONObject row = (JSONObject) first;
+        if (referencesRowField(this.url, row) || referencesRowField(this.body, row)) {
+            return true;
+        }
+        if (headers != null) {
+            for (String value : headers.values()) {
+                if (referencesRowField(value, row)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 判断模板中是否存在可被当前行字段解析的 {@code ${字段名}} 参数。
+     * {@code ${attr:属性名}} 明确指向 FlowFile 属性，不触发行级拆分。
+     */
+    private boolean referencesRowField(String template, JSONObject row) {
+        if (template == null || template.trim().isEmpty() || row == null) {
+            return false;
+        }
+        List<ParameterInfo> parameters;
+        try {
+            parameters = ParameterUtil.parseParameters(template);
+        } catch (Exception e) {
+            return false;
+        }
+        for (ParameterInfo parameter : parameters) {
+            if (parameter.getType() == ParameterType.DOLLAR_CURLY && rowContainsField(row, parameter.getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 判断当前行是否包含指定字段，支持 {@code user.id} 这样的嵌套路径。
+     */
+    private boolean rowContainsField(JSONObject row, String name) {
+        if (name == null || name.isEmpty()) {
+            return false;
+        }
+        if (row.containsKey(name)) {
+            return true;
+        }
+        if (!name.contains(".")) {
+            return false;
+        }
+        Object current = row;
+        for (String part : name.split("\\.")) {
+            if (!(current instanceof Map)) {
+                return false;
+            }
+            Map<?, ?> map = (Map<?, ?>) current;
+            if (!map.containsKey(part)) {
+                return false;
+            }
+            current = map.get(part);
+        }
+        return true;
+    }
+
+    /**
+     * 构造当前行变量：行字段优先，同时提供 {@code FLOW_FILE_DATA} / {@code ROW_DATA} 指向当前行。
+     */
+    private Map<String, Object> buildRowVariables(Object row) {
+        Map<String, Object> variables = new HashMap<>();
+        if (row instanceof JSONObject) {
+            variables.putAll((JSONObject) row);
+        }
+        variables.put("FLOW_FILE_DATA", row);
+        variables.put("ROW_DATA", row);
+        return variables;
     }
 
     /**
@@ -144,8 +268,19 @@ public class HttpInvoke extends FlowComponent {
         int maxPageCount = maxPages > 0 ? maxPages : 1000;
         int fetchedPages = 0;
         long fetchedRows = 0L;
+        // 单条 JSON 对象可作为当前行变量用于 URL / Header / Body；多行数据在分页模式下不拆分
+        Map<String, Object> variables = null;
+        JSONObject single = flowFile.getJsonObject();
+        if (single != null) {
+            variables = buildRowVariables(single);
+            // 分页参数由 pageFlowFile 属性提供，避免被输入对象中的同名字段覆盖
+            variables.remove("pageNo");
+            variables.remove("pageSize");
+            variables.remove("_pageNo");
+            variables.remove("_pageSize");
+        }
         // 时间等非分页参数在本次任务开始时统一求值，保证所有分页使用同一时间范围
-        String baseBody = ParameterUtil.replaceParameters(this.body, flowFile, null, getContext());
+        String baseBody = ParameterUtil.replaceParameters(this.body, flowFile, variables, getContext());
 
         while (fetchedPages < maxPageCount) {
             if (fetchedPages > 0 && requestInterval > 0) {
@@ -160,13 +295,14 @@ public class HttpInvoke extends FlowComponent {
             pageFlowFile.setAttribute("_pageSize", currentPageSize);
 
             String pageBody = buildPageBody(baseBody, pageNo, currentPageSize);
-            Request request = buildHttpRequest(pageFlowFile, pageBody);
+            Request request = buildHttpRequest(pageFlowFile, pageBody, variables);
             String responseBody;
             try (Response response = executeHttpRequest(request)) {
                 responseBody = response.body() != null ? response.body().string() : null;
             }
 
             FlowFile resultFlowFile = processHttpResponse(responseBody, pageFlowFile);
+            resultFlowFile.setAttribute("_httpUrl", request.url().toString());
             JSONArray rows = resultFlowFile.getJsonArray();
             if (rows == null) {
                 logWarn("分页模式未从响应中解析到数据数组，请检查 dataPath / jsonPath 配置，已停止分页；响应内容: " + abbreviate(responseBody));
@@ -274,32 +410,32 @@ public class HttpInvoke extends FlowComponent {
     }
 
     /**
-     * 构建HTTP请求
+     * 构建HTTP请求，支持按当前行变量替换 URL、Header 与 Body 中的动态参数。
      */
-    private Request buildHttpRequest(FlowFile flowFile) {
-        return buildHttpRequest(flowFile, this.body);
-    }
-
-    /**
-     * 构建HTTP请求，允许分页模式下传入当前页的请求体。
-     */
-    private Request buildHttpRequest(FlowFile flowFile, String bodyTemplate) {
+    private Request buildHttpRequest(FlowFile flowFile, String bodyTemplate, Map<String, Object> variables) {
         Request.Builder requestBuilder = new Request.Builder();
 
-        // 设置URL（支持从上游FlowFile动态获取参数）
-        String finalUrl = ParameterUtil.replaceParameters(this.url, flowFile, null, getContext());
+        // 设置URL（支持当前行字段、上游 FlowFile 属性与内置参数）
+        ParameterUtil.ReplacementResult urlResult =
+            ParameterUtil.replaceParametersStrict(this.url, flowFile, variables, getContext());
+        if (urlResult.hasUnresolved()) {
+            throw new IllegalArgumentException(
+                "HTTP请求URL存在未解析的动态参数: " + urlResult.getUnresolvedParameters() + "，URL: " + this.url
+            );
+        }
+        String finalUrl = urlResult.getText();
         logInfo("HttpInvoke组件执行请求: " + finalUrl);
         requestBuilder.url(finalUrl);
 
         // 设置请求头
-        setRequestHeaders(requestBuilder, flowFile);
+        setRequestHeaders(requestBuilder, flowFile, variables);
 
         // 设置请求方法和请求体
         String normalizedMethod = (method == null || method.trim().isEmpty()) ? "GET" : method.trim().toUpperCase();
         if ("GET".equals(normalizedMethod) || "HEAD".equals(normalizedMethod)) {
             requestBuilder.method(normalizedMethod, null);
         } else {
-            setRequestBody(requestBuilder, flowFile, normalizedMethod, bodyTemplate);
+            setRequestBody(requestBuilder, flowFile, normalizedMethod, bodyTemplate, variables);
         }
 
         return requestBuilder.build();
@@ -361,7 +497,7 @@ public class HttpInvoke extends FlowComponent {
     /**
      * 设置请求头
      */
-    private void setRequestHeaders(Request.Builder requestBuilder, FlowFile flowFile) {
+    private void setRequestHeaders(Request.Builder requestBuilder, FlowFile flowFile, Map<String, Object> variables) {
         // 设置默认的Content-Type
         requestBuilder.header("User-Agent", "DataY-HttpInvoke/1.0");
 
@@ -370,8 +506,8 @@ public class HttpInvoke extends FlowComponent {
             try {
                 for (Map.Entry<String, String> entry : headers.entrySet()) {
                     String headerValue = String.valueOf(entry.getValue());
-                    // 支持从FlowFile动态替换header值
-                    headerValue = ParameterUtil.replaceParameters(headerValue, flowFile, null, getContext());
+                    // 支持当前行字段、FlowFile 属性与内置参数
+                    headerValue = ParameterUtil.replaceParameters(headerValue, flowFile, variables, getContext());
                     requestBuilder.header(entry.getKey(), headerValue);
                 }
             } catch (Exception e) {
@@ -383,8 +519,14 @@ public class HttpInvoke extends FlowComponent {
     /**
      * 设置请求体
      */
-    private void setRequestBody(Request.Builder requestBuilder, FlowFile flowFile, String method, String bodyTemplate) {
-        String requestBody = ParameterUtil.replaceParameters(bodyTemplate, flowFile, null, getContext());
+    private void setRequestBody(
+        Request.Builder requestBuilder,
+        FlowFile flowFile,
+        String method,
+        String bodyTemplate,
+        Map<String, Object> variables
+    ) {
+        String requestBody = ParameterUtil.replaceParameters(bodyTemplate, flowFile, variables, getContext());
         if (requestBody != null && !requestBody.trim().isEmpty()) {
             RequestBody body = RequestBody.create(requestBody.getBytes(StandardCharsets.UTF_8));
             requestBuilder.method(method, body);
