@@ -8,7 +8,9 @@ import com.data.datafusion.web.rest.errors.BadRequestAlertException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -146,12 +148,31 @@ public class JobInstanceResource {
     @GetMapping("")
     public ResponseEntity<List<JobInstanceDTO>> getAllJobInstances(
         @org.springdoc.core.annotations.ParameterObject Pageable pageable,
-        @RequestParam(value = "status", required = false) String status
+        @RequestParam(value = "status", required = false) String status,
+        @RequestParam(value = "startTime", required = false) Long startTime,
+        @RequestParam(value = "endTime", required = false) Long endTime
     ) {
-        LOG.debug("REST request to get a page of JobInstances, status: {}", status);
-        Page<JobInstanceDTO> page = jobInstanceService.findAll(pageable, status);
+        LOG.debug(
+            "REST request to get a page of JobInstances, status: {}, startTime: {}, endTime: {}",
+            status,
+            startTime,
+            endTime
+        );
+        if (startTime != null && endTime != null && startTime > endTime) {
+            throw new BadRequestAlertException("开始时间不能晚于结束时间", ENTITY_NAME, "invalidTimeRange");
+        }
+        Page<JobInstanceDTO> page = jobInstanceService.findAll(
+            pageable,
+            status,
+            toZonedDateTime(startTime),
+            toZonedDateTime(endTime)
+        );
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
         return ResponseEntity.ok().headers(headers).body(page.getContent());
+    }
+
+    private static ZonedDateTime toZonedDateTime(Long epochMillis) {
+        return epochMillis == null ? null : Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault());
     }
 
     /**

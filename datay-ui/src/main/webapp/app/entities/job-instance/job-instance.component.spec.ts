@@ -261,6 +261,23 @@ describe('Component Tests', () => {
         expect(comp.jobInstances[0]).toEqual(expect.objectContaining({ id: 123 }));
       });
 
+      it('should pass the selected time range to retrieve', async () => {
+        // GIVEN
+        const start = new Date('2026-12-01T08:00:00');
+        const end = new Date('2026-12-02T20:00:00');
+        comp.timeRange = [start, end];
+
+        // WHEN
+        comp.page = 2;
+        await comp.$nextTick();
+
+        // THEN
+        expect(jobInstanceServiceStub.retrieve.lastCall.firstArg).toMatchObject({
+          startTime: start.getTime(),
+          endTime: end.getTime(),
+        });
+      });
+
       it('should calculate the sort attribute for a non-id attribute', async () => {
         // WHEN
         comp.propOrder = 'name';

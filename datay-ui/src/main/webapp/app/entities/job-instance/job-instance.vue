@@ -3,6 +3,18 @@
     <h2 id="page-heading" data-cy="JobInstanceHeading" class="d-flex align-items-center justify-content-between flex-wrap-nowrap">
       <span id="job-instance-heading">任务实例列表</span>
       <div class="d-flex align-items-center">
+        <el-date-picker
+          v-model="timeRange"
+          type="datetimerange"
+          range-separator="至"
+          start-placeholder="创建开始时间"
+          end-placeholder="创建结束时间"
+          clearable
+          unlink-panels
+          class="mr-2"
+          style="width: 380px"
+          @change="handleTimeRangeChange"
+        />
         <el-select
           v-model="statusFilter"
           placeholder="全部状态"

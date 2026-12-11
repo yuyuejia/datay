@@ -133,8 +133,12 @@ Generic styles
 
 .list-toolbar .el-input__wrapper,
 .list-toolbar .el-button {
-  height: 36px;
+  height: 32px;
   border-radius: 4px;
+}
+
+.list-toolbar .el-select__wrapper {
+  min-height: 32px;
 }
 
 .list-toolbar .el-input__wrapper {
@@ -155,7 +159,7 @@ Generic styles
 }
 
 .detail-toolbar .el-button {
-  height: 36px;
+  height: 32px;
   border-radius: 4px;
 }
 
@@ -476,12 +480,17 @@ ui bootstrap tweaks
 
 #page-heading .el-input__wrapper,
 #page-heading .el-button {
-  height: 36px;
+  height: 32px;
   border-radius: 4px;
 }
 
 #page-heading .el-input__wrapper {
   padding: 0 12px;
+}
+
+/* 与页头输入框、按钮、日期范围选择器保持统一高度。 */
+#page-heading .el-select__wrapper {
+  min-height: 32px;
 }
 
 #page-heading .el-input__prefix {
@@ -532,8 +541,12 @@ ui bootstrap tweaks
 
 .page-toolbar .el-input__wrapper,
 .page-toolbar .el-button {
-  height: 36px;
+  height: 32px;
   border-radius: 4px;
+}
+
+.page-toolbar .el-select__wrapper {
+  min-height: 32px;
 }
 
 .page-toolbar .el-input__wrapper {

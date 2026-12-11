@@ -29,6 +29,9 @@ export default defineComponent({
 
     const isFetching = ref(false);
 
+    // 时间范围过滤：按任务实例创建时间筛选，值为空表示不过滤
+    const timeRange = ref<[Date, Date] | null>(null);
+
     // 状态过滤：值为空表示不过滤
     const statusFilter = ref('');
     const statusOptions = [
@@ -151,6 +154,13 @@ export default defineComponent({
         };
         if (statusFilter.value) {
           paginationQuery.status = statusFilter.value;
+        }
+        if (timeRange.value && timeRange.value.length === 2) {
+          const [start, end] = timeRange.value;
+          if (start && end) {
+            paginationQuery.startTime = new Date(start).getTime();
+            paginationQuery.endTime = new Date(end).getTime();
+          }
         }
         const res = await jobInstanceService().retrieve(paginationQuery);
         totalItems.value = Number(res.headers['x-total-count']);
@@ -633,6 +643,15 @@ export default defineComponent({
       }
     };
 
+    // 时间范围变化时，回到第一页重新查询
+    const handleTimeRangeChange = async () => {
+      if (page.value === 1) {
+        await retrieveJobInstances();
+      } else {
+        clear();
+      }
+    };
+
     return {
       loadPanel,
       jobInstances,
@@ -643,6 +662,8 @@ export default defineComponent({
       statusFilter,
       statusOptions,
       handleStatusFilterChange,
+      timeRange,
+      handleTimeRangeChange,
       ...dateFormat,
       removeId,
       removeEntity,

@@ -21,6 +21,7 @@ import com.data.datafusion.service.dto.JobInstanceDTO;
 import com.data.datafusion.service.jobevent.EventServiceFactory;
 import com.data.datafusion.service.jobevent.JobStatusEvent;
 import com.data.datafusion.service.mapper.JobInstanceMapper;
+import jakarta.persistence.criteria.Predicate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -41,6 +42,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -160,8 +162,7 @@ public class JobInstanceService {
      */
     @Transactional(readOnly = true)
     public Page<JobInstanceDTO> findAll(Pageable pageable) {
-        LOG.debug("Request to get all JobInstances (exclude DAG sub tasks)");
-        return jobInstanceRepository.findByParentInstanceCodeIsNull(pageable).map(jobInstanceMapper::toDto);
+        return findAll(pageable, null, null, null);
     }
 
     /**
@@ -173,13 +174,41 @@ public class JobInstanceService {
      */
     @Transactional(readOnly = true)
     public Page<JobInstanceDTO> findAll(Pageable pageable, String status) {
-        if (!StringUtils.hasText(status)) {
-            return findAll(pageable);
-        }
-        LOG.debug("Request to get all JobInstances (exclude DAG sub tasks) with status: {}", status);
-        return jobInstanceRepository
-            .findByParentInstanceCodeIsNullAndStatus(status.trim(), pageable)
-            .map(jobInstanceMapper::toDto);
+        return findAll(pageable, status, null, null);
+    }
+
+    /**
+     * Get all the top-level jobInstances filtered by status and create time range.
+     *
+     * @param pageable  the pagination information.
+     * @param status    the optional status to filter by (nullable).
+     * @param startTime the optional inclusive lower bound of create time (nullable).
+     * @param endTime   the optional inclusive upper bound of create time (nullable).
+     * @return the list of entities.
+     */
+    @Transactional(readOnly = true)
+    public Page<JobInstanceDTO> findAll(Pageable pageable, String status, ZonedDateTime startTime, ZonedDateTime endTime) {
+        LOG.debug(
+            "Request to get all JobInstances (exclude DAG sub tasks), status: {}, startTime: {}, endTime: {}",
+            status,
+            startTime,
+            endTime
+        );
+        Specification<JobInstance> specification = (root, query, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(criteriaBuilder.isNull(root.get("parentInstanceCode")));
+            if (StringUtils.hasText(status)) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), status.trim()));
+            }
+            if (startTime != null) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("createTime"), startTime));
+            }
+            if (endTime != null) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("createTime"), endTime));
+            }
+            return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
+        };
+        return jobInstanceRepository.findAll(specification, pageable).map(jobInstanceMapper::toDto);
     }
 
     /**

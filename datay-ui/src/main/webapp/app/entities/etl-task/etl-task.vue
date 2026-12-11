@@ -542,7 +542,7 @@
 
 .list-toolbar :deep(.el-input__wrapper),
 .list-toolbar :deep(.el-button) {
-  height: 36px;
+  height: 32px;
   border-radius: 4px;
 }
 
