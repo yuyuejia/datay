@@ -216,4 +216,91 @@ public class ParameterUtilTest {
         assertTrue(result.getUnresolvedParameters().contains("#{JOB_CODE}"));
         assertTrue(result.getUnresolvedParameters().contains("#{JOB_INSTANCE_CODE}"));
     }
+
+    @Test
+    public void testGlobalVariableFallbackResolvesPlainParameter() {
+        ExecutionContext context = new ExecutionContext();
+        context.putGlobalVariable("token", "abc123");
+
+        ParameterUtil.ReplacementResult result = ParameterUtil.replaceParametersStrict(
+            "Authorization: Bearer ${token}",
+            new FlowFile(),
+            new HashMap<>(),
+            context
+        );
+
+        assertFalse(result.hasUnresolved());
+        assertEquals("Authorization: Bearer abc123", result.getText());
+    }
+
+    @Test
+    public void testGlobalVariableFallsBackToCurrentThreadContext() {
+        ExecutionContext context = new ExecutionContext();
+        context.putGlobalVariable("token", "current-context-token");
+        ExecutionContext.bindCurrent(context);
+        try {
+            ParameterUtil.ReplacementResult result = ParameterUtil.replaceParametersStrict(
+                "token=${token}",
+                new FlowFile(),
+                new HashMap<>()
+            );
+
+            assertFalse(result.hasUnresolved());
+            assertEquals("token=current-context-token", result.getText());
+        } finally {
+            ExecutionContext.unbindCurrent();
+        }
+    }
+
+    @Test
+    public void testGlobalVariableDoesNotOverrideRowFieldOrAttribute() {
+        ExecutionContext context = new ExecutionContext();
+        context.putGlobalVariable("token", "global-token");
+
+        Map<String, Object> rowVariables = new HashMap<>();
+        rowVariables.put("token", "row-token");
+        ParameterUtil.ReplacementResult rowResult = ParameterUtil.replaceParametersStrict(
+            "${token}",
+            new FlowFile(),
+            rowVariables,
+            context
+        );
+        assertEquals("row-token", rowResult.getText());
+
+        FlowFile flowFile = new FlowFile();
+        flowFile.setAttribute("token", "attr-token");
+        ParameterUtil.ReplacementResult attributeResult = ParameterUtil.replaceParametersStrict(
+            "${token}",
+            flowFile,
+            new HashMap<>(),
+            context
+        );
+        assertEquals("attr-token", attributeResult.getText());
+    }
+
+    @Test
+    public void testMissingGlobalVariableRemainsUnresolved() {
+        ExecutionContext context = new ExecutionContext();
+
+        ParameterUtil.ReplacementResult result = ParameterUtil.replaceParametersStrict(
+            "Bearer ${token}",
+            new FlowFile(),
+            new HashMap<>(),
+            context
+        );
+
+        assertTrue(result.hasUnresolved());
+        assertTrue(result.getUnresolvedParameters().contains("${token}"));
+    }
+
+    @Test
+    public void testGlobalVariableResolvesFromAttributeMapOverload() {
+        ExecutionContext context = new ExecutionContext();
+        context.putGlobalVariable("token", "map-token");
+
+        assertEquals(
+            "Bearer map-token",
+            ParameterUtil.replaceParameters("Bearer ${token}", new HashMap<String, Object>(), context)
+        );
+    }
 }

@@ -82,6 +82,12 @@ public class ParameterUtil {
                     String replacement = attributes.get(param.getName()).toString();
                     text = text.replace(param.getFullMatch(), replacement);
                 }
+            }else if(param.getType() == ParameterType.DOLLAR_CURLY) {
+                // 普通 ${变量名}：属性未命中时回退到任务级全局变量
+                Object globalValue = resolveGlobalVariable(param.getName(), context);
+                if (globalValue != MISSING_VALUE) {
+                    text = text.replace(param.getFullMatch(), String.valueOf(globalValue));
+                }
             }else if(param.getType() == ParameterType.HASH_CURLY) {
                 String replacement = getParameterValue(param.getName(), param.getType(), context);
                 text = text.replace(param.getFullMatch(), replacement);
@@ -258,7 +264,7 @@ public class ParameterUtil {
             }
             return replacement;
         }
-        Object value = resolveDollarParameter(param, flowFile, variables, attributes);
+        Object value = resolveDollarParameter(param, flowFile, variables, attributes, context);
         return value == null ? MISSING_VALUE : value;
     }
 
@@ -266,7 +272,8 @@ public class ParameterUtil {
         ParameterInfo param,
         FlowFile flowFile,
         Map<String, Object> variables,
-        Map<String, Object> attributes
+        Map<String, Object> attributes,
+        ExecutionContext context
     ) {
         String name = param.getName();
         if (param.getType() == ParameterType.DOLLAR_CURLY) {
@@ -281,6 +288,10 @@ public class ParameterUtil {
             }
             if (attributes != null && attributes.containsKey(name)) {
                 return attributes.get(name);
+            }
+            Object globalValue = resolveGlobalVariable(name, context);
+            if (globalValue != MISSING_VALUE) {
+                return globalValue;
             }
             if ("FLOW_FILE_DATA".equals(name) && flowFile != null) {
                 return flowFile.getData();
@@ -316,6 +327,28 @@ public class ParameterUtil {
             current = map.get(part);
         }
         return current;
+    }
+
+    /**
+     * 读取任务级全局变量。
+     *
+     * <p>优先使用调用方传入的 {@link ExecutionContext}；未传入时回退到当前线程绑定的上下文，
+     * 保证所有组件的动态参数都能读取「全局变量」组件设置的变量。</p>
+     *
+     * @param name    变量名
+     * @param context 执行上下文，可为 null
+     * @return 变量值，不存在时返回 {@link #MISSING_VALUE}
+     */
+    private static Object resolveGlobalVariable(String name, ExecutionContext context) {
+        if (name == null) {
+            return MISSING_VALUE;
+        }
+        ExecutionContext effectiveContext = context != null ? context : ExecutionContext.getCurrent();
+        if (effectiveContext == null || !effectiveContext.containsGlobalVariable(name)) {
+            return MISSING_VALUE;
+        }
+        Object value = effectiveContext.getGlobalVariable(name);
+        return value == null ? MISSING_VALUE : value;
     }
 
     /**

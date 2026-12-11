@@ -21,8 +21,8 @@
     <el-form-item label="请求URL">
       <el-input id="url" name="url" v-model="formData.url" placeholder="如 https://api.example.com/items/${id}" required />
       <div class="form-tip">
-        URL 支持动态参数：${字段名} 取当前行或 FlowFile 属性，${attr:属性名} 强制取 FlowFile 属性，#{NOW - 1d, yyyy-MM-dd}
-        为时间表达式；分页时还支持 ${pageNo}、${pageSize}。引用行字段时会按行逐条请求。
+        URL 支持动态参数：${字段名} 取当前行或 FlowFile 属性，${attr:属性名} 强制取 FlowFile 属性，${token} 可引用全局变量组件设置的变量，
+        #{NOW - 1d, yyyy-MM-dd} 为时间表达式；分页时还支持 ${pageNo}、${pageSize}。引用行字段时会按行逐条请求。
       </div>
     </el-form-item>
     <el-form-item label="请求方法">

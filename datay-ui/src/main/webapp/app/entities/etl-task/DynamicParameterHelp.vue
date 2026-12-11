@@ -179,6 +179,31 @@ const dateKeywords = [
         <p class="dp-note">
           可用的数据项 key 取决于上游传来的数据。可在节点配置弹窗的「调试」页中查看上一次运行输出的采样字段，据此引用对应名称。
         </p>
+
+        <div class="dp-section-title">六、全局变量 ${变量名}</div>
+        <p class="dp-note">
+          全局变量由「全局变量」组件在运行时设置，任务运行期间所有下游组件都可以引用。例如认证接口获取 token 后，在全局变量组件中设置
+          <code class="dp-code">token = ${access_token}</code>，下游即可使用 <code class="dp-code">${token}</code>。
+        </p>
+        <table class="dp-table">
+          <thead>
+            <tr>
+              <th style="width: 260px">写法</th>
+              <th>说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code class="dp-code">${token}</code></td>
+              <td>
+                读取名为 <code class="dp-code">token</code> 的全局变量。若上游行字段或 FlowFile 属性中已存在同名项，优先使用上游数据。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="dp-note">
+          全局变量仅在本次任务运行期内有效，任务重启后需重新设置；全局变量组件应位于使用方的上游，组件不会等待变量设置，未设置时会按未解析参数处理。
+        </p>
       </div>
     </app-modal>
   </span>

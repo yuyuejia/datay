@@ -135,6 +135,8 @@ public class ETLFlowTask {
                     futures.add(
                         executor.submit(() -> {
                             TaskConnectionRegistry.bind(connectionRegistry);
+                            // 绑定任务的执行上下文，供动态参数解析读取全局变量
+                            ExecutionContext.bindCurrent(getContext());
                             try {
                                 comp.setContext(getContext());
                                 comp.setTaskLogger(getTaskLogger());
@@ -153,6 +155,7 @@ public class ETLFlowTask {
                                 cancel();
                                 throw e; // 重新抛出异常
                             } finally {
+                                ExecutionContext.unbindCurrent();
                                 TaskConnectionRegistry.unbind();
                                 comp.clearWorkerIndex();
                             }

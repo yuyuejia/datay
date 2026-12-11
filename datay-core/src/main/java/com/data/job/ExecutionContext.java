@@ -18,6 +18,16 @@ public class ExecutionContext {
 
     private Map<String, Object> status = new ConcurrentHashMap<>();
 
+    /**
+     * 任务运行期全局变量。
+     * <p>由「全局变量」组件在运行时写入，供下游组件的动态参数（{@code ${变量名}}）读取。
+     * 全局变量只存在于当前任务运行的内存中，不写入检查点状态，任务重启后需重新设置。</p>
+     */
+    private final Map<String, Object> globalVariables = new ConcurrentHashMap<>();
+
+    /** 当前线程绑定的执行上下文，便于动态参数解析在未显式传入上下文时读取全局变量。 */
+    private static final ThreadLocal<ExecutionContext> CURRENT = new ThreadLocal<>();
+
     // ===== 调试模式相关 =====
     /** 是否处于调试模式 */
     private boolean debugMode = false;
@@ -54,6 +64,74 @@ public class ExecutionContext {
 
     public void setConnections(Map<String, LinkedBlockingQueue<Object>> connections) {
         this.connections = connections;
+    }
+
+    /**
+     * 绑定当前线程使用的执行上下文。
+     *
+     * @param context 执行上下文
+     */
+    public static void bindCurrent(ExecutionContext context) {
+        if (context == null) {
+            CURRENT.remove();
+        } else {
+            CURRENT.set(context);
+        }
+    }
+
+    /**
+     * 解除当前线程绑定的执行上下文。
+     */
+    public static void unbindCurrent() {
+        CURRENT.remove();
+    }
+
+    /**
+     * 获取当前线程绑定的执行上下文，未绑定时返回 {@code null}。
+     */
+    public static ExecutionContext getCurrent() {
+        return CURRENT.get();
+    }
+
+    /**
+     * 设置全局变量。
+     *
+     * @param name  变量名
+     * @param value 变量值
+     */
+    public void putGlobalVariable(String name, Object value) {
+        if (name == null || name.trim().isEmpty()) {
+            return;
+        }
+        this.globalVariables.put(name, value);
+    }
+
+    /**
+     * 读取全局变量，不存在时返回 {@code null}。
+     */
+    public Object getGlobalVariable(String name) {
+        return name == null ? null : this.globalVariables.get(name);
+    }
+
+    /**
+     * 判断全局变量是否存在。
+     */
+    public boolean containsGlobalVariable(String name) {
+        return name != null && this.globalVariables.containsKey(name);
+    }
+
+    /**
+     * 获取全部全局变量的只读视图。
+     */
+    public Map<String, Object> getGlobalVariables() {
+        return globalVariables;
+    }
+
+    /**
+     * 清空全局变量。
+     */
+    public void clearGlobalVariables() {
+        this.globalVariables.clear();
     }
 
     public String getJobInstanceCode() {

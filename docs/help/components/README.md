@@ -30,6 +30,7 @@ ETL 组件是 DataY Core 数据处理流程中的节点。在 DataY Web 的可�
 | `StreamSqlUnit` | 流式 SQL 处理，使用 DuckDB 对流式数据做 SQL 转换 | [StreamSqlUnit](components/StreamSqlUnit.md) |
 | `DataTransform` | 数据转换，预置类型转换 / 过滤 / 字符串 / 数学 / 日期等规则 | [DataTransform](components/DataTransform.md) |
 | `DataFormatConvert` | 数据格式转换，将 CSV / 文本数据转换为 JSON 数组 | [DataFormatConvert](components/DataFormatConvert.md) |
+| `GlobalVariable` | 设置任务级全局变量，供下游组件通过 `${变量名}` 引用，常用于传递 HTTP token | [GlobalVariable](components/GlobalVariable.md) |
 | `DataQualityCheck` | 数据质量检核，支持表级/字段级规则，不达标时任务失败 | [DataQualityCheck](components/DataQualityCheck.md) |
 | `JDBCLookup` | 跨库关联查询，支持同一数据源下多表顺序回填与链式 lookup | [JDBCLookup](components/JDBCLookup.md) |
 | `Join` | 多表关联，按配置生成 DuckDB Join SQL | [Join](components/Join.md) |
