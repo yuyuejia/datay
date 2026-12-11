@@ -46,6 +46,12 @@ public class HttpInvokeTest {
 
     @Test
     @Timeout(60000)
+    public void testDefaultRequestInterval() {
+        assertEquals(200L, component.getRequestInterval());
+    }
+
+    @Test
+    @Timeout(60000)
     public void testHttpInvokeWithGetMethod() {
         component.setUrl("https://httpbin.org/get");
         component.setMethod("GET");

@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +40,7 @@ public class HttpInvokeDynamicUrlTest {
     private final List<String> requestedQueries = new ArrayList<>();
     private final List<JSONObject> requestBodies = new ArrayList<>();
     private final List<String> requestIds = new ArrayList<>();
+    private final List<Long> requestTimestamps = new ArrayList<>();
 
     @BeforeEach
     public void setUp() throws IOException {
@@ -75,6 +77,23 @@ public class HttpInvokeDynamicUrlTest {
             assertEquals(i + 1, object.getIntValue("id"));
             assertEquals(i + 1, outputs.get(i).getAttribute("_httpRowIndex"));
             assertEquals(baseUrl + "/items/" + (i + 1), outputs.get(i).getAttribute("_httpUrl"));
+        }
+    }
+
+    @Test
+    @Timeout(60000)
+    public void shouldWaitRequestIntervalBetweenPerRowRequests() throws Exception {
+        HttpInvoke component = newComponent("/items/${id}", "GET");
+        component.setRequestInterval(80L);
+        FlowFile input = new FlowFile();
+        input.setJsonArray(rows(1, 2, 3));
+
+        component.execute(input);
+
+        assertEquals(3, requestTimestamps.size());
+        for (int i = 1; i < requestTimestamps.size(); i++) {
+            long gapMillis = TimeUnit.NANOSECONDS.toMillis(requestTimestamps.get(i) - requestTimestamps.get(i - 1));
+            assertTrue(gapMillis >= 60, "两次按行调用间隔过短: " + gapMillis + "ms");
         }
     }
 
@@ -254,6 +273,7 @@ public class HttpInvokeDynamicUrlTest {
         String path = exchange.getRequestURI().getPath();
         requestedPaths.add(path);
         requestCount.incrementAndGet();
+        requestTimestamps.add(System.nanoTime());
 
         int id = Integer.parseInt(path.substring(path.lastIndexOf('/') + 1));
         JSONObject response = new JSONObject();

@@ -42,6 +42,9 @@ import java.util.concurrent.TimeUnit;
 )
 public class HttpInvoke extends FlowComponent {
 
+    // 循环调用默认间隔（毫秒）
+    private static final long DEFAULT_REQUEST_INTERVAL = 200L;
+
     // HTTP请求URL
     private String url;
 
@@ -81,8 +84,8 @@ public class HttpInvoke extends FlowComponent {
     // 最大分页数，防止接口忽略分页参数导致死循环
     private int maxPages = 1000;
 
-    // 分页请求间隔（毫秒）
-    private long requestInterval = 0L;
+    // 循环调用间隔（毫秒），按行请求或分页拉取时两次调用之间的等待时间
+    private long requestInterval = DEFAULT_REQUEST_INTERVAL;
 
     // 分页数据路径，为空时回退到 jsonPath
     private String dataPath;
@@ -157,6 +160,9 @@ public class HttpInvoke extends FlowComponent {
      */
     private void executePerRow(FlowFile flowFile, JSONArray records) throws IOException {
         for (int i = 0; i < records.size(); i++) {
+            if (i > 0) {
+                sleepBetweenRequests();
+            }
             Object row = records.get(i);
             Map<String, Object> variables = buildRowVariables(row);
             Request request = buildHttpRequest(flowFile, this.body, variables);
@@ -283,8 +289,8 @@ public class HttpInvoke extends FlowComponent {
         String baseBody = ParameterUtil.replaceParameters(this.body, flowFile, variables, getContext());
 
         while (fetchedPages < maxPageCount) {
-            if (fetchedPages > 0 && requestInterval > 0) {
-                sleepQuietly(requestInterval);
+            if (fetchedPages > 0) {
+                sleepBetweenRequests();
             }
 
             FlowFile pageFlowFile = new FlowFile();
@@ -335,12 +341,21 @@ public class HttpInvoke extends FlowComponent {
         return trimmed.startsWith("$") ? trimmed : "$." + trimmed;
     }
 
+    /**
+     * 两次循环调用之间的等待，避免按行或分页请求时对目标接口造成突发压力。
+     */
+    private void sleepBetweenRequests() {
+        if (requestInterval > 0) {
+            sleepQuietly(requestInterval);
+        }
+    }
+
     private void sleepQuietly(long millis) {
         try {
             Thread.sleep(millis);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new RuntimeException("分页请求等待被中断", e);
+            throw new RuntimeException("循环调用等待被中断", e);
         }
     }
 
@@ -936,7 +951,7 @@ public class HttpInvoke extends FlowComponent {
             try {
                 this.requestInterval = Long.parseLong(requestInterval.trim());
             } catch (NumberFormatException e) {
-                this.requestInterval = 0L;
+                this.requestInterval = DEFAULT_REQUEST_INTERVAL;
             }
         }
     }

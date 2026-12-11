@@ -35,9 +35,6 @@
         <el-option value="HEAD" label="HEAD" />
       </el-select>
     </el-form-item>
-    <el-form-item label="超时时间 (ms)">
-      <el-input-number :controls="false" id="timeout" name="timeout" v-model="formData.timeout" :min="1000" />
-    </el-form-item>
     <el-form-item v-if="hasBody" label="请求体">
       <el-input
         type="textarea"
@@ -70,7 +67,7 @@
       <div class="pagination-section">
         <div class="pagination-tip">请求体中使用 ${pageNo} 和 ${pageSize} 占位符，按页循环拉取；返回条数小于每页条数时停止。</div>
         <el-row :gutter="12">
-          <el-col :span="6">
+          <el-col :span="8">
             <el-form-item label="起始页码">
               <el-input-number
                 :controls="false"
@@ -82,31 +79,40 @@
               />
             </el-form-item>
           </el-col>
-          <el-col :span="6">
+          <el-col :span="8">
             <el-form-item label="每页条数">
               <el-input-number :controls="false" id="pageSize" name="pageSize" v-model="formData.pageSize" :min="1" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="6">
+          <el-col :span="8">
             <el-form-item label="最大页数">
               <el-input-number :controls="false" id="maxPages" name="maxPages" v-model="formData.maxPages" :min="1" style="width: 100%" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="6">
-            <el-form-item label="间隔(ms)">
-              <el-input-number
-                :controls="false"
-                id="requestInterval"
-                name="requestInterval"
-                v-model="formData.requestInterval"
-                :min="0"
-                style="width: 100%"
-              />
             </el-form-item>
           </el-col>
         </el-row>
       </div>
     </template>
+
+    <el-collapse class="advanced-collapse">
+      <el-collapse-item title="高级配置" name="advanced">
+        <el-form-item label="超时时间 (ms)">
+          <el-input-number :controls="false" id="timeout" name="timeout" v-model="formData.timeout" :min="1000" />
+          <div class="form-tip">连接、读取和写入的超时时间，默认 30000ms。</div>
+        </el-form-item>
+        <el-form-item label="调用间隔 (ms)">
+          <el-input-number :controls="false" id="requestInterval" name="requestInterval" v-model="formData.requestInterval" :min="0" />
+          <div class="form-tip">按行请求或分页循环时，两次调用之间的等待时间，默认 200ms；设为 0 表示不等待。</div>
+        </el-form-item>
+        <el-form-item label="重试次数">
+          <el-input-number :controls="false" id="retryCount" name="retryCount" v-model="formData.retryCount" :min="1" :max="10" />
+          <div class="form-tip">包含首次请求，默认 1 次；设为 1 表示不重试。</div>
+        </el-form-item>
+        <el-form-item label="启用 SSL 证书校验">
+          <el-switch v-model="formData.sslVerify" />
+          <div class="form-tip">默认关闭；自签名或内网 HTTPS 环境可跳过证书校验，生产环境建议开启。</div>
+        </el-form-item>
+      </el-collapse-item>
+    </el-collapse>
   </el-form>
 </template>
 
@@ -139,7 +145,7 @@ const formData = reactive({
   pageSize: props.node?.data?.config?.pageSize || 100,
   maxPages: props.node?.data?.config?.maxPages || 1000,
   dataPath: props.node?.data?.config?.dataPath || props.node?.data?.config?.jsonPath || '',
-  requestInterval: props.node?.data?.config?.requestInterval || 0,
+  requestInterval: props.node?.data?.config?.requestInterval ?? 200,
 });
 
 const showCurlImport = ref(false);
@@ -218,6 +224,9 @@ defineExpose({ saveConfig });
 </script>
 
 <style scoped>
+.advanced-collapse {
+  margin-top: 8px;
+}
 .pagination-section :deep(.el-form-item) {
   margin-bottom: 10px;
 }

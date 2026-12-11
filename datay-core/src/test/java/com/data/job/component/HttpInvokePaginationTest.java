@@ -3,6 +3,7 @@ package com.data.job.component;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -20,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +38,7 @@ public class HttpInvokePaginationTest {
     private final List<Integer> requestedPages = new ArrayList<>();
     private final List<JSONObject> requestBodies = new ArrayList<>();
     private final List<String> requestedQueries = new ArrayList<>();
+    private final List<Long> requestTimestamps = new ArrayList<>();
     private int totalRows = 7;
 
     @BeforeEach
@@ -68,6 +71,22 @@ public class HttpInvokePaginationTest {
         component.setPageNoPath("page_no");
         component.setPageSizePath("page_size");
         assertPaginationResult(component);
+    }
+
+    @Test
+    @Timeout(60000)
+    public void shouldWaitRequestIntervalBetweenPages() throws Exception {
+        HttpInvoke component = newComponent();
+        component.setBody("{\"page_no\":${pageNo},\"page_size\":${pageSize}}");
+        component.setRequestInterval(80L);
+
+        component.execute(new FlowFile());
+
+        assertEquals(3, requestTimestamps.size());
+        for (int i = 1; i < requestTimestamps.size(); i++) {
+            long gapMillis = TimeUnit.NANOSECONDS.toMillis(requestTimestamps.get(i) - requestTimestamps.get(i - 1));
+            assertTrue(gapMillis >= 60, "两次分页调用间隔过短: " + gapMillis + "ms");
+        }
     }
 
     @Test
@@ -199,6 +218,7 @@ public class HttpInvokePaginationTest {
         int pageSize = request.getIntValue("page_size");
         requestCount.incrementAndGet();
         requestedPages.add(pageNo);
+        requestTimestamps.add(System.nanoTime());
         requestBodies.add(request);
         requestedQueries.add(exchange.getRequestURI().getQuery());
 
