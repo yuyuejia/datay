@@ -1,7 +1,10 @@
 package com.data.datasource.provider;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.data.metadata.ColumnMeta;
 import com.data.metadata.TableMeta;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
@@ -24,6 +27,19 @@ class MysqlDataSourceProviderTest {
         assertTrue(tables.isEmpty());
         assertTrue(requestedTypes.contains("TABLE"), "表清单应包含普通表，实际类型: " + requestedTypes);
         assertTrue(requestedTypes.contains("VIEW"), "表清单应包含视图，实际类型: " + requestedTypes);
+    }
+
+    @Test
+    void normalizesYearDateValueToYearNumber() {
+        MysqlDataSourceProvider provider = new MysqlDataSourceProvider();
+        ColumnMeta year = new ColumnMeta("c_year", "YEAR");
+
+        assertEquals(2024, provider.normalizeReadValue(year, java.sql.Date.valueOf("2024-01-01")));
+        assertEquals(2024, provider.normalizeReadValue(year, java.sql.Timestamp.valueOf("2024-01-01 00:00:00")));
+        assertEquals(2024, provider.normalizeReadValue(year, 2024));
+        assertNull(provider.normalizeReadValue(year, null));
+        // 非 YEAR 列保持不变
+        assertEquals("2024", provider.normalizeReadValue(new ColumnMeta("c", "VARCHAR"), "2024"));
     }
 
     /**

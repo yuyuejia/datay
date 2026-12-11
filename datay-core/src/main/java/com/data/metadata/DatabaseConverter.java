@@ -159,6 +159,8 @@ public class DatabaseConverter {
         if (sourceDB != null && sourceDB.equalsIgnoreCase(targetDB)) {
             TableMeta sameTypeTable = new TableMeta(sourceTableMeta.getTable(), sourceTableMeta.columns());
             sameTypeTable.setComment(sourceTableMeta.getComment());
+            sameTypeTable.setIndexes(sourceTableMeta.getIndexes());
+            sameTypeTable.setOptions(sourceTableMeta.getOptions());
             return sameTypeTable;
         }
         List<ColumnMeta> columns = new ArrayList<>();
@@ -168,6 +170,8 @@ public class DatabaseConverter {
         }
         TableMeta targetTable = new TableMeta(sourceTableMeta.getTable(), columns);
         targetTable.setComment(sourceTableMeta.getComment());
+        targetTable.setIndexes(sourceTableMeta.getIndexes());
+        targetTable.setOptions(sourceTableMeta.getOptions());
         return targetTable;
     }
 

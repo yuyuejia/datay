@@ -2,6 +2,7 @@ package com.data.metadata;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class IdentifierCaseStrategyTest {
@@ -37,5 +38,19 @@ class IdentifierCaseStrategyTest {
 
         assertEquals("OrderItems", table.getTable());
         assertEquals("OrderId", table.columns().get(0).getName());
+    }
+
+    @Test
+    void appliesStrategyToIndexNamesAndColumns() {
+        TableMeta table = new TableMeta("OrderItems");
+        table.addColumn(new ColumnMeta("UserName", "VARCHAR"));
+        IndexMeta index = new IndexMeta("idx_UserName");
+        index.addColumn("UserName");
+        table.setIndexes(List.of(index));
+
+        IdentifierCaseStrategy.LOWER.apply(table);
+
+        assertEquals("idx_username", table.getIndexes().get(0).getName());
+        assertEquals(List.of("username"), table.getIndexes().get(0).getColumns());
     }
 }

@@ -1,5 +1,7 @@
 package com.data.metadata;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -56,6 +58,23 @@ public enum IdentifierCaseStrategy {
         if (table.columns() != null) {
             for (ColumnMeta column : table.columns()) {
                 column.setName(apply(column.getName()));
+            }
+        }
+        if (table.getIndexes() != null) {
+            for (IndexMeta index : table.getIndexes()) {
+                if (index == null) {
+                    continue;
+                }
+                if (index.getName() != null) {
+                    index.setName(apply(index.getName()));
+                }
+                if (index.getColumns() != null) {
+                    List<String> columns = new ArrayList<>(index.getColumns().size());
+                    for (String column : index.getColumns()) {
+                        columns.add(apply(column));
+                    }
+                    index.setColumns(columns);
+                }
             }
         }
     }

@@ -180,6 +180,11 @@ public final class JdbcMetadata {
                 column.setComment(remarks);
                 column.setDefaultValue(defaultValue);
                 column.setPrimaryKey(primaryKeys.contains(name));
+                try {
+                    column.setAutoIncrement("YES".equalsIgnoreCase(rs.getString("IS_AUTOINCREMENT")));
+                } catch (SQLException | RuntimeException ignored) {
+                    // 部分驱动不提供 IS_AUTOINCREMENT，自增信息按未知处理
+                }
                 columns.add(column);
             }
         }

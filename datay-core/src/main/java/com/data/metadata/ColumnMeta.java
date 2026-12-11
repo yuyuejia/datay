@@ -19,7 +19,16 @@ public class ColumnMeta {
      */
     private String typeDefinition;
 
+    /** 源库默认值的原始 SQL 表达式（如 MySQL SHOW CREATE TABLE 中的 DEFAULT 子句）。 */
+    private String defaultDefinition;
+
     private boolean isPrimaryKey;
+
+    /** 是否为自增列（MySQL 的 AUTO_INCREMENT）。 */
+    private boolean autoIncrement;
+
+    /** 源库列扩展属性，如 MySQL 的 {@code DEFAULT_GENERATED on update CURRENT_TIMESTAMP(6)}。 */
+    private String extra;
 
     public void setPrimaryKey(boolean isPrimaryKey) {
         this.isPrimaryKey = isPrimaryKey;
@@ -29,12 +38,36 @@ public class ColumnMeta {
         return isPrimaryKey;
     }
 
+    public boolean isAutoIncrement() {
+        return autoIncrement;
+    }
+
+    public void setAutoIncrement(boolean autoIncrement) {
+        this.autoIncrement = autoIncrement;
+    }
+
+    public String getExtra() {
+        return extra;
+    }
+
+    public void setExtra(String extra) {
+        this.extra = extra;
+    }
+
     public String getTypeDefinition() {
         return typeDefinition;
     }
 
     public void setTypeDefinition(String typeDefinition) {
         this.typeDefinition = typeDefinition;
+    }
+
+    public String getDefaultDefinition() {
+        return defaultDefinition;
+    }
+
+    public void setDefaultDefinition(String defaultDefinition) {
+        this.defaultDefinition = defaultDefinition;
     }
 
     public ColumnMeta(String name, String type, int length, int precision, int scale) {

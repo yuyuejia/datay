@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.DatabaseConverter;
+import com.data.metadata.IndexMeta;
 import com.data.metadata.TableMeta;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class MysqlConverterTest {
@@ -81,5 +83,75 @@ class MysqlConverterTest {
         doubleCol.setPrecision(53);
         doubleCol.setScale(0);
         assertEquals("`c_float` DOUBLE", converter.generateColumnDDL(doubleCol));
+    }
+
+    @Test
+    void extractsExactDefaultExpressionsFromShowCreateTable() {
+        assertEquals(
+            "(json_object(_utf8mb4'a',1,_utf8mb4'b',_utf8mb4'中文'))",
+            MysqlConverter.extractDefaultExpression(
+                "json DEFAULT (json_object(_utf8mb4'a',1,_utf8mb4'b',_utf8mb4'中文'))"
+            )
+        );
+        assertEquals(
+            "'hello'",
+            MysqlConverter.extractDefaultExpression("varchar(20) NOT NULL DEFAULT 'hello' COMMENT '说明'")
+        );
+        assertEquals(
+            "CURRENT_TIMESTAMP(6)",
+            MysqlConverter.extractDefaultExpression(
+                "timestamp(6) NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)"
+            )
+        );
+        assertEquals("4", MysqlConverter.extractDefaultExpression("int DEFAULT 4"));
+        // 类型中的 DEFAULT 关键字必须被忽略，只取列定义末尾真正的默认值
+        assertEquals(
+            "'b'",
+            MysqlConverter.extractDefaultExpression("enum('DEFAULT','b') NOT NULL DEFAULT 'b'")
+        );
+    }
+
+    @Test
+    void preservesDefaultsNullabilityAutoIncrementAndOnUpdate() {
+        ColumnMeta id = new ColumnMeta("id", "BIGINT");
+        id.setPrimaryKey(true);
+        id.setNullable(false);
+        id.setAutoIncrement(true);
+        String idDdl = converter.generateColumnDDL(id);
+        assertTrue(idDdl.contains("NOT NULL"), idDdl);
+        assertTrue(idDdl.contains("AUTO_INCREMENT"), idDdl);
+
+        ColumnMeta json = new ColumnMeta("c_json", "JSON");
+        json.setDefaultDefinition("(json_object(_utf8mb4'a',1))");
+        json.setExtra("DEFAULT_GENERATED");
+        assertTrue(
+            converter.generateColumnDDL(json).contains("DEFAULT (json_object(_utf8mb4'a',1))"),
+            converter.generateColumnDDL(json)
+        );
+
+        ColumnMeta createdAt = new ColumnMeta("created_at", "TIMESTAMP");
+        createdAt.setScale(6);
+        createdAt.setDefaultDefinition("CURRENT_TIMESTAMP(6)");
+        createdAt.setExtra("DEFAULT_GENERATED on update CURRENT_TIMESTAMP(6)");
+        String tsDdl = converter.generateColumnDDL(createdAt);
+        assertTrue(tsDdl.contains("DEFAULT CURRENT_TIMESTAMP(6)"), tsDdl);
+        assertTrue(tsDdl.contains("ON UPDATE CURRENT_TIMESTAMP(6)"), tsDdl);
+    }
+
+    @Test
+    void preservesSecondaryAndUniqueIndexes() {
+        TableMeta table = new TableMeta("t_indexes");
+        table.addColumn(new ColumnMeta("c_int", "INT"));
+        table.addColumn(new ColumnMeta("c_varchar", "VARCHAR", 100, 100, 0));
+        IndexMeta normal = new IndexMeta("idx_int");
+        normal.addColumn("c_int");
+        IndexMeta unique = new IndexMeta("uk_varchar");
+        unique.setUnique(true);
+        unique.addColumn("c_varchar");
+        table.setIndexes(List.of(normal, unique));
+
+        String ddl = converter.generateTableDDL(table);
+        assertTrue(ddl.contains("KEY `idx_int` (`c_int`)"), ddl);
+        assertTrue(ddl.contains("UNIQUE KEY `uk_varchar` (`c_varchar`)"), ddl);
     }
 }

@@ -148,30 +148,179 @@ public class MysqlConverter implements TypeConverter {
     }
 
     /**
-     * 补齐 information_schema 中才有的原始类型定义（ENUM/SET 成员列表等）。
+     * 补齐 information_schema 中才有的原始类型定义（ENUM/SET 成员列表等），
+     * 并从 {@code SHOW CREATE TABLE} 中提取默认值原始表达式。
+     *
+     * <p>MySQL 9.x 的 {@code information_schema.COLUMN_DEFAULT} 对非 ASCII 的表达式
+     * 默认值（如 {@code json_object(..., '中文')}）会返回二次编码后的内容，直接用于建表
+     * 会改变默认值。{@code SHOW CREATE TABLE} 返回的是可直接执行的原始定义。</p>
      */
     @Override
     public void enrichSourceTableMeta(Connection connection, String schema, String table, TableMeta tableMeta)
         throws SQLException {
         String sql =
-            "SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS " +
+            "SELECT COLUMN_NAME, COLUMN_TYPE, EXTRA FROM information_schema.COLUMNS " +
             "WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?";
         try (PreparedStatement stmt = connection.prepareStatement(sql)) {
             stmt.setString(1, schema);
             stmt.setString(2, table);
             try (ResultSet rs = stmt.executeQuery()) {
-                HashMap<String, String> definitions = new HashMap<>();
+                HashMap<String, String[]> definitions = new HashMap<>();
                 while (rs.next()) {
-                    definitions.put(rs.getString(1), rs.getString(2));
+                    definitions.put(rs.getString(1), new String[] { rs.getString(2), rs.getString(3) });
                 }
                 for (ColumnMeta column : tableMeta.columns()) {
-                    String definition = definitions.get(column.getName());
+                    String[] definition = definitions.get(column.getName());
                     if (definition != null) {
-                        column.setTypeDefinition(definition);
+                        column.setTypeDefinition(definition[0]);
+                        column.setExtra(definition[1]);
                     }
                 }
             }
         }
+        enrichDefaultDefinitions(connection, schema, table, tableMeta);
+    }
+
+    private void enrichDefaultDefinitions(Connection connection, String schema, String table, TableMeta tableMeta)
+        throws SQLException {
+        String qualifiedTable = "`" + schema.replace("`", "``") + "`.`" + table.replace("`", "``") + "`";
+        String createDdl = null;
+        try (
+            PreparedStatement stmt = connection.prepareStatement("SHOW CREATE TABLE " + qualifiedTable);
+            ResultSet rs = stmt.executeQuery()
+        ) {
+            if (rs.next()) {
+                createDdl = rs.getString(2);
+            }
+        } catch (SQLException e) {
+            // SHOW CREATE TABLE 不可用时保留 information_schema 的默认值，不影响迁移
+            return;
+        }
+        if (createDdl == null) {
+            return;
+        }
+        HashMap<String, String> defaults = new HashMap<>();
+        for (String rawLine : createDdl.split("\\R")) {
+            String line = rawLine.trim();
+            if (!line.startsWith("`")) {
+                continue;
+            }
+            int nameEnd = line.indexOf('`', 1);
+            if (nameEnd < 0) {
+                continue;
+            }
+            String columnName = line.substring(1, nameEnd);
+            String definition = line.substring(nameEnd + 1).trim();
+            if (definition.endsWith(",")) {
+                definition = definition.substring(0, definition.length() - 1).trim();
+            }
+            String defaultExpression = extractDefaultExpression(definition);
+            if (defaultExpression != null) {
+                defaults.put(columnName, defaultExpression);
+            }
+        }
+        for (ColumnMeta column : tableMeta.columns()) {
+            String defaultExpression = defaults.get(column.getName());
+            if (defaultExpression != null) {
+                column.setDefaultDefinition(defaultExpression);
+            }
+        }
+    }
+
+    /**
+     * 从单列定义中提取 {@code DEFAULT} 后的原始表达式，遇到顶层
+     * {@code ON UPDATE}/{@code AUTO_INCREMENT}/{@code COMMENT} 时停止。
+     */
+    static String extractDefaultExpression(String definition) {
+        if (definition == null) {
+            return null;
+        }
+        int defaultIndex = indexOfKeywordOutsideQuotes(definition, "DEFAULT", 0);
+        if (defaultIndex < 0) {
+            return null;
+        }
+        int start = defaultIndex + "DEFAULT".length();
+        while (start < definition.length() && Character.isWhitespace(definition.charAt(start))) {
+            start++;
+        }
+        if (start >= definition.length()) {
+            return null;
+        }
+        int end = indexOfTopLevelKeyword(definition, start, "ON UPDATE", "AUTO_INCREMENT", "COMMENT");
+        if (end < 0) {
+            end = definition.length();
+        }
+        String expression = definition.substring(start, end).trim();
+        return expression.isEmpty() ? null : expression;
+    }
+
+    private static int indexOfKeywordOutsideQuotes(String text, String keyword, int fromIndex) {
+        boolean inQuote = false;
+        for (int i = fromIndex; i <= text.length() - keyword.length(); i++) {
+            char c = text.charAt(i);
+            if (inQuote) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '\'') {
+                    inQuote = false;
+                }
+                continue;
+            }
+            if (c == '\'') {
+                inQuote = true;
+                continue;
+            }
+            if (isKeywordAt(text, i, keyword)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int indexOfTopLevelKeyword(String text, int fromIndex, String... keywords) {
+        int depth = 0;
+        boolean inQuote = false;
+        for (int i = fromIndex; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (inQuote) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '\'') {
+                    inQuote = false;
+                }
+                continue;
+            }
+            if (c == '\'') {
+                inQuote = true;
+                continue;
+            }
+            if (c == '(') {
+                depth++;
+                continue;
+            }
+            if (c == ')') {
+                depth = Math.max(0, depth - 1);
+                continue;
+            }
+            if (depth == 0) {
+                for (String keyword : keywords) {
+                    if (isKeywordAt(text, i, keyword)) {
+                        return i;
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isKeywordAt(String text, int index, String keyword) {
+        if (!text.regionMatches(true, index, keyword, 0, keyword.length())) {
+            return false;
+        }
+        boolean leftBoundary = index == 0 || Character.isWhitespace(text.charAt(index - 1));
+        int end = index + keyword.length();
+        boolean rightBoundary = end == text.length() || Character.isWhitespace(text.charAt(end));
+        return leftBoundary && rightBoundary;
     }
 
     @Override
@@ -301,6 +450,10 @@ public class MysqlConverter implements TypeConverter {
         column.setDefaultValue(columnMeta.getDefaultValue());
         column.setComment(columnMeta.getComment());
         column.setPrimaryKey(columnMeta.isPrimaryKey());
+        column.setAutoIncrement(columnMeta.isAutoIncrement());
+        column.setExtra(columnMeta.getExtra());
+        column.setTypeDefinition(columnMeta.getTypeDefinition());
+        column.setDefaultDefinition(columnMeta.getDefaultDefinition());
         return column;
     }
 
@@ -334,7 +487,10 @@ public class MysqlConverter implements TypeConverter {
         normalized.setDefaultValue(columnMeta.getDefaultValue());
         normalized.setNullable(columnMeta.isNullable());
         normalized.setTypeDefinition(columnMeta.getTypeDefinition());
+        normalized.setDefaultDefinition(columnMeta.getDefaultDefinition());
         normalized.setPrimaryKey(columnMeta.isPrimaryKey());
+        normalized.setAutoIncrement(columnMeta.isAutoIncrement());
+        normalized.setExtra(columnMeta.getExtra());
         return normalized;
     }
 
@@ -372,11 +528,38 @@ public class MysqlConverter implements TypeConverter {
             }
         }
 
-        // 添加主键约束
+        // 添加主键与索引约束
+        List<String> constraints = new ArrayList<>();
         if (!primaryKeys.isEmpty()) {
-            ddl.append("  PRIMARY KEY (").append(String.join(", ", primaryKeys)).append(")");
+            constraints.add("PRIMARY KEY (" + String.join(", ", primaryKeys) + ")");
+        }
+        for (IndexMeta index : table.getIndexes()) {
+            if (index == null || index.getName() == null || "PRIMARY".equalsIgnoreCase(index.getName())) {
+                continue;
+            }
+            if (index.getColumns() == null || index.getColumns().isEmpty()) {
+                continue;
+            }
+            StringBuilder indexDdl = new StringBuilder(index.isUnique() ? "UNIQUE KEY " : "KEY ");
+            indexDdl
+                .append(quoted ? quoteIdentifier(index.getName()) : "`" + index.getName().toLowerCase(Locale.ROOT) + "`")
+                .append(" (");
+            List<String> indexColumns = new ArrayList<>();
+            for (String indexColumn : index.getColumns()) {
+                indexColumns.add(quoted ? quoteIdentifier(indexColumn) : "`" + indexColumn.toLowerCase(Locale.ROOT) + "`");
+            }
+            indexDdl.append(String.join(", ", indexColumns)).append(")");
+            constraints.add(indexDdl.toString());
+        }
+        if (!constraints.isEmpty()) {
+            for (int i = 0; i < constraints.size(); i++) {
+                ddl.append("  ").append(constraints.get(i));
+                if (i < constraints.size() - 1) {
+                    ddl.append(",\n");
+                }
+            }
         } else {
-            ddl.deleteCharAt(ddl.lastIndexOf(",")); // 没有主键时移除最后一个逗号
+            ddl.deleteCharAt(ddl.lastIndexOf(",")); // 没有主键/索引时移除最后一个逗号
         }
 
         ddl.append(")");
@@ -533,36 +716,153 @@ public class MysqlConverter implements TypeConverter {
             // 其他类型不添加长度（如TEXT/BLOB等）
             sb.append(column.getType());
         }
-        // 添加自增属性（仅限主键且是整数类型）
-        //        if (column.isPrimaryKey() && isAutoIncrementType(typeUpper)) {
-        //            sb.append(" AUTO_INCREMENT");
-        //        }
-        // 处理非空约束
-//        if (!column.isNullable()) {
-//            sb.append(" NOT NULL");
-//        }
-        // 处理默认值（增加引号转义）
-//        if (
-//            column.getDefaultValue() != null &&
-//            !"NULL".equalsIgnoreCase(column.getDefaultValue()) &&
-//            !"''".equalsIgnoreCase(column.getDefaultValue())
-//        ) {
-//            String defaultValue = column.getDefaultValue().toString();
-//
-//            // 检查是否为需要不加引号的特殊默认值
-//            if (isSpecialDefaultValue(defaultValue)) {
-//                sb.append(" DEFAULT ").append(defaultValue);
-//            } else {
-//                sb.append(" DEFAULT '").append(defaultValue).append("'");
-//            }
-//        }
-        //        else{
-        //            if (column.isNullable()) {
-        //                sb.append(" DEFAULT NULL");
-        //            }
-        //        }
+        // 非空约束
+        if (!column.isNullable()) {
+            sb.append(" NOT NULL");
+        }
+        // 默认值：优先使用 SHOW CREATE TABLE 中可直接执行的原始表达式，
+        // 回退到按 COLUMN_DEF 还原（跨库来源时没有原始表达式）。
+        String defaultClause = column.getDefaultDefinition();
+        if (defaultClause == null) {
+            defaultClause = formatDefaultValue(column);
+        }
+        if (defaultClause != null) {
+            sb.append(" DEFAULT ").append(defaultClause);
+        }
+        // ON UPDATE CURRENT_TIMESTAMP(n)
+        String onUpdate = onUpdateClause(column);
+        if (onUpdate != null) {
+            sb.append(" ON UPDATE ").append(onUpdate);
+        }
+        // 自增属性（仅限整数类型）
+        if (column.isAutoIncrement() && isIntegerType(typeUpper)) {
+            sb.append(" AUTO_INCREMENT");
+        }
 
         return String.format("`%s` %s", column.getName().toLowerCase(Locale.ROOT), sb.toString());
+    }
+
+    /**
+     * 还原 MySQL 默认值。{@code DatabaseMetaData.getColumns} 的 {@code COLUMN_DEF}
+     * 对字符串默认值返回不带引号的原始值（如 {@code hello}），对表达式默认值返回
+     * {@code CURRENT_TIMESTAMP(6)} / {@code json_object(...)}，必须按列类型分别处理。
+     */
+    private String formatDefaultValue(ColumnMeta column) {
+        String raw = column.getDefaultValue();
+        if (raw == null) {
+            return null;
+        }
+        String value = raw.trim();
+        if (value.isEmpty()) {
+            // 字符串列的空串默认值在 COLUMN_DEF 中表现为空串
+            return isQuotedLiteralType(column.getType()) ? "''" : null;
+        }
+        if ("NULL".equalsIgnoreCase(value)) {
+            return null;
+        }
+        // Connector/J 对表达式默认值中的单引号会返回 \' 转义形式，DDL 中需要还原为 '
+        value = value.replace("\\'", "'");
+        String type = column.getType() == null ? "" : column.getType().toUpperCase(Locale.ROOT);
+        boolean generated =
+            column.getExtra() != null && column.getExtra().toUpperCase(Locale.ROOT).contains("DEFAULT_GENERATED");
+        // 二进制字面量，如 b'10101010' / 0xCAFEBABE
+        if (value.regionMatches(true, 0, "b'", 0, 2) || value.regionMatches(true, 0, "0x", 0, 2)) {
+            return value;
+        }
+        if (generated) {
+            if (isTemporalType(type) && isTemporalFunction(value)) {
+                return value;
+            }
+            // MySQL 8.0.13+ 的表达式默认值需要括号
+            return value.startsWith("(") ? value : "(" + value + ")";
+        }
+        if (isLobOrJson(type)) {
+            // TEXT/BLOB/JSON 的字符串默认值必须使用表达式默认值语法
+            return "(" + quoteLiteral(value) + ")";
+        }
+        if (isQuotedLiteralType(type)) {
+            return quoteLiteral(value);
+        }
+        // 数值、YEAR 等直接使用
+        return value;
+    }
+
+    private String onUpdateClause(ColumnMeta column) {
+        if (column.getExtra() == null) {
+            return null;
+        }
+        Matcher matcher = Pattern
+            .compile("(?i)on update\\s+(current_timestamp(?:\\(\\d+\\))?)")
+            .matcher(column.getExtra());
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    private static boolean isTemporalFunction(String value) {
+        String upper = value.toUpperCase(Locale.ROOT);
+        return (
+            upper.startsWith("CURRENT_TIMESTAMP") ||
+            upper.startsWith("CURRENT_DATE") ||
+            upper.startsWith("CURRENT_TIME") ||
+            upper.startsWith("LOCALTIME") ||
+            upper.startsWith("LOCALTIMESTAMP") ||
+            upper.startsWith("NOW(")
+        );
+    }
+
+    private static boolean isQuotedLiteralType(String type) {
+        String upper = type == null ? "" : type.toUpperCase(Locale.ROOT);
+        return (
+            upper.startsWith("CHAR") ||
+            upper.startsWith("VARCHAR") ||
+            upper.startsWith("ENUM") ||
+            upper.startsWith("SET") ||
+            upper.startsWith("BINARY") ||
+            upper.startsWith("VARBINARY") ||
+            upper.startsWith("DATE") ||
+            upper.startsWith("TIME") ||
+            upper.startsWith("DATETIME") ||
+            upper.startsWith("TIMESTAMP")
+        );
+    }
+
+    private static boolean isLobOrJson(String type) {
+        String upper = type == null ? "" : type.toUpperCase(Locale.ROOT);
+        return (
+            upper.startsWith("TINYTEXT") ||
+            upper.startsWith("TEXT") ||
+            upper.startsWith("MEDIUMTEXT") ||
+            upper.startsWith("LONGTEXT") ||
+            upper.startsWith("TINYBLOB") ||
+            upper.startsWith("BLOB") ||
+            upper.startsWith("MEDIUMBLOB") ||
+            upper.startsWith("LONGBLOB") ||
+            "JSON".equals(upper)
+        );
+    }
+
+    private static boolean isTemporalType(String type) {
+        String upper = type == null ? "" : type.toUpperCase(Locale.ROOT);
+        return (
+            upper.startsWith("DATE") ||
+            upper.startsWith("TIME") ||
+            upper.startsWith("DATETIME") ||
+            upper.startsWith("TIMESTAMP")
+        );
+    }
+
+    private static boolean isIntegerType(String type) {
+        String upper = type == null ? "" : type.toUpperCase(Locale.ROOT);
+        return (
+            upper.startsWith("TINYINT") ||
+            upper.startsWith("SMALLINT") ||
+            upper.startsWith("MEDIUMINT") ||
+            upper.startsWith("INT") ||
+            upper.startsWith("BIGINT")
+        );
+    }
+
+    private static String quoteLiteral(String value) {
+        return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'";
     }
 
     @Override
@@ -577,26 +877,6 @@ public class MysqlConverter implements TypeConverter {
             return ddl;
         }
         return quoteIdentifier(column.getName()) + ddl.substring(suffixIndex + 1);
-    }
-
-    /**
-     * 检查是否为需要不加引号的特殊默认值
-     * 例如：CURRENT_TIMESTAMP, NOW(), UUID(), RAND() 等函数调用
-     */
-    private boolean isSpecialDefaultValue(String defaultValue) {
-        if (defaultValue == null) {
-            return false;
-        }
-
-        String upperValue = defaultValue.toUpperCase();
-
-        // 检查是否为函数调用（包含括号）
-        if (upperValue.contains("(") && upperValue.contains(")")) {
-            return true;
-        }
-
-        // 检查是否为特殊关键字
-        return upperValue.matches("(?i)CURRENT_TIMESTAMP|NOW|UUID|RAND|CURDATE|CURTIME|UNIX_TIMESTAMP");
     }
 
     private int getDefaultLength(String type) {

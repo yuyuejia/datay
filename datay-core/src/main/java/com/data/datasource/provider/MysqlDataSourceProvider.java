@@ -7,6 +7,7 @@ import com.data.job.DatasourceInfo;
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.DBType;
 import com.data.metadata.TableMeta;
+import com.data.metadata.impl.MysqlConverter;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -25,9 +26,22 @@ import java.util.Map;
 @DataSourceRegister("mysql")
 public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
 
+    private static final MysqlConverter CONVERTER = new MysqlConverter();
+
     @Override
     protected DataSourceTypeDescriptor descriptor() {
         return descriptorOf(DBType.MYSQL);
+    }
+
+    /**
+     * MySQL 的 YEAR 在 Connector/J 默认配置下以 {@link java.sql.Date} 返回。
+     * 直接绑定到目标 YEAR 列会被驱动当成日期字符串，触发
+     * {@code Data truncated for column 'c_year'}。这里复用源端方言归一化，
+     * 把 YEAR 还原为年份整数。
+     */
+    @Override
+    public Object normalizeReadValue(ColumnMeta column, Object value) {
+        return CONVERTER.normalizeSourceValue(column, value);
     }
 
     @Override
@@ -75,7 +89,9 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
     public TableMeta getTableMeta(Connection conn, String schema, String table) throws SQLException {
         TableMeta tableMeta = JdbcMetadata.readTableMeta(conn, schema, null, table);
         tableMeta.setDbType(typeName());
+        tableMeta.setIndexes(JdbcMetadata.getTableIndexes(conn, schema, null, table));
         normalizeTinyInt1Columns(conn, schema, table, tableMeta);
+        CONVERTER.enrichSourceTableMeta(conn, schema, table, tableMeta);
         return tableMeta;
     }
 
@@ -86,6 +102,7 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
         tableMeta.setComment(JdbcMetadata.getTableComment(conn, schema, null, table));
         tableMeta.setIndexes(JdbcMetadata.getTableIndexes(conn, schema, null, table));
         normalizeTinyInt1Columns(conn, schema, table, tableMeta);
+        CONVERTER.enrichSourceTableMeta(conn, schema, table, tableMeta);
         return tableMeta;
     }
 
