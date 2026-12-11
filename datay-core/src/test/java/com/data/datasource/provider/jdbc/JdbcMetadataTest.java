@@ -14,6 +14,8 @@ public class JdbcMetadataTest {
     public void shouldDeriveFractionalSecondScaleFromColumnSize() {
         assertEquals(3, JdbcMetadata.resolveTemporalScale("DATETIME", 23));
         assertEquals(6, JdbcMetadata.resolveTemporalScale("DATETIME", 26));
+        assertEquals(3, JdbcMetadata.resolveTemporalScale("DATETIMEV2", 23));
+        assertEquals(6, JdbcMetadata.resolveTemporalScale("DATETIMEV2", 26));
         assertEquals(3, JdbcMetadata.resolveTemporalScale("TIMESTAMP", 23));
         assertEquals(3, JdbcMetadata.resolveTemporalScale("TIME", 12));
         assertEquals(6, JdbcMetadata.resolveTemporalScale("TIME", 15));

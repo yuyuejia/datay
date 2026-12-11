@@ -206,7 +206,7 @@ public final class JdbcMetadata {
         if ("TIME".equals(baseType)) {
             return size > 9 ? Math.min(size - 9, 9) : 0;
         }
-        if ("DATETIME".equals(baseType) || "TIMESTAMP".equals(baseType)) {
+        if ("DATETIME".equals(baseType) || "DATETIMEV2".equals(baseType) || "TIMESTAMP".equals(baseType)) {
             return size > 20 ? Math.min(size - 20, 9) : 0;
         }
         return 0;

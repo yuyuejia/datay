@@ -742,6 +742,15 @@ public class DorisConverter implements TypeConverter {
             // 字符串类型必须明确指定长度
             int length = column.getLength() > 0 ? column.getLength() : getDefaultLength(typeUpper);
             sb.append(column.getType()).append("(").append(length).append(")");
+        } else if (typeUpper.matches("DATETIME(V2)?|TIMESTAMP")) {
+            // Doris 的 DATETIME 支持 0~6 位小数秒，裸 DATETIME 等价于 DATETIME(0)。
+            // 必须按源元数据回填精度，否则 DATETIME(3)/(6) 同步后会被降为秒级。
+            // 统一输出 DATETIME：Doris 的 DATETIMEV2 是内部类型名，TIMESTAMP 也不存在。
+            sb.append(DorisType.DATETIME.name());
+            int scale = Math.min(Math.max(column.getScale(), 0), 6);
+            if (scale > 0) {
+                sb.append("(").append(scale).append(")");
+            }
         } else if (typeUpper.equals("DECIMAL")) {
             // 处理精度和小数位。Doris DECIMAL 最大精度为 38，而 MySQL 最大可到 65，
             // 超限时按 38 截断并将小数位收敛到不超过精度，避免建表报错。

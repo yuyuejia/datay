@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.data.metadata.ColumnMeta;
+import com.data.metadata.DatabaseConverter;
 import com.data.metadata.TableMeta;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class DorisConverterTest {
@@ -46,6 +49,57 @@ class DorisConverterTest {
         ColumnMeta quantity = new ColumnMeta("quantity", "INT");
         quantity.setDefaultValue("((-1))");
         assertEquals("`quantity` INT", converter.generateColumnDDL(quantity));
+    }
+
+    @Test
+    void preservesDateTimeFractionalSeconds() {
+        ColumnMeta wholeSecond = new ColumnMeta("dt", "DATETIME", 19, 19, 0);
+        ColumnMeta millis = new ColumnMeta("dt3", "DATETIME", 23, 23, 3);
+        ColumnMeta micros = new ColumnMeta("dt6", "DATETIME", 26, 26, 6);
+        ColumnMeta dorisInternal = new ColumnMeta("dt6v2", "DATETIMEV2", 26, 26, 6);
+
+        assertEquals("`dt` DATETIME", converter.generateColumnDDL(wholeSecond));
+        assertEquals("`dt3` DATETIME(3)", converter.generateColumnDDL(millis));
+        assertEquals("`dt6` DATETIME(6)", converter.generateColumnDDL(micros));
+        assertEquals("`dt6v2` DATETIME(6)", converter.generateColumnDDL(dorisInternal));
+    }
+
+    @Test
+    void clampsDateTimeFractionalSecondsToDorisLimit() {
+        ColumnMeta nanos = new ColumnMeta("dt9", "DATETIME", 29, 29, 9);
+        assertEquals("`dt9` DATETIME(6)", converter.generateColumnDDL(nanos));
+    }
+
+    @Test
+    void timestampScaleIsPreservedWhenMappedToDateTime() {
+        ColumnMeta timestamp = new ColumnMeta("created_at", "TIMESTAMP", 26, 26, 6);
+
+        ColumnMeta target = converter.toTargetColumnType(timestamp);
+
+        assertEquals("DATETIME", target.getType());
+        assertEquals(6, target.getScale());
+        assertEquals("`created_at` DATETIME(6)", converter.generateColumnDDL(target));
+    }
+
+    @Test
+    void dorisToDorisAutoCreateKeepsDateTimePrecision() {
+        TableMeta source = new TableMeta("t_time_precision", new ArrayList<>(List.of(
+            new ColumnMeta("dt", "DATETIME", 19, 19, 0),
+            new ColumnMeta("dt3", "DATETIME", 23, 23, 3),
+            new ColumnMeta("dt6", "DATETIME", 26, 26, 6)
+        )));
+        source.setSchema("src_db");
+        source.setDbType("doris");
+
+        TableMeta target = DatabaseConverter.convert("doris", "doris", source);
+        target.setSchema("dst_db");
+        target.setDbType("doris");
+
+        String ddl = DatabaseConverter.generateTableDDL("doris", target);
+
+        assertTrue(ddl.contains("`dt` DATETIME,"), ddl);
+        assertTrue(ddl.contains("`dt3` DATETIME(3),"), ddl);
+        assertTrue(ddl.contains("`dt6` DATETIME(6)"), ddl);
     }
 
     @Test
