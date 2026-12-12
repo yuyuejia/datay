@@ -2,6 +2,10 @@ package com.data.metadata.impl;
 
 import com.data.metadata.*;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -201,6 +205,100 @@ public class DuckDBConverter implements TypeConverter {
         column.setComment(columnMeta.getComment());
         column.setPrimaryKey(columnMeta.isPrimaryKey());
         return column;
+    }
+
+    /**
+     * DuckDB 的 {@code VARCHAR} 不携带长度，直接迁移到 MySQL/PostgreSQL/Oracle 等目标时
+     * 只能退化成 {@code LONGTEXT}/{@code TEXT}/{@code CLOB}。这里在同步前根据源表实际数据
+     * 计算字符列的最大长度，让目标端生成更合理的 {@code VARCHAR(n)}；只有确实超过目标
+     * 数据库 VARCHAR 上限时才继续退化为大文本类型。
+     *
+     * <p>仅处理长度未知的字符列，已有明确长度的列不重复扫描。空表或全空列无法推断长度时
+     * 保持原样，仍按无界字符串处理。</p>
+     */
+    @Override
+    public void enrichSourceTableMeta(Connection connection, String schema, String table, TableMeta tableMeta)
+        throws SQLException {
+        if (connection == null || tableMeta == null || table == null || table.isBlank()) {
+            return;
+        }
+        List<ColumnMeta> targetColumns = new ArrayList<>();
+        for (ColumnMeta column : tableMeta.columns()) {
+            if (isCharacterColumn(column) && PgCharacterLengthSupport.isUnbounded(column.getLength())) {
+                targetColumns.add(column);
+            }
+        }
+        if (targetColumns.isEmpty()) {
+            return;
+        }
+
+        StringBuilder sql = new StringBuilder("SELECT ");
+        for (int i = 0; i < targetColumns.size(); i++) {
+            if (i > 0) {
+                sql.append(", ");
+            }
+            sql.append("MAX(LENGTH(").append(quoteIdentifier(targetColumns.get(i).getName())).append("))");
+        }
+        sql.append(" FROM ").append(qualifiedNameForQuery(tableMeta, schema, table));
+
+        try (Statement statement = connection.createStatement(); ResultSet rs = statement.executeQuery(sql.toString())) {
+            if (!rs.next()) {
+                return;
+            }
+            for (int i = 0; i < targetColumns.size(); i++) {
+                int maxContentLength = rs.getInt(i + 1);
+                if (rs.wasNull() || maxContentLength <= 0) {
+                    continue;
+                }
+                int length = inferCharacterLength(maxContentLength);
+                ColumnMeta column = targetColumns.get(i);
+                column.setLength(length);
+                column.setPrecision(length);
+            }
+        }
+    }
+
+    /**
+     * 根据数据中的最大字符数推断目标 VARCHAR 长度。
+     *
+     * <p>255 以内统一按 255，给常见的短文本字段保留后续增长空间；255~1024 之间按 256
+     * 向上取整；超过 1024 直接使用实际最大长度，避免无限膨胀，也避免把 Oracle 目标
+     * 过早推入 CLOB（Oracle VARCHAR2 上限为 4000 字节）。</p>
+     */
+    private static int inferCharacterLength(int maxContentLength) {
+        if (maxContentLength <= 255) {
+            return 255;
+        }
+        if (maxContentLength <= 1024) {
+            return ((maxContentLength + 255) / 256) * 256;
+        }
+        return maxContentLength;
+    }
+
+    private static boolean isCharacterColumn(ColumnMeta column) {
+        if (column == null || column.getType() == null) {
+            return false;
+        }
+        String baseType = DatabaseConverter.stripTypeParameters(column.getType().toUpperCase(Locale.ROOT));
+        return switch (baseType) {
+            case "VARCHAR", "VARCHAR2", "CHAR", "NCHAR", "NVARCHAR", "NVARCHAR2", "BPCHAR", "TEXT", "STRING",
+                "CHARACTER", "CHARACTER VARYING" -> true;
+            default -> false;
+        };
+    }
+
+    private String qualifiedNameForQuery(TableMeta tableMeta, String schema, String table) {
+        StringBuilder name = new StringBuilder();
+        String catalog = tableMeta.getCatalog();
+        if (catalog != null && !catalog.isBlank()) {
+            name.append(quoteIdentifier(catalog)).append(".");
+        }
+        String resolvedSchema = schema != null && !schema.isBlank() ? schema : tableMeta.getSchema();
+        if (resolvedSchema != null && !resolvedSchema.isBlank()) {
+            name.append(quoteIdentifier(resolvedSchema)).append(".");
+        }
+        name.append(quoteIdentifier(table));
+        return name.toString();
     }
 
     private String qualifiedTableName(TableMeta table) {

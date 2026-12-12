@@ -311,6 +311,16 @@ public class DuckDbDataSourceProvider extends JdbcDataSourceProvider {
         return tableMeta;
     }
 
+    /**
+     * 同步到其他数据库前，按 DuckDB 源表实际数据推断无界 {@code VARCHAR} 列的长度，
+     * 避免目标端所有字符串列都退化为 {@code TEXT}/{@code CLOB}。
+     */
+    @Override
+    public void enrichTableMetaForSync(Connection conn, String schema, String table, TableMeta tableMeta)
+        throws SQLException {
+        DatabaseConverter.enrichSourceTableMeta(typeName(), conn, schema, table, tableMeta);
+    }
+
     @Override
     public TableMeta getTableDetail(Connection conn, String schema, String table) throws SQLException {
         return getTableDetail(conn, null, schema, table);

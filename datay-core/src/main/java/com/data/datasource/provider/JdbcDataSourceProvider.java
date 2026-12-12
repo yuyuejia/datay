@@ -557,6 +557,14 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     }
 
     /**
+     * 同步/迁移前按源库特有能力补充表元数据。
+     *
+     * <p>默认不处理；需要按数据内容推断字段长度的数据源可覆写（例如 DuckDB 的无界 VARCHAR）。</p>
+     */
+    public void enrichTableMetaForSync(Connection conn, String schema, String table, TableMeta tableMeta)
+        throws SQLException {}
+
+    /**
      * 读取表详细信息（结构 + 注释 + 索引）。默认以 {@code (schema, null, table)} 组合读取。
      */
     public TableMeta getTableDetail(Connection conn, String schema, String table) throws SQLException {

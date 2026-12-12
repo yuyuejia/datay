@@ -159,6 +159,11 @@ public abstract class AbstractJdbcInput extends FlowComponent {
                             srcTable.setComment(tableComment);
                         }
                         srcTable.setDbType(sourceDBType);
+                        // DuckDB 等无界字符串源：同步前按实际数据推断字段长度，避免目标端全部落成 TEXT/CLOB
+                        JdbcDataSourceProvider sourceMetadataProvider = resolveSourceProvider();
+                        if (sourceMetadataProvider != null) {
+                            sourceMetadataProvider.enrichTableMetaForSync(metaConn, sourceSchema, trimmedTable, srcTable);
+                        }
 
                         String tableIncrColumn = incrColumns.get(trimmedTable);
 

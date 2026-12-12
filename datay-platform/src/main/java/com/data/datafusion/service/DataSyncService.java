@@ -353,6 +353,11 @@ public class DataSyncService {
         if (hasText(sourceTableComment)) {
             srcTable.setComment(sourceTableComment);
         }
+        // DuckDB 等无界字符串源：建目标表前按实际数据推断字段长度，避免全部落成 TEXT/CLOB
+        DataSourceProvider sourceProvider = DataSourceProviderFactory.provider(source.getType());
+        if (sourceProvider instanceof JdbcDataSourceProvider jdbcSourceProvider) {
+            jdbcSourceProvider.enrichTableMetaForSync(sConnection, sourceSchema, srcTableName, srcTable);
+        }
         String targetDbType = DBUtils.getDBType(target.getType(), target.getUrl());
         // 转换并创建目标表
         TableMeta targetTable = DatabaseConverter.convert(
