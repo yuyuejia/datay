@@ -282,6 +282,15 @@ public class PostgresqlConverter implements TypeConverter {
                 statement.setObject(index, json, Types.OTHER);
                 return;
             }
+            if ("UUID".equals(type)) {
+                // UUID 列不能接收 varchar 参数，必须按 UUID 类型下发，否则 PG 报
+                // "column is of type uuid but expression is of type character varying"。
+                statement.setObject(
+                    index,
+                    value instanceof java.util.UUID ? value : java.util.UUID.fromString(value.toString().trim())
+                );
+                return;
+            }
         }
         statement.setObject(index, DBUtils.normalizeParameter(column.getType(), value));
     }

@@ -1,7 +1,13 @@
 package com.data.metadata.impl;
 
 import com.data.metadata.*;
+import com.data.metadata.util.DBUtils;
 
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -219,6 +225,57 @@ public class OracleConverter implements TypeConverter {
 
     private static boolean isMysql(String sourceDbType) {
         return sourceDbType != null && "mysql".equals(sourceDbType.trim().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /**
+     * Oracle 的 {@code DATE} 同时保存日期和时分秒。通用归一化会把 DATE 截断为
+     * {@link java.time.LocalDate}，导致 Oracle → Oracle 迁移静默丢失时间部分；
+     * 这里对 DATE 目标列保留完整时间，仍以 {@link Timestamp} 绑定。
+     */
+    @Override
+    public void bindParameter(PreparedStatement statement, int index, ColumnMeta column, Object value) throws SQLException {
+        String type = column == null || column.getType() == null ? "" : column.getType().toUpperCase(Locale.ROOT).trim();
+        if ("DATE".equals(type) && value != null) {
+            Timestamp timestamp = toTimestamp(value);
+            if (timestamp != null) {
+                statement.setTimestamp(index, timestamp);
+                return;
+            }
+        }
+        statement.setObject(index, DBUtils.normalizeParameter(column == null ? null : column.getType(), value));
+    }
+
+    /**
+     * 把常见日期/日期时间对象转换为 {@link Timestamp}；无法安全转换时返回 {@code null}。
+     */
+    private Timestamp toTimestamp(Object value) {
+        if (value instanceof Timestamp) {
+            return (Timestamp) value;
+        }
+        if (value instanceof LocalDateTime) {
+            return Timestamp.valueOf((LocalDateTime) value);
+        }
+        if (value instanceof OffsetDateTime) {
+            return Timestamp.from(((OffsetDateTime) value).toInstant());
+        }
+        if (value instanceof java.sql.Date) {
+            return new Timestamp(((java.sql.Date) value).getTime());
+        }
+        if (value instanceof java.util.Date) {
+            return new Timestamp(((java.util.Date) value).getTime());
+        }
+        if (value instanceof CharSequence) {
+            String text = value.toString().trim();
+            if (text.isEmpty()) {
+                return null;
+            }
+            try {
+                return Timestamp.valueOf(DBUtils.parseDateTime(text));
+            } catch (RuntimeException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /**

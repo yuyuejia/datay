@@ -103,6 +103,19 @@ public class OracleDataSourceProvider extends JdbcDataSourceProvider {
     }
 
     private static Object oracleDatumToTimestamp(Object value) {
+        // TIMESTAMPTZ/TIMESTAMPLTZ 没有无参的 timestampValue()/stringValue(Connection)，
+        // 直接反射会失败并保留 oracle.sql.* 专有对象，导致下游 DuckDB 等写入失败。
+        String className = value.getClass().getName();
+        if (className.endsWith("TIMESTAMPTZ") || className.endsWith("TIMESTAMPLTZ")) {
+            Object offsetDateTime = invokeNoArg(value, "toOffsetDateTime", "offsetDateTimeValue");
+            if (offsetDateTime != null) {
+                return offsetDateTime;
+            }
+            Object localDateTime = invokeNoArg(value, "toLocalDateTime", "localDateTimeValue");
+            if (localDateTime != null) {
+                return localDateTime;
+            }
+        }
         try {
             Method timestampValue = value.getClass().getMethod("timestampValue");
             Object timestamp = timestampValue.invoke(value);
@@ -120,6 +133,24 @@ public class OracleDataSourceProvider extends JdbcDataSourceProvider {
             }
         } catch (ReflectiveOperationException ignored) {
             // 保持原值
+        }
+        return null;
+    }
+
+    /**
+     * 反射调用无参方法，按给定顺序返回第一个非空结果。
+     */
+    private static Object invokeNoArg(Object target, String... methodNames) {
+        for (String methodName : methodNames) {
+            try {
+                Method method = target.getClass().getMethod(methodName);
+                Object result = method.invoke(target);
+                if (result != null) {
+                    return result;
+                }
+            } catch (ReflectiveOperationException ignored) {
+                // 尝试下一个方法
+            }
         }
         return null;
     }
