@@ -49,11 +49,26 @@
             </el-form-item>
           </el-col>
           <el-col :xs="24" :md="12">
+            <el-form-item label="质量维度" required>
+              <el-select v-model="form.dimension" :disabled="isViewOnly" style="width: 100%" placeholder="请选择质量维度">
+                <el-option v-for="item in dimensions" :key="item.code" :value="item.code" :label="item.label" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="20">
+          <el-col :xs="24" :md="12">
             <el-form-item label="严重级别">
               <el-radio-group v-model="form.severity" :disabled="isViewOnly">
                 <el-radio value="ERROR">ERROR</el-radio>
                 <el-radio value="WARN">WARN</el-radio>
               </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :md="12">
+            <el-form-item label="启用状态">
+              <el-switch v-model="form.enabled" :disabled="isViewOnly" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -67,10 +82,6 @@
             :disabled="isViewOnly"
             placeholder="说明规则用途和判定口径"
           />
-        </el-form-item>
-
-        <el-form-item label="启用状态">
-          <el-switch v-model="form.enabled" :disabled="isViewOnly" />
         </el-form-item>
       </section>
 
@@ -91,7 +102,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import DataQualityRuleService, { type IDataQualityRule, type IQualityRuleType } from './data-quality-rule.service';
+import DataQualityRuleService, { type IDataQualityRule, type IQualityDimension, type IQualityRuleType } from './data-quality-rule.service';
 import QualityRuleParams from './QualityRuleParams.vue';
 
 defineOptions({ name: 'DataQualityRuleEdit' });
@@ -105,6 +116,7 @@ const isViewOnly = ref(false);
 const formReady = ref(!isEdit.value);
 const isSaving = ref(false);
 const ruleTypes = ref<IQualityRuleType[]>([]);
+const dimensions = ref<IQualityDimension[]>([]);
 
 /** 自定义 SQL 不展示“表级/字段级”后缀，避免与字段级规则概念混淆。 */
 const typeOptionLabel = (item: IQualityRuleType) =>
@@ -116,6 +128,7 @@ const form = reactive<IDataQualityRule & { config: Record<string, any> }>({
   ruleCode: '',
   ruleLevel: 'FIELD',
   ruleType: 'NOT_NULL',
+  dimension: 'COMPLETENESS',
   description: '',
   defaultConfig: '{}',
   severity: 'ERROR',
@@ -136,6 +149,7 @@ const onTypeChange = () => {
   const type = ruleTypes.value.find(item => item.code === form.ruleType);
   if (type) {
     form.ruleLevel = type.level;
+    form.dimension = type.dimension || form.dimension;
     form.description = form.description || type.description;
   }
 };
@@ -144,9 +158,14 @@ const loadTypes = async () => {
   ruleTypes.value = await service.getTypes();
 };
 
+const loadDimensions = async () => {
+  dimensions.value = await service.getDimensions();
+};
+
 const loadRule = async (id: string) => {
   const rule = await service.find(id);
   Object.assign(form, rule);
+  form.dimension = rule.dimension || form.dimension;
   form.config = parseConfig(rule.defaultConfig);
   isViewOnly.value = Boolean(rule.builtin);
 };
@@ -157,6 +176,7 @@ const loadCopy = async (id: string) => {
   form.id = undefined;
   form.ruleName = `${rule.ruleName || ''} - 副本`;
   form.ruleCode = `${rule.ruleCode || 'DQ'}_COPY_${Date.now()}`;
+  form.dimension = rule.dimension || form.dimension;
   form.builtin = false;
   form.config = parseConfig(rule.defaultConfig);
 };
@@ -172,6 +192,10 @@ const save = async () => {
   }
   if (!form.ruleType) {
     ElMessage.error('请选择规则类型');
+    return;
+  }
+  if (!form.dimension) {
+    ElMessage.error('请选择质量维度');
     return;
   }
   isSaving.value = true;
@@ -195,7 +219,7 @@ const save = async () => {
 const cancel = () => router.push({ name: 'DataQualityRule' });
 
 onMounted(async () => {
-  await loadTypes();
+  await Promise.all([loadTypes(), loadDimensions()]);
   if (route.query.copyFrom) {
     await loadCopy(String(route.query.copyFrom));
   } else if (route.params.id) {

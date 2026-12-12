@@ -72,6 +72,11 @@ public interface JobInstanceRepository extends JpaRepository<JobInstance, String
 
     Optional<JobInstance> findFirstByJobCodeOrderByCreateTimeDesc(String jobCode);
 
+    /**
+     * 查询指定任务在时间窗口内的执行实例，按创建时间倒序，用于质量报告聚合。
+     */
+    List<JobInstance> findByJobCodeAndCreateTimeBetweenOrderByCreateTimeDesc(String jobCode, ZonedDateTime start, ZonedDateTime end);
+
     /** 租户过滤器生效的实例编码查询，用于数据比对结果访问。 */
     Optional<JobInstance> findFirstByInstanceCode(String instanceCode);
 

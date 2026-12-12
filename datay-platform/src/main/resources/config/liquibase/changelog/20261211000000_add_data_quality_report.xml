@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd
+                        http://www.liquibase.org/xml/ns/dbchangelog-ext http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd">
+
+    <!-- 质量报告定义 -->
+    <changeSet id="20261211000000-1-data-quality-report" author="datafusion">
+        <createTable tableName="dp_data_quality_report">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="report_name" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="report_desc" type="varchar(2000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="task_ids" type="${clobType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="window_type" type="varchar(32)" defaultValue="LAST_7_DAYS">
+                <constraints nullable="true"/>
+            </column>
+            <column name="window_days" type="int">
+                <constraints nullable="true"/>
+            </column>
+            <column name="content_config" type="${clobType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="enabled" type="boolean" defaultValueBoolean="true">
+                <constraints nullable="true"/>
+            </column>
+            <column name="create_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="update_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="creater" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="dp_data_quality_report" indexName="idx_dq_report_tenant">
+            <column name="tenant_id"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- 质量报告快照 -->
+    <changeSet id="20261211010000-1-data-quality-report-instance" author="datafusion">
+        <createTable tableName="dp_data_quality_report_instance">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="report_id" type="${uuidType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="instance_code" type="varchar(100)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="title" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="period_start" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="period_end" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="status" type="varchar(50)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="overall_status" type="varchar(20)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="summary_json" type="${clobType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="payload_json" type="${clobType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="generated_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="dp_data_quality_report_instance" indexName="idx_dq_report_instance_report">
+            <column name="report_id"/>
+            <column name="generated_time"/>
+        </createIndex>
+        <createIndex tableName="dp_data_quality_report_instance" indexName="idx_dq_report_instance_tenant">
+            <column name="tenant_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

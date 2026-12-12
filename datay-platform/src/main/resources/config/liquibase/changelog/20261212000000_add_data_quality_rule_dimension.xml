@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd
+                        http://www.liquibase.org/xml/ns/dbchangelog-ext http://www.liquibase.org/xml/ns/dbchangelog-ext.xsd">
+
+    <!-- 质量规则增加六维度归属 -->
+    <changeSet id="20261212000000-1-add-rule-dimension" author="datafusion">
+        <addColumn tableName="dp_data_quality_rule">
+            <column name="dimension" type="varchar(32)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- 为预置规则设置默认维度；历史自定义规则按规则类型回填 -->
+    <changeSet id="20261212000000-2-seed-rule-dimensions" author="datafusion">
+        <update tableName="dp_data_quality_rule">
+            <column name="dimension" value="COMPLETENESS"/>
+            <where>rule_type IN ('ROW_COUNT_MIN','ROW_COUNT_RANGE','NOT_NULL')</where>
+        </update>
+        <update tableName="dp_data_quality_rule">
+            <column name="dimension" value="ACCURACY"/>
+            <where>rule_type IN ('RANGE','ENUM')</where>
+        </update>
+        <update tableName="dp_data_quality_rule">
+            <column name="dimension" value="CONSISTENCY"/>
+            <where>rule_type IN ('COMPOSITE_UNIQUE','CUSTOM_SQL')</where>
+        </update>
+        <update tableName="dp_data_quality_rule">
+            <column name="dimension" value="TIMELINESS"/>
+            <where>rule_type = 'FRESHNESS'</where>
+        </update>
+        <update tableName="dp_data_quality_rule">
+            <column name="dimension" value="UNIQUENESS"/>
+            <where>rule_type = 'UNIQUE'</where>
+        </update>
+        <update tableName="dp_data_quality_rule">
+            <column name="dimension" value="VALIDITY"/>
+            <where>rule_type IN ('REGEX','LENGTH')</where>
+        </update>
+        <update tableName="dp_data_quality_rule">
+            <column name="dimension" value="ACCURACY"/>
+            <where>dimension IS NULL</where>
+        </update>
+    </changeSet>
+
+</databaseChangeLog>

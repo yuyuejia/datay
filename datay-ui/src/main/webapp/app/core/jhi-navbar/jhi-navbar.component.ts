@@ -216,6 +216,7 @@ export default defineComponent({
           children: [
             { label: '质量规则', route: '/data-quality/rule' },
             { label: '质量检核', route: '/data-quality/task' },
+            { label: '质量报告', route: '/data-quality/report' },
           ],
         },
         {

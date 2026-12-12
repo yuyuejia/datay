@@ -8,6 +8,7 @@ export interface IDataQualityRule {
   ruleCode?: string;
   ruleLevel?: string;
   ruleType?: string;
+  dimension?: string;
   description?: string;
   defaultConfig?: string;
   severity?: string;
@@ -23,7 +24,13 @@ export interface IQualityRuleType {
   code: string;
   label: string;
   level: string;
+  dimension: string;
   description: string;
+}
+
+export interface IQualityDimension {
+  code: string;
+  label: string;
 }
 
 export default class DataQualityRuleService {
@@ -49,5 +56,9 @@ export default class DataQualityRuleService {
 
   getTypes(): Promise<IQualityRuleType[]> {
     return axios.get(`${baseApiUrl}/types`).then(res => res.data);
+  }
+
+  getDimensions(): Promise<IQualityDimension[]> {
+    return axios.get(`${baseApiUrl}/dimensions`).then(res => res.data);
   }
 }

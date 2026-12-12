@@ -37,6 +37,10 @@ public class DataQualityRule implements Serializable, TenantAware {
     @Column(name = "rule_type", nullable = false, length = 50)
     private String ruleType;
 
+    /** 六维度归属：COMPLETENESS / ACCURACY / CONSISTENCY / TIMELINESS / UNIQUENESS / VALIDITY。 */
+    @Column(name = "dimension", length = 32)
+    private String dimension = "ACCURACY";
+
     @Column(name = "description", length = 2000)
     private String description;
 
@@ -102,6 +106,14 @@ public class DataQualityRule implements Serializable, TenantAware {
 
     public void setRuleType(String ruleType) {
         this.ruleType = ruleType;
+    }
+
+    public String getDimension() {
+        return dimension;
+    }
+
+    public void setDimension(String dimension) {
+        this.dimension = dimension;
     }
 
     public String getDescription() {
@@ -196,13 +208,26 @@ public class DataQualityRule implements Serializable, TenantAware {
 
     @Override
     public String toString() {
-        return "DataQualityRule{" +
-            "id=" + getId() +
-            ", ruleName='" + getRuleName() + "'" +
-            ", ruleCode='" + getRuleCode() + "'" +
-            ", ruleLevel='" + getRuleLevel() + "'" +
-            ", ruleType='" + getRuleType() + "'" +
-            ", tenantId='" + getTenantId() + "'" +
-            "}";
+        return (
+            "DataQualityRule{" +
+            "id=" +
+            getId() +
+            ", ruleName='" +
+            getRuleName() +
+            "'" +
+            ", ruleCode='" +
+            getRuleCode() +
+            "'" +
+            ", ruleLevel='" +
+            getRuleLevel() +
+            "'" +
+            ", ruleType='" +
+            getRuleType() +
+            "'" +
+            ", tenantId='" +
+            getTenantId() +
+            "'" +
+            "}"
+        );
     }
 }

@@ -22,6 +22,12 @@ const DataQualityTaskList = () =>
   import("@/entities/data-quality-task/data-quality-task.vue");
 const DataQualityTaskEdit = () =>
   import("@/entities/data-quality-task/data-quality-task-update.vue");
+const DataQualityReportList = () =>
+  import("@/entities/data-quality-report/data-quality-report.vue");
+const DataQualityReportEdit = () =>
+  import("@/entities/data-quality-report/data-quality-report-update.vue");
+const DataQualityReportView = () =>
+  import("@/entities/data-quality-report/data-quality-report-view.vue");
 
 const JobInstance = () => import("@/entities/job-instance/job-instance.vue");
 const JobInstanceUpdate = () =>
@@ -232,6 +238,30 @@ export default {
       path: "data-quality/task/:id/edit",
       name: "DataQualityTaskEdit",
       component: DataQualityTaskEdit,
+      meta: { authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality/report",
+      name: "DataQualityReport",
+      component: DataQualityReportList,
+      meta: { listPage: true, authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality/report/new",
+      name: "DataQualityReportCreate",
+      component: DataQualityReportEdit,
+      meta: { authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality/report/:id/edit",
+      name: "DataQualityReportEdit",
+      component: DataQualityReportEdit,
+      meta: { authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality/report/:id/view",
+      name: "DataQualityReportView",
+      component: DataQualityReportView,
       meta: { authorities: [Authority.USER] },
     },
     {

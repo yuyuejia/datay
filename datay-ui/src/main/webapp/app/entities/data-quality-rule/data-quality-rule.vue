@@ -58,6 +58,11 @@
         <el-table-column label="规则类型" width="150">
           <template #default="scope">{{ typeLabel(scope.row.ruleType) }}</template>
         </el-table-column>
+        <el-table-column label="质量维度" width="110">
+          <template #default="scope">
+            <el-tag type="primary" effect="plain">{{ dimensionLabel(scope.row.dimension) }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="严重级别" width="100">
           <template #default="scope">
             <el-tag :type="scope.row.severity === 'WARN' ? 'warning' : 'danger'" effect="plain">{{ scope.row.severity || 'ERROR' }}</el-tag>
@@ -101,7 +106,7 @@
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import DataQualityRuleService, { type IDataQualityRule, type IQualityRuleType } from './data-quality-rule.service';
+import DataQualityRuleService, { type IDataQualityRule, type IQualityDimension, type IQualityRuleType } from './data-quality-rule.service';
 
 defineOptions({ name: 'DataQualityRule' });
 
@@ -112,6 +117,7 @@ const service = new DataQualityRuleService();
 
 const rules = ref<IDataQualityRule[]>([]);
 const ruleTypes = ref<IQualityRuleType[]>([]);
+const dimensions = ref<IQualityDimension[]>([]);
 const search = ref('');
 const level = ref('');
 const type = ref('');
@@ -121,6 +127,7 @@ const total = ref(0);
 const isFetching = ref(false);
 
 const typeLabel = (code?: string) => ruleTypes.value.find(item => item.code === code)?.label || code || '-';
+const dimensionLabel = (code?: string) => dimensions.value.find(item => item.code === code)?.label || code || '-';
 const isCustomSql = (code?: string) => code === 'CUSTOM_SQL';
 
 const formatDate = (value?: string) => {
@@ -161,6 +168,14 @@ const loadTypes = async () => {
   }
 };
 
+const loadDimensions = async () => {
+  try {
+    dimensions.value = await service.getDimensions();
+  } catch {
+    dimensions.value = [];
+  }
+};
+
 const onPageChange = (value: number) => {
   page.value = value;
   retrieve();
@@ -197,7 +212,7 @@ const deleteRule = async (rule: IDataQualityRule) => {
 };
 
 onMounted(async () => {
-  await loadTypes();
+  await Promise.all([loadTypes(), loadDimensions()]);
   await retrieve();
 });
 </script>

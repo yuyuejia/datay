@@ -23,6 +23,8 @@ public class DataQualityRuleBindingDTO implements Serializable {
 
     private String ruleType;
 
+    private String dimension;
+
     private String column;
 
     private List<String> columns = new ArrayList<>();
@@ -73,6 +75,14 @@ public class DataQualityRuleBindingDTO implements Serializable {
 
     public void setRuleType(String ruleType) {
         this.ruleType = ruleType;
+    }
+
+    public String getDimension() {
+        return dimension;
+    }
+
+    public void setDimension(String dimension) {
+        this.dimension = dimension;
     }
 
     public String getColumn() {

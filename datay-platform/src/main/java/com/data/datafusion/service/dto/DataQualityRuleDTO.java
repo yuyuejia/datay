@@ -18,6 +18,8 @@ public class DataQualityRuleDTO implements Serializable {
 
     private String ruleType;
 
+    private String dimension;
+
     private String description;
 
     private String defaultConfig;
@@ -74,6 +76,14 @@ public class DataQualityRuleDTO implements Serializable {
 
     public void setRuleType(String ruleType) {
         this.ruleType = ruleType;
+    }
+
+    public String getDimension() {
+        return dimension;
+    }
+
+    public void setDimension(String dimension) {
+        this.dimension = dimension;
     }
 
     public String getDescription() {

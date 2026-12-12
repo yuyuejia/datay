@@ -2,11 +2,12 @@ package com.data.datafusion.service;
 
 import cn.hutool.json.JSONUtil;
 import com.data.datafusion.domain.DataQualityRule;
-import com.data.job.quality.QualityRuleType;
 import com.data.datafusion.repository.DataQualityRuleRepository;
 import com.data.datafusion.security.SecurityUtils;
 import com.data.datafusion.service.dto.DataQualityRuleDTO;
 import com.data.datafusion.service.mapper.DataQualityRuleMapper;
+import com.data.datafusion.service.quality.QualityDimension;
+import com.data.job.quality.QualityRuleType;
 import jakarta.persistence.criteria.Predicate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -97,9 +98,7 @@ public class DataQualityRuleService {
     }
 
     public void delete(String id) {
-        DataQualityRule rule = ruleRepository
-            .findById(id)
-            .orElseThrow(() -> new IllegalArgumentException("质量规则不存在: " + id));
+        DataQualityRule rule = ruleRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("质量规则不存在: " + id));
         if (Boolean.TRUE.equals(rule.getBuiltin())) {
             throw new IllegalArgumentException("系统预置规则不允许删除");
         }
@@ -117,10 +116,26 @@ public class DataQualityRuleService {
             item.put("code", type.getCode());
             item.put("label", type.getLabel());
             item.put("level", type.getLevel().name());
+            item.put("dimension", QualityDimension.fromRuleType(type.getCode()).getCode());
             item.put("description", type.getDescription());
             types.add(item);
         }
         return types;
+    }
+
+    /**
+     * 六维度目录，供规则表单选择。
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listDimensions() {
+        List<Map<String, Object>> dimensions = new ArrayList<>();
+        for (QualityDimension dimension : QualityDimension.values()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("code", dimension.getCode());
+            item.put("label", dimension.getLabel());
+            dimensions.add(item);
+        }
+        return dimensions;
     }
 
     private void validate(DataQualityRuleDTO dto, boolean update) {
@@ -135,6 +150,11 @@ public class DataQualityRuleService {
         QualityRuleType type = QualityRuleType.of(dto.getRuleType());
         dto.setRuleType(type.getCode());
         dto.setRuleLevel(type.getLevel().name());
+        // 新建规则必须明确维度；未传时按规则类型给出默认维度，保证历史客户端兼容。
+        QualityDimension dimension = dto.getDimension() == null || dto.getDimension().isBlank()
+            ? QualityDimension.fromRuleType(type.getCode())
+            : QualityDimension.of(dto.getDimension());
+        dto.setDimension(dimension.getCode());
         dto.setSeverity(normalizeSeverity(dto.getSeverity()));
         if (dto.getEnabled() == null) {
             dto.setEnabled(Boolean.TRUE);

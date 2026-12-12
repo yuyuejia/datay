@@ -8,8 +8,6 @@ import com.data.datafusion.domain.DataQualityTask;
 import com.data.datafusion.domain.Job;
 import com.data.datafusion.domain.JobInstance;
 import com.data.datafusion.job.TaskConstants;
-import com.data.job.quality.DataQualityRuleCompiler;
-import com.data.job.quality.QualityRuleType;
 import com.data.datafusion.repository.DataQualityTaskRepository;
 import com.data.datafusion.security.SecurityUtils;
 import com.data.datafusion.security.TenantContext;
@@ -19,10 +17,13 @@ import com.data.datafusion.service.dto.DataQualityRuleBindingDTO;
 import com.data.datafusion.service.dto.DataQualityTaskDTO;
 import com.data.datafusion.service.dto.DataSourceDTO;
 import com.data.datafusion.service.mapper.DataQualityTaskMapper;
+import com.data.datafusion.service.quality.QualityDimension;
 import com.data.datasource.DataSourceProviderFactory;
 import com.data.datasource.provider.JdbcDataSourceProvider;
 import com.data.file.FileStorageStrategy;
 import com.data.job.DatasourceInfo;
+import com.data.job.quality.DataQualityRuleCompiler;
+import com.data.job.quality.QualityRuleType;
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.TableMeta;
 import com.data.metadata.util.DBUtils;
@@ -210,9 +211,7 @@ public class DataQualityTaskService {
     }
 
     public void delete(String id) {
-        DataQualityTask task = taskRepository
-            .findById(id)
-            .orElseThrow(() -> new IllegalArgumentException("数据质量任务不存在: " + id));
+        DataQualityTask task = taskRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("数据质量任务不存在: " + id));
         if (task.getJobId() != null) {
             jobService.findOneJob(task.getJobId()).ifPresent(job -> jobService.delete(job.getId()));
         }
@@ -227,9 +226,11 @@ public class DataQualityTaskService {
             .findById(taskId)
             .orElseThrow(() -> new IllegalArgumentException("数据质量任务不存在: " + taskId));
 
-        if (task.getJobId() != null
-            && (!jobInstanceService.findByJobCodeAndStatus(task.getJobId(), TaskConstants.TASK_STATUS_RUNNING).isEmpty()
-                || !jobInstanceService.findByJobCodeAndStatus(task.getJobId(), TaskConstants.TASK_STATUS_APPENDING).isEmpty())) {
+        if (
+            task.getJobId() != null &&
+            (!jobInstanceService.findByJobCodeAndStatus(task.getJobId(), TaskConstants.TASK_STATUS_RUNNING).isEmpty() ||
+                !jobInstanceService.findByJobCodeAndStatus(task.getJobId(), TaskConstants.TASK_STATUS_APPENDING).isEmpty())
+        ) {
             throw new IllegalArgumentException("数据质量任务正在执行中，请稍后再试");
         }
 
@@ -569,6 +570,9 @@ public class DataQualityTaskService {
         }
         binding.setRuleLevel(rule.getRuleLevel());
         binding.setRuleType(rule.getRuleType());
+        if (binding.getDimension() == null || binding.getDimension().isBlank()) {
+            binding.setDimension(rule.getDimension());
+        }
         if (binding.getSeverity() == null || binding.getSeverity().isBlank()) {
             binding.setSeverity(rule.getSeverity());
         }
@@ -584,6 +588,16 @@ public class DataQualityTaskService {
         QualityRuleType type = QualityRuleType.of(binding.getRuleType());
         binding.setRuleType(type.getCode());
         binding.setRuleLevel(type.getLevel().name());
+        QualityDimension dimension;
+        try {
+            dimension = binding.getDimension() == null || binding.getDimension().isBlank()
+                ? QualityDimension.fromRuleType(type.getCode())
+                : QualityDimension.of(binding.getDimension());
+        } catch (IllegalArgumentException e) {
+            // 历史任务中的非法维度不影响执行，按规则类型回退。
+            dimension = QualityDimension.fromRuleType(type.getCode());
+        }
+        binding.setDimension(dimension.getCode());
         if (binding.getRuleName() == null || binding.getRuleName().isBlank()) {
             binding.setRuleName(type.getLabel());
         }
@@ -601,7 +615,8 @@ public class DataQualityTaskService {
             binding.setMaxInvalidRatio(0.0D);
         }
         if (type.getLevel() == QualityRuleType.QualityRuleLevel.FIELD) {
-            boolean hasColumn = (binding.getColumn() != null && !binding.getColumn().isBlank()) ||
+            boolean hasColumn =
+                (binding.getColumn() != null && !binding.getColumn().isBlank()) ||
                 (binding.getColumns() != null && !binding.getColumns().isEmpty());
             if (!hasColumn) {
                 throw new IllegalArgumentException("字段级规则[" + binding.getRuleName() + "]必须选择字段");
@@ -616,6 +631,7 @@ public class DataQualityTaskService {
         target.setRuleName(source.getRuleName());
         target.setRuleLevel(source.getRuleLevel());
         target.setRuleType(source.getRuleType());
+        target.setDimension(source.getDimension());
         target.setColumn(source.getColumn());
         target.setColumns(source.getColumns());
         target.setConfig(source.getConfig());

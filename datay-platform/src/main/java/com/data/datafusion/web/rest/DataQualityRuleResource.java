@@ -101,6 +101,11 @@ public class DataQualityRuleResource {
         return ResponseEntity.ok(ruleService.listTypes());
     }
 
+    @GetMapping("/dimensions")
+    public ResponseEntity<List<java.util.Map<String, Object>>> getRuleDimensions() {
+        return ResponseEntity.ok(ruleService.listDimensions());
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<DataQualityRuleDTO> getRule(@PathVariable("id") String id) {
         Optional<DataQualityRuleDTO> dto = ruleService.findOne(id);
@@ -114,8 +119,6 @@ public class DataQualityRuleResource {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }
-        return ResponseEntity.noContent()
-            .headers(HeaderUtil.createEntityDeletionAlert(applicationName, false, ENTITY_NAME, id))
-            .build();
+        return ResponseEntity.noContent().headers(HeaderUtil.createEntityDeletionAlert(applicationName, false, ENTITY_NAME, id)).build();
     }
 }
