@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据质量不能止于“发现问题” · DataY</title>
+<style>
+  :root { --ink:#1f2937; --muted:#6b7280; --blue:#2563eb; --line:#e5e7eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#f3f4f6; color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; }
+  .page { max-width:720px; margin:0 auto; background:#fff; padding:40px 28px 64px; }
+  .page > h1 { font-size:30px; line-height:1.35; margin:8px 0 10px; color:#0f172a; }
+  .page > blockquote:first-of-type { margin:0 0 28px; padding:14px 18px; background:#eff6ff; border-left:4px solid var(--blue); color:#1e40af; font-size:15px; }
+  h2 { font-size:22px; margin:38px 0 14px; padding-bottom:10px; border-bottom:1px solid var(--line); color:#0f172a; }
+  h2::before { content:""; display:inline-block; width:5px; height:20px; background:var(--blue); margin-right:9px; vertical-align:-3px; border-radius:3px; }
+  p { font-size:16px; line-height:1.85; margin:14px 0; color:#374151; }
+  ul,ol { padding-left:22px; }
+  li { font-size:16px; line-height:1.85; margin:7px 0; color:#374151; }
+  strong { color:#111827; }
+  blockquote { margin:20px 0; padding:14px 18px; background:#f8fafc; border-left:4px solid #cbd5e1; color:#475569; }
+  blockquote p { margin:0; color:inherit; }
+  img { display:block; max-width:100%; height:auto; margin:22px auto 8px; border-radius:10px; box-shadow:0 8px 26px rgb(15 23 42 / 10%); }
+  em { display:block; text-align:center; color:var(--muted); font-size:13px; line-height:1.6; margin:0 0 24px; }
+  code { background:#f1f5f9; padding:2px 6px; border-radius:4px; font-size:14px; }
+  pre { background:#0f172a; color:#e2e8f0; padding:16px; border-radius:8px; overflow:auto; }
+  pre code { background:transparent; padding:0; color:inherit; }
+  table { width:100%; border-collapse:collapse; margin:18px 0; font-size:14px; }
+  th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; line-height:1.6; }
+  th { background:#f8fafc; color:#111827; }
+  hr { border:none; border-top:1px solid var(--line); margin:34px 0; }
+  a { color:var(--blue); text-decoration:none; }
+  .footer { margin-top:36px; color:var(--muted); font-size:13px; text-align:center; }
+</style>
+</head>
+<body>
+<main class="page">
+<h1>从资产权责、自动建单到复核关闭，DataY 把数据质量做成一条真正跑得通的闭环</h1>
+<h2>01 | 质量报表很多，真正闭环的很少</h2>
+<p>很多团队做数据质量，最后都会走到同一个画面：</p>
+<blockquote>
+<p>一张 Excel，几万个红黄绿单元格；群里发一遍，大家看一眼；下周同样的问题再来一次。</p>
+</blockquote>
+<p>不是没有发现问题的能力，而是缺少把问题<strong>交给人、跟到结果、验证关闭</strong>的机制。</p>
+<p>一条完整的数据质量闭环，至少需要五件事：</p>
+<ul>
+<li>资产有明确的数据负责人和数据责任人；</li>
+<li>规则可配置、可执行，覆盖常见质量维度；</li>
+<li>检核能手动跑，也能定时跑；</li>
+<li>失败结果能自动变成有处理人、有截止时间的工单；</li>
+<li>处理结果有人复核，关闭过程可追溯。</li>
+</ul>
+<p>DataY 把这几件事放在了同一个平台里。</p>
+<hr />
+<h2>02 | 闭环的起点：先把“谁负责”落到资产上</h2>
+<p>质量工单最怕两件事：不知道派给谁，以及派错人。</p>
+<p>DataY 在<strong>资产目录</strong>中为每个资产维护数据权责：</p>
+<ul>
+<li><strong>负责人</strong>：对资产质量和业务口径最终负责；</li>
+<li><strong>数据责任人</strong>：负责日常质量问题的处理。</li>
+</ul>
+<p>负责人和数据责任人不再需要手工输入，而是直接从当前租户用户中下拉选择，支持搜索和清空。</p>
+<p><img alt="资产目录管理属性中选择负责人" src="images/asset-owner-dropdown.png" /></p>
+<p><em>资产目录 → 管理属性：负责人、数据责任人从用户下拉选择</em></p>
+<p>这一步很关键：工单派单时，DataY 会读取资产的权责信息，默认把<strong>数据责任人</strong>作为处理人、<strong>负责人</strong>作为复核人。</p>
+<p>权责不是写在文档里，而是直接进入流程。</p>
+<hr />
+<h2>03 | 规则：不是越多越好，而是可执行</h2>
+<p>DataY 的质量规则分为表级和字段级：</p>
+<ul>
+<li>表级：行数下限、行数范围、组合字段唯一、自定义 SQL；</li>
+<li>字段级：非空、唯一、范围、枚举、正则、长度、时效、自定义 SQL。</li>
+</ul>
+<p>规则统一归入六个质量维度：</p>
+<p><strong>完整性、准确性、一致性、时效性、唯一性、有效性。</strong></p>
+<p>每条规则可以设置：</p>
+<ul>
+<li>严重级别：<code>ERROR</code> 不达标任务失败，<code>WARN</code> 只记录告警；</li>
+<li>阈值：允许的无效行数、允许的无效比例；</li>
+<li>抽样行数：失败时保留多少条问题数据明细。</li>
+</ul>
+<p>预置规则开箱即用，也支持复制成自定义规则，修改参数、说明和维度。</p>
+<hr />
+<h2>04 | 检核：手动可跑，定时可托底</h2>
+<p>质量规则配置好之后，在<strong>质量检核</strong>中选择数据源、Schema 和表，绑定规则，保存即可执行。</p>
+<p><img alt="质量检核任务" src="images/quality-tasks.png" /></p>
+<p><em>一个检核任务可以绑定多条规则，并开启“自动建单”</em></p>
+<p>执行方式有两种：</p>
+<ul>
+<li><strong>立即执行</strong>：排查问题、上线前验证时手动触发；</li>
+<li><strong>定时调度</strong>：通过 Cron 周期执行，适合每天凌晨自动巡检。</li>
+</ul>
+<p>更关键的是，检核任务可以开启<strong>自动生成工单</strong>：</p>
+<ul>
+<li>任务执行完成后，自动读取本次检核结果；</li>
+<li>对不通过的规则生成质量工单；</li>
+<li>如果开启“WARN 也失败”，告警规则也会纳入；</li>
+<li>任务执行失败且没有规则结果时，生成一张“任务执行失败”工单，避免问题被静默吞掉。</li>
+</ul>
+<p>定时任务无人值守，也能自动把问题交到负责人手里。</p>
+<hr />
+<h2>05 | 一个检核任务，一张工单</h2>
+<p>质量工单最容易踩的坑，是按规则拆单。</p>
+<p>一个任务配置了 20 条规则，失败了 8 条，就生成 8 张工单。处理人打开一看，全是同一张表的问题，最后只能人工合并。</p>
+<p>DataY 的做法是：</p>
+<blockquote>
+<p><strong>一次检核执行，只生成一张任务级工单。</strong></p>
+</blockquote>
+<p>这张工单会汇总本次所有不通过的规则：</p>
+<ul>
+<li>规则名称、类型、字段；</li>
+<li>无效行数 / 检核行数、异常率；</li>
+<li>阈值和规则说明；</li>
+<li>每条规则所属的质量维度。</li>
+</ul>
+<p>因为一个检核任务可能同时包含完整性、唯一性、准确性等多个维度，所以工单不再用单一的“问题维度”字段，而是把维度信息放在每条失败规则里。</p>
+<p><img alt="质量工单列表" src="images/work-orders.png" /></p>
+<p><em>质量工单列表：一个任务对应一张汇总工单，数据权责、状态、处理人一目了然</em></p>
+<p>为了避免重复打扰，DataY 还做了任务级去重：</p>
+<ul>
+<li>同一任务已有未关闭工单时，不重复建单；</li>
+<li>工单关闭后，如果问题再次出现，下一次失败会生成新工单。</li>
+</ul>
+<p>工单详情里可以看到完整的汇总问题、数据权责、处理过程和流转记录。</p>
+<p><img alt="质量工单详情" src="images/work-order-detail.png" /></p>
+<p><em>工单详情：汇总失败规则、关联资产、数据权责和处理复核信息</em></p>
+<hr />
+<h2>06 | 工单不是通知，而是有角色、有权限的流程</h2>
+<p>一张工单生成后，会经历：</p>
+<p><strong>待接单 → 处理中 → 待复核 → 已关闭</strong></p>
+<p>每个动作都由对应角色完成：</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>谁可以操作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>派单 / 改派 / 关闭 / 取消 / 重新打开</td>
+<td>管理员、工单发起人、数据负责人</td>
+</tr>
+<tr>
+<td>接单 / 提交处理结果</td>
+<td>管理员、处理人、数据责任人、数据负责人</td>
+</tr>
+<tr>
+<td>复核通过 / 复核驳回</td>
+<td>管理员、复核人、数据负责人</td>
+</tr>
+<tr>
+<td>查看</td>
+<td>所有登录用户</td>
+</tr>
+</tbody>
+</table>
+<p>更重要的是，权限不仅在界面上隐藏按钮，后端接口也会校验。</p>
+<p>处理人只会看到“接单”“提交处理”，不会看到“复核通过”；复核人只会看到复核按钮；无关用户进入详情只能查看，没有流转操作。</p>
+<p><img alt="处理人视角" src="images/permission-steward.png" /></p>
+<p><em>数据责任人视角：待接单时只看到「接单」</em></p>
+<p><img alt="复核人视角" src="images/permission-verifier.png" /></p>
+<p><em>复核人视角：待复核时只看到「复核通过 / 复核驳回」</em></p>
+<p>所有流转动作都会写入工单日志：</p>
+<p><strong>发起 → 派单 → 接单 → 提交处理 → 复核 → 关闭</strong></p>
+<p>谁在什么时间做了什么，全部留痕。</p>
+<hr />
+<h2>07 | 报告：从单次结果到趋势与维度</h2>
+<p>工单解决的是“这一次问题”，质量报告解决的是“整体质量趋势”。</p>
+<p>DataY 的质量报告可以把多个检核任务汇总为一份报告，展示：</p>
+<ul>
+<li>任务总数、通过、告警、失败、未执行；</li>
+<li>规则通过率、检核行数、异常行数；</li>
+<li>按天聚合的质量趋势；</li>
+<li>六维度通过率雷达图；</li>
+<li>失败 / 告警规则明细；</li>
+<li>历史快照和 CSV 导出。</li>
+</ul>
+<p>如果说工单是“处理具体问题”，报告就是“发现系统性问题”。</p>
+<hr />
+<h2>08 | 一次完整闭环长什么样</h2>
+<p>我们用一张 100 行的订单表做了一次真实验证：</p>
+<ul>
+<li>3 条 <code>order_no</code> 重复；</li>
+<li>3 条 <code>customer_id</code> 为空。</li>
+</ul>
+<p>配置两条规则：</p>
+<ol>
+<li>字段唯一：<code>order_no</code> 不允许重复；</li>
+<li>字段非空：<code>customer_id</code> 不允许为空。</li>
+</ol>
+<p>执行结果：两条规则均不通过。</p>
+<p>由于开启了自动建单，系统只生成了<strong>一张</strong>质量工单，工单描述中同时列出两条失败规则。工单按资产权责自动派给数据责任人，负责人作为复核人。</p>
+<p>接下来：</p>
+<ul>
+<li>数据责任人接单，提交处理结果；</li>
+<li>负责人复核通过，工单关闭；</li>
+<li>定时任务再次执行，问题复现后，重新生成一张新的任务级工单，再次完成处理与关闭。</li>
+</ul>
+<p>这就是 DataY 的数据质量管理闭环：</p>
+<p><img alt="DataY 数据质量管理闭环" src="images/flow-closed-loop.png" /></p>
+<p><strong>资产权责 → 质量规则 → 质量检核 → 自动建单 → 处理 → 复核 → 关闭</strong></p>
+<hr />
+<h2>09 | 为什么是 DataY</h2>
+<p>数据质量不是一个孤立的模块，它需要和资产目录、数据开发、任务调度、报表分析放在一起，才可能真正落地。</p>
+<p>DataY 的特点是把这些能力放在一个足够轻的运行时里：</p>
+<ul>
+<li><strong>一个 JAR</strong> 即可启动，2 核 4G 就能跑通完整链路；</li>
+<li>资产目录、质量规则、质量检核、质量报告、质量工单在同一个平台；</li>
+<li>内嵌 DuckDB，不需要额外部署一套分析引擎；</li>
+<li>工单、检核、调度、文件结果之间可以互相追溯；</li>
+<li>支持从轻量单机到 master / worker 分离部署。</li>
+</ul>
+<p>数据质量不是一次检核，而是一条持续运行的闭环。</p>
+<p>当问题能被发现、被分派、被处理、被复核、被关闭，并且下一次复发还能再次进入流程，数据质量才真正从“报表”变成了“管理”。</p>
+<hr />
+<h2>了解更多</h2>
+<ul>
+<li>产品首页：<a href="http://datay.yuyuejia.com.cn/">http://datay.yuyuejia.com.cn/</a></li>
+<li>源码仓库：<a href="https://gitee.com/yuyuejia/datay">https://gitee.com/yuyuejia/datay</a></li>
+</ul>
+<blockquote>
+<p>如果这篇文章对你有帮助，欢迎转发给正在被“数据质量问题没人跟”困扰的同事。</p>
+</blockquote>
+<div class="footer">DataY · 轻量数据平台</div>
+</main>
+</body>
+</html>
