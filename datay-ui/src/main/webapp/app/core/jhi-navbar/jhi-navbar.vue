@@ -97,27 +97,6 @@
           </el-dropdown>
         </li>
         <li v-if="authenticated" class="nav-item dropdown pointer">
-          <el-dropdown trigger="click" id="data-quality-menu" @command="goToMenu" popper-class="jh-dropdown-menu">
-            <a
-              href="javascript:void(0)"
-              class="nav-link dropdown-toggle"
-              :class="{ 'is-active': subIsActive(['/data-quality/rule', '/data-quality/task']) }"
-            >
-              <span class="no-bold">数据质量</span>
-            </a>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="/data-quality/rule">
-                  <span>质量规则</span>
-                </el-dropdown-item>
-                <el-dropdown-item command="/data-quality/task">
-                  <span>质量检核</span>
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </li>
-        <li v-if="authenticated" class="nav-item dropdown pointer">
           <el-dropdown trigger="click" id="model-menu" @command="goToMenu" popper-class="jh-dropdown-menu">
             <a
               href="javascript:void(0)"
@@ -198,6 +177,27 @@
                 </el-dropdown-item>
                 <el-dropdown-item command="/asset-tags">
                   <span>资产标签</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </li>
+        <li v-if="authenticated" class="nav-item dropdown pointer">
+          <el-dropdown trigger="click" id="data-quality-menu" @command="goToMenu" popper-class="jh-dropdown-menu">
+            <a
+              href="javascript:void(0)"
+              class="nav-link dropdown-toggle"
+              :class="{ 'is-active': subIsActive(['/data-quality/rule', '/data-quality/task']) }"
+            >
+              <span class="no-bold">数据质量</span>
+            </a>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="/data-quality/rule">
+                  <span>质量规则</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="/data-quality/task">
+                  <span>质量检核</span>
                 </el-dropdown-item>
               </el-dropdown-menu>
             </template>

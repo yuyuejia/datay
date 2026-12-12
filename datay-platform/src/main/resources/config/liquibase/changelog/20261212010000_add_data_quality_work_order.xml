@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd
+                        http://www.liquibase.org/xml/ns/dbchangelog-ext http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd">
+
+    <!-- 数据质量问题工单：从资产目录的数据权责发起，按派单/接单/处理/复核/关闭流转 -->
+    <changeSet id="20261212010000-1-data-quality-work-order" author="datafusion">
+        <createTable tableName="dp_data_quality_work_order">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="order_no" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="varchar(4000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="asset_type" type="varchar(64)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="asset_node_id" type="varchar(384)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="asset_name" type="varchar(512)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="asset_path" type="varchar(1000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="data_owner" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="data_steward" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="dimension" type="varchar(32)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="severity" type="varchar(20)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="source" type="varchar(32)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="source_ref_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="source_ref_name" type="varchar(512)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="status" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="assignee" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="verifier" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="reporter" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="due_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="assign_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="accept_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="submit_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="resolve_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="close_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="root_cause" type="varchar(2000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="fix_action" type="varchar(4000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="verify_comment" type="varchar(2000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="create_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="update_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="creater" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="updater" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint
+            tableName="dp_data_quality_work_order"
+            columnNames="tenant_id,order_no"
+            constraintName="uk_dq_work_order_no"/>
+        <createIndex tableName="dp_data_quality_work_order" indexName="idx_dq_work_order_status">
+            <column name="tenant_id"/>
+            <column name="status"/>
+        </createIndex>
+        <createIndex tableName="dp_data_quality_work_order" indexName="idx_dq_work_order_asset">
+            <column name="tenant_id"/>
+            <column name="asset_node_id"/>
+        </createIndex>
+        <createIndex tableName="dp_data_quality_work_order" indexName="idx_dq_work_order_assignee">
+            <column name="tenant_id"/>
+            <column name="assignee"/>
+        </createIndex>
+        <createIndex tableName="dp_data_quality_work_order" indexName="idx_dq_work_order_create_time">
+            <column name="tenant_id"/>
+            <column name="create_time"/>
+        </createIndex>
+        <createIndex tableName="dp_data_quality_work_order" indexName="idx_dq_work_order_due_time">
+            <column name="tenant_id"/>
+            <column name="due_time"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- 工单流转日志：记录派单、接单、处理、复核、关闭的全过程 -->
+    <changeSet id="20261212010000-2-data-quality-work-order-log" author="datafusion">
+        <createTable tableName="dp_data_quality_work_order_log">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="order_id" type="${uuidType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="action" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="from_status" type="varchar(32)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="to_status" type="varchar(32)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="operator" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="comment" type="varchar(2000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="create_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="dp_data_quality_work_order_log" indexName="idx_dq_work_order_log_order">
+            <column name="tenant_id"/>
+            <column name="order_id"/>
+            <column name="create_time"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- 质量工单管理权限点：可对任意工单派单、复核与关闭 -->
+    <changeSet id="20261212010000-3-data-quality-work-order-authority" author="datafusion">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM jhi_authority WHERE name = 'ROLE_DATA_QUALITY_MANAGER'</sqlCheck>
+        </preConditions>
+        <insert tableName="jhi_authority">
+            <column name="name" value="ROLE_DATA_QUALITY_MANAGER"/>
+            <column name="description" value="数据质量工单管理：派单、复核与关闭"/>
+        </insert>
+    </changeSet>
+
+</databaseChangeLog>

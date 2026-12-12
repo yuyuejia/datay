@@ -1,5 +1,7 @@
 import axios from 'axios';
 
+import type { IDataQualityWorkOrder } from '@/entities/data-quality-work-order/data-quality-work-order.service';
+
 const baseApiUrl = 'api/data-quality-tasks';
 const resultApiUrl = 'api/data-quality-results';
 
@@ -71,6 +73,7 @@ export interface IDataQualityTask {
   tableName?: string;
   whereClause?: string;
   failOnWarn?: boolean;
+  autoCreateWorkOrder?: boolean;
   sampleLimit?: number;
   outputFormat?: string;
   outputDir?: string;
@@ -84,6 +87,19 @@ export interface IDataQualityTask {
   creater?: string;
   rules?: IDataQualityRuleBinding[];
   lastResult?: IDataQualityResult;
+}
+
+export interface IDataQualityWorkOrderGenerationResult {
+  taskId?: string;
+  taskName?: string;
+  resultId?: string;
+  instanceCode?: string;
+  overallStatus?: string;
+  generated: number;
+  skipped: number;
+  failed: number;
+  workOrders?: IDataQualityWorkOrder[];
+  messages?: string[];
 }
 
 export default class DataQualityTaskService {
@@ -109,6 +125,10 @@ export default class DataQualityTaskService {
 
   execute(id: string): Promise<IDataQualityResult> {
     return axios.post(`${baseApiUrl}/${id}/execute`).then(res => res.data);
+  }
+
+  generateWorkOrders(taskId: string, resultId?: string): Promise<IDataQualityWorkOrderGenerationResult> {
+    return axios.post(`${baseApiUrl}/${taskId}/work-orders`, null, { params: { resultId } }).then(res => res.data);
   }
 
   online(id: string, cron: string): Promise<IDataQualityTask> {

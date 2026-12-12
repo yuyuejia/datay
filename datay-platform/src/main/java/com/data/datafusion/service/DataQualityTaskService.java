@@ -109,6 +109,9 @@ public class DataQualityTaskService {
 
     public DataQualityTaskDTO save(DataQualityTaskDTO dto) {
         normalize(dto);
+        if (dto.getAutoCreateWorkOrder() == null) {
+            dto.setAutoCreateWorkOrder(Boolean.FALSE);
+        }
         validateTaskConfig(dto);
         DataQualityTask task = taskMapper.toEntity(dto);
         task.setRuleConfigs(JSONUtil.toJsonStr(dto.getRules()));
@@ -139,6 +142,10 @@ public class DataQualityTaskService {
         DataQualityTask existing = taskRepository
             .findById(dto.getId())
             .orElseThrow(() -> new IllegalArgumentException("数据质量任务不存在: " + dto.getId()));
+        if (dto.getAutoCreateWorkOrder() == null) {
+            // 旧客户端 / 资产包导入未携带该字段时保留已有配置。
+            dto.setAutoCreateWorkOrder(Boolean.TRUE.equals(existing.getAutoCreateWorkOrder()));
+        }
         String previousStatus = existing.getStatus();
         String previousCron = existing.getCron();
         // 旧客户端 / 资产包导入不携带调度配置时保留已有 Cron，避免编辑任务意外停掉定时调度。

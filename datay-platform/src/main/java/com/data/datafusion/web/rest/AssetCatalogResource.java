@@ -5,6 +5,7 @@ import com.data.datafusion.service.AssetCatalogDirectoryService;
 import com.data.datafusion.service.AssetCatalogMountService;
 import com.data.datafusion.service.AssetCatalogService;
 import com.data.datafusion.service.AssetCatalogTechnicalService;
+import com.data.datafusion.service.TenantUserOptionService;
 import com.data.datafusion.service.dto.AssetCatalogAssetDetailDTO;
 import com.data.datafusion.service.dto.AssetCatalogAttributeDTO;
 import com.data.datafusion.service.dto.AssetCatalogDirectoryDTO;
@@ -13,6 +14,7 @@ import com.data.datafusion.service.dto.AssetCatalogMountDTO;
 import com.data.datafusion.service.dto.AssetCatalogMountRequest;
 import com.data.datafusion.service.dto.AssetCatalogTreeNodeDTO;
 import com.data.datafusion.service.dto.DataQualityTaskDTO;
+import com.data.datafusion.service.dto.TenantUserOptionDTO;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,23 +42,35 @@ public class AssetCatalogResource {
     private final AssetCatalogAttributeService attributeService;
     private final AssetCatalogService assetCatalogService;
 
+    private final TenantUserOptionService tenantUserOptionService;
+
     public AssetCatalogResource(
         AssetCatalogTechnicalService technicalService,
         AssetCatalogDirectoryService directoryService,
         AssetCatalogMountService mountService,
         AssetCatalogAttributeService attributeService,
-        AssetCatalogService assetCatalogService
+        AssetCatalogService assetCatalogService,
+        TenantUserOptionService tenantUserOptionService
     ) {
         this.technicalService = technicalService;
         this.directoryService = directoryService;
         this.mountService = mountService;
         this.attributeService = attributeService;
         this.assetCatalogService = assetCatalogService;
+        this.tenantUserOptionService = tenantUserOptionService;
     }
 
     @GetMapping("/meta")
     public ResponseEntity<AssetCatalogMetaDTO> meta() {
         return ResponseEntity.ok(technicalService.meta());
+    }
+
+    /**
+     * 当前租户用户候选，用于负责人 / 数据责任人选择。
+     */
+    @GetMapping("/user-options")
+    public ResponseEntity<List<TenantUserOptionDTO>> userOptions() {
+        return ResponseEntity.ok(tenantUserOptionService.listCurrentTenantUsers());
     }
 
     @GetMapping("/technical/children")

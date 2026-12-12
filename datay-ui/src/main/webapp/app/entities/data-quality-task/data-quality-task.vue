@@ -31,7 +31,14 @@
 
     <div v-if="tasks.length > 0" class="list-page-scroll">
       <el-table :data="tasks" style="width: 100%">
-        <el-table-column prop="taskName" label="任务名称" min-width="200" show-overflow-tooltip />
+        <el-table-column label="任务名称" min-width="220" show-overflow-tooltip>
+          <template #default="scope">
+            <div class="task-name-cell">
+              <span>{{ scope.row.taskName }}</span>
+              <el-tag v-if="scope.row.autoCreateWorkOrder" size="small" type="success" effect="plain">自动建单</el-tag>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="检核对象" min-width="260">
           <template #default="scope">
             <div class="object-cell">
@@ -71,7 +78,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="280">
+        <el-table-column label="操作" fixed="right" width="380">
           <template #default="scope">
             <el-button type="primary" size="small" @click="goEdit(scope.row)">编辑</el-button>
             <el-button
@@ -93,6 +100,16 @@
               下线
             </el-button>
             <el-button v-else type="primary" plain size="small" @click="openSchedule(scope.row)">上线</el-button>
+            <el-button
+              type="warning"
+              plain
+              size="small"
+              :loading="generatingWorkOrderId === scope.row.id"
+              :disabled="!scope.row.lastResult?.id || isTaskRunning(scope.row)"
+              @click="generateWorkOrders(scope.row, scope.row.lastResult)"
+            >
+              建工单
+            </el-button>
             <el-button type="info" plain size="small" @click="openResults(scope.row)">结果</el-button>
             <el-button type="danger" plain size="small" @click="deleteTask(scope.row)">删除</el-button>
           </template>
@@ -135,6 +152,14 @@
             </el-tag>
           </div>
           <div class="result-actions">
+            <el-button
+              type="warning"
+              :loading="generatingWorkOrderId === activeTask?.id"
+              :disabled="!activeResult.id || activeResult.status === 'RUNNING' || activeResult.status === 'APPENDING'"
+              @click="generateWorkOrders(activeTask, activeResult)"
+            >
+              生成质量工单
+            </el-button>
             <el-button type="primary" :disabled="!activeResult.id" @click="downloadSummary(activeResult)">下载汇总文件</el-button>
             <el-button :disabled="!activeResult.jobId || !activeResult.instanceCode" @click="openLog(activeResult)">查看日志</el-button>
           </div>
@@ -217,6 +242,7 @@ import DataQualityTaskService, {
   type IDataQualityResult,
   type IDataQualityRuleResult,
   type IDataQualityTask,
+  type IDataQualityWorkOrderGenerationResult,
 } from './data-quality-task.service';
 import DataSourceService from '@/entities/data-source/data-source.service';
 import TaskOnlineModal from '@/components/TaskOnlineModal.vue';
@@ -248,6 +274,7 @@ const size = ref(20);
 const total = ref(0);
 const isFetching = ref(false);
 const executingId = ref<string | null>(null);
+const generatingWorkOrderId = ref<string | null>(null);
 const schedulingId = ref<string | null>(null);
 const dataSourceNames = ref<Record<string, string>>({});
 
@@ -439,6 +466,44 @@ const openResults = async (task: IDataQualityTask) => {
   resultVisible.value = true;
 };
 
+const buildGenerationSummary = (summary: IDataQualityWorkOrderGenerationResult) => {
+  const head = `生成 ${summary.generated} 个，跳过 ${summary.skipped} 个${summary.failed ? `，失败 ${summary.failed} 个` : ''}`;
+  if (!summary.messages?.length) {
+    return head;
+  }
+  const preview = summary.messages.slice(0, 5).join('；');
+  const suffix = summary.messages.length > 5 ? `；等 ${summary.messages.length} 条` : '';
+  return `${head}。${preview}${suffix}`;
+};
+
+const generateWorkOrders = async (task?: IDataQualityTask | null, result?: IDataQualityResult | null) => {
+  if (!task?.id) {
+    return;
+  }
+  const resultId = result?.id;
+  if (!resultId) {
+    ElMessage.warning('该任务暂无执行结果，请先执行一次质量检核');
+    return;
+  }
+  generatingWorkOrderId.value = task.id;
+  try {
+    const summary = await service.generateWorkOrders(task.id, resultId);
+    const message = buildGenerationSummary(summary);
+    if (summary.generated > 0 && !summary.messages?.length) {
+      ElMessage.success(message);
+    } else if (summary.generated === 0 && summary.failed === 0 && !summary.messages?.length) {
+      ElMessage.info(message);
+    } else {
+      await ElMessageBox.alert(message, '质量工单生成结果', { confirmButtonText: '知道了' }).catch(() => undefined);
+    }
+    await retrieve();
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '生成质量工单失败');
+  } finally {
+    generatingWorkOrderId.value = null;
+  }
+};
+
 const downloadSummary = async (result: IDataQualityResult) => {
   const url = service.getDownloadUrl(result);
   if (!url) {
@@ -502,6 +567,13 @@ onUnmounted(stopPolling);
 
 .object-cell {
   line-height: 1.5;
+}
+
+.task-name-cell {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .object-sub {

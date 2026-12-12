@@ -52,6 +52,12 @@ export const TAB_DEFINITIONS: Record<string, TabDefinition> = {
   DataQualityRule: { path: '/data-quality/rule', title: '质量规则', componentName: 'DataQualityRule', closable: true },
   DataQualityTask: { path: '/data-quality/task', title: '质量检核', componentName: 'DataQualityTask', closable: true },
   DataQualityReport: { path: '/data-quality/report', title: '质量报告', componentName: 'DataQualityReport', closable: true },
+  DataQualityWorkOrder: {
+    path: '/data-quality/work-order',
+    title: '质量工单',
+    componentName: 'DataQualityWorkOrder',
+    closable: true,
+  },
   // 数据模型
   DataModel: { path: '/data-model', title: '维度建模', componentName: 'DataModel', closable: true },
   Metric: { path: '/metric', title: '指标管理', componentName: 'Metric', closable: true },

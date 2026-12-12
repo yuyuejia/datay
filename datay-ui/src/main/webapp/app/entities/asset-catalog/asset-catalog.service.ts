@@ -98,9 +98,20 @@ export interface AssetCatalogMountRequest {
   assetNodeId: string;
 }
 
+export interface AssetCatalogUserOption {
+  login: string;
+  firstName?: string;
+  lastName?: string;
+  displayName?: string;
+}
+
 export default class AssetCatalogService {
   meta(): Promise<AssetCatalogMeta> {
     return axios.get(`${baseApiUrl}/meta`).then(res => res.data);
+  }
+
+  userOptions(): Promise<AssetCatalogUserOption[]> {
+    return axios.get(`${baseApiUrl}/user-options`).then(res => res.data);
   }
 
   technicalChildren(nodeKey: string, keyword?: string, limit?: number): Promise<AssetCatalogTreeNode[]> {

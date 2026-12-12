@@ -2,6 +2,7 @@ package com.data.datafusion.service.jobevent;
 
 import com.data.datafusion.domain.JobInstance;
 import com.data.datafusion.job.TaskConstants;
+import com.data.datafusion.service.DataQualityWorkOrderGenerationService;
 import com.data.datafusion.service.DatasetPersistenceService;
 import com.data.datafusion.service.JobInstanceService;
 import com.data.datafusion.service.alert.AlertEventService;
@@ -55,6 +56,19 @@ public class JobStatusEventHandler implements Runnable {
                     log.error("Failed to submit alert event for instance {}", latestJobInstance.getInstanceCode(), e);
                 }
                 if (
+                    TaskConstants.TASK_TYPE_DATA_QUALITY.equalsIgnoreCase(latestJobInstance.getType()) &&
+                    isTerminalStatus(latestJobInstance.getStatus())
+                ) {
+                    try {
+                        SpringUtils
+                            .getBean(DataQualityWorkOrderGenerationService.class)
+                            .generateForInstanceAsync(latestJobInstance.getId(), latestJobInstance.getJobCode(), latestJobInstance.getTenantId());
+                    } catch (Exception e) {
+                        // 自动建单是旁路能力，不能影响任务状态事件循环。
+                        log.error("Failed to generate quality work orders for instance {}", latestJobInstance.getInstanceCode(), e);
+                    }
+                }
+                if (
                     TaskConstants.TASK_TYPE_METADATA_COLLECT.equalsIgnoreCase(latestJobInstance.getType()) &&
                     TaskConstants.TASK_STATUS_SUCCESSFUL.equalsIgnoreCase(latestJobInstance.getStatus())
                 ) {
@@ -79,5 +93,14 @@ public class JobStatusEventHandler implements Runnable {
             //                }
 
         }
+    }
+
+    private boolean isTerminalStatus(String status) {
+        return (
+            TaskConstants.TASK_STATUS_SUCCESSFUL.equalsIgnoreCase(status) ||
+            TaskConstants.TASK_STATUS_FAILED.equalsIgnoreCase(status) ||
+            TaskConstants.TASK_STATUS_INTERRUPTED.equalsIgnoreCase(status) ||
+            TaskConstants.TASK_STATUS_TIMEOUT.equalsIgnoreCase(status)
+        );
     }
 }

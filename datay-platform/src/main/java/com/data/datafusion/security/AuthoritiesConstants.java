@@ -12,6 +12,9 @@ public final class AuthoritiesConstants {
     /** 资产目录编辑权限：维护业务目录、挂载关系与资产管理属性。 */
     public static final String ASSET_CATALOG_EDITOR = "ROLE_ASSET_CATALOG_EDITOR";
 
+    /** 数据质量工单管理权限：可对任意工单派单、复核与关闭。 */
+    public static final String DATA_QUALITY_MANAGER = "ROLE_DATA_QUALITY_MANAGER";
+
     public static final String USER = "ROLE_USER";
 
     public static final String ANONYMOUS = "ROLE_ANONYMOUS";

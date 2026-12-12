@@ -3,8 +3,10 @@ package com.data.datafusion.web.rest;
 import com.data.datafusion.repository.DataQualityTaskRepository;
 import com.data.datafusion.service.DataQualityResultService;
 import com.data.datafusion.service.DataQualityTaskService;
+import com.data.datafusion.service.DataQualityWorkOrderGenerationService;
 import com.data.datafusion.service.dto.DataQualityResultDTO;
 import com.data.datafusion.service.dto.DataQualityTaskDTO;
+import com.data.datafusion.service.dto.DataQualityWorkOrderGenerationDTO;
 import com.data.datafusion.web.rest.errors.BadRequestAlertException;
 import java.net.URI;
 import java.util.List;
@@ -45,14 +47,18 @@ public class DataQualityTaskResource {
 
     private final DataQualityTaskRepository taskRepository;
 
+    private final DataQualityWorkOrderGenerationService workOrderGenerationService;
+
     public DataQualityTaskResource(
         DataQualityTaskService taskService,
         DataQualityResultService resultService,
-        DataQualityTaskRepository taskRepository
+        DataQualityTaskRepository taskRepository,
+        DataQualityWorkOrderGenerationService workOrderGenerationService
     ) {
         this.taskService = taskService;
         this.resultService = resultService;
         this.taskRepository = taskRepository;
+        this.workOrderGenerationService = workOrderGenerationService;
     }
 
     @PostMapping("")
@@ -151,6 +157,24 @@ public class DataQualityTaskResource {
     public ResponseEntity<DataQualityTaskDTO> offlineTask(@PathVariable("id") String id) {
         try {
             return ResponseEntity.ok(taskService.offline(id));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+    }
+
+    /**
+     * {@code POST /data-quality-tasks/:id/work-orders} : 按最近一次或指定执行结果手工生成质量工单。
+     *
+     * @param id       质检任务 ID
+     * @param resultId 指定执行实例 ID，为空时使用最近一次结果
+     */
+    @PostMapping("/{id}/work-orders")
+    public ResponseEntity<DataQualityWorkOrderGenerationDTO> generateWorkOrders(
+        @PathVariable("id") String id,
+        @RequestParam(value = "resultId", required = false) String resultId
+    ) {
+        try {
+            return ResponseEntity.ok(workOrderGenerationService.generateForTask(id, resultId));
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }

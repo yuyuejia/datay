@@ -72,6 +72,16 @@
             </el-form-item>
           </el-col>
         </el-row>
+        <el-row :gutter="20">
+          <el-col :xs="24" :md="12">
+            <el-form-item label="自动生成工单">
+              <el-switch v-model="form.autoCreateWorkOrder" />
+              <span class="form-tip">
+                执行完成后按任务生成一张质量工单，汇总全部失败规则；开启「WARN 也失败」时告警规则也会纳入，未关闭前不重复建单
+              </span>
+            </el-form-item>
+          </el-col>
+        </el-row>
       </section>
 
       <section class="form-section">
@@ -186,6 +196,7 @@ const form = reactive<IDataQualityTask>({
   tableName: '',
   whereClause: '',
   failOnWarn: false,
+  autoCreateWorkOrder: false,
   sampleLimit: 100,
   outputFormat: 'CSV',
   outputDir: 'data-quality',

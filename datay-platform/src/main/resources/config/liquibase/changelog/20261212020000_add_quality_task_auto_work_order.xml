@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd
+                        http://www.liquibase.org/xml/ns/dbchangelog-ext http://www.liquibase.org/xml/ns/dbchangelog-ext/dbchangelog-ext.xsd">
+
+    <!-- 质检任务自动生成质量工单开关：默认关闭，避免历史任务升级后自动产生工单 -->
+    <changeSet id="20261212020000-1-quality-task-auto-work-order" author="datafusion">
+        <addColumn tableName="dp_data_quality_task">
+            <column name="auto_create_work_order" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- 工单来源去重键：质检任务 + 规则，未关闭前不重复建单 -->
+    <changeSet id="20261212020000-2-work-order-source-ref-key" author="datafusion">
+        <addColumn tableName="dp_data_quality_work_order">
+            <column name="source_ref_key" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <createIndex tableName="dp_data_quality_work_order" indexName="idx_dq_work_order_source_key">
+            <column name="tenant_id"/>
+            <column name="source"/>
+            <column name="source_ref_key"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

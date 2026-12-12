@@ -50,6 +50,10 @@ public class DataQualityTask implements Serializable, TenantAware {
     @Column(name = "fail_on_warn")
     private Boolean failOnWarn = Boolean.FALSE;
 
+    /** 执行完成后是否按不通过/告警规则自动生成质量工单。 */
+    @Column(name = "auto_create_work_order")
+    private Boolean autoCreateWorkOrder = Boolean.FALSE;
+
     @Column(name = "sample_limit")
     private Integer sampleLimit = 100;
 
@@ -156,6 +160,14 @@ public class DataQualityTask implements Serializable, TenantAware {
 
     public void setFailOnWarn(Boolean failOnWarn) {
         this.failOnWarn = failOnWarn;
+    }
+
+    public Boolean getAutoCreateWorkOrder() {
+        return autoCreateWorkOrder;
+    }
+
+    public void setAutoCreateWorkOrder(Boolean autoCreateWorkOrder) {
+        this.autoCreateWorkOrder = autoCreateWorkOrder;
     }
 
     public Integer getSampleLimit() {

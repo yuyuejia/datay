@@ -26,6 +26,8 @@ public class DataQualityTaskDTO implements Serializable {
 
     private Boolean failOnWarn;
 
+    private Boolean autoCreateWorkOrder;
+
     private Integer sampleLimit;
 
     private String outputFormat;
@@ -116,6 +118,14 @@ public class DataQualityTaskDTO implements Serializable {
 
     public void setFailOnWarn(Boolean failOnWarn) {
         this.failOnWarn = failOnWarn;
+    }
+
+    public Boolean getAutoCreateWorkOrder() {
+        return autoCreateWorkOrder;
+    }
+
+    public void setAutoCreateWorkOrder(Boolean autoCreateWorkOrder) {
+        this.autoCreateWorkOrder = autoCreateWorkOrder;
     }
 
     public Integer getSampleLimit() {

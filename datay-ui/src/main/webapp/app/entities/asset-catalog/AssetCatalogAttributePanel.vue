@@ -4,12 +4,30 @@
       <el-row :gutter="12">
         <el-col :xs="24" :sm="12">
           <el-form-item label="负责人">
-            <el-input v-model="form.owner" placeholder="资产负责人" clearable />
+            <el-select
+              v-model="form.owner"
+              class="full-width"
+              filterable
+              clearable
+              :loading="userOptionsLoading"
+              placeholder="请选择负责人"
+            >
+              <el-option v-for="user in ownerOptions" :key="`owner-${user.login}`" :label="userOptionLabel(user)" :value="user.login" />
+            </el-select>
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12">
           <el-form-item label="数据责任人">
-            <el-input v-model="form.steward" placeholder="数据责任人 / Steward" clearable />
+            <el-select
+              v-model="form.steward"
+              class="full-width"
+              filterable
+              clearable
+              :loading="userOptionsLoading"
+              placeholder="请选择数据责任人"
+            >
+              <el-option v-for="user in stewardOptions" :key="`steward-${user.login}`" :label="userOptionLabel(user)" :value="user.login" />
+            </el-select>
           </el-form-item>
         </el-col>
       </el-row>
@@ -152,7 +170,7 @@ import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 
 import AssetCatalogService from './asset-catalog.service';
-import type { AssetCatalogAttribute, AssetCatalogMeta } from './asset-catalog.service';
+import type { AssetCatalogAttribute, AssetCatalogMeta, AssetCatalogUserOption } from './asset-catalog.service';
 import type { AssetTagAssignment } from '@/entities/asset-tag/asset-tag.service';
 import { useAssetTagStore } from '@/entities/asset-tag/asset-tag.store';
 
@@ -186,6 +204,8 @@ const router = useRouter();
 const tagStore = useAssetTagStore();
 const service = new AssetCatalogService();
 const saving = ref(false);
+const userOptions = ref<AssetCatalogUserOption[]>([]);
+const userOptionsLoading = ref(false);
 
 const tagDialogVisible = ref(false);
 const tagDialogKey = ref('');
@@ -209,6 +229,32 @@ const form = reactive({
   lifecycleStatus: '',
   customAttributes: [] as CustomAttributeRow[],
 });
+
+const userOptionLabel = (user: AssetCatalogUserOption) =>
+  user.displayName && user.displayName !== user.login ? `${user.displayName}（${user.login}）` : user.login;
+
+const withLegacyValue = (value: string): AssetCatalogUserOption[] => {
+  const options = [...userOptions.value];
+  const current = (value || '').trim();
+  if (current && !options.some(user => user.login === current)) {
+    options.unshift({ login: current, displayName: current });
+  }
+  return options;
+};
+
+const ownerOptions = computed(() => withLegacyValue(form.owner));
+const stewardOptions = computed(() => withLegacyValue(form.steward));
+
+const loadUserOptions = async () => {
+  userOptionsLoading.value = true;
+  try {
+    userOptions.value = await service.userOptions();
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.detail || error?.message || '加载用户列表失败');
+  } finally {
+    userOptionsLoading.value = false;
+  }
+};
 
 const tagLabel = (assignment: AssetTagAssignment) => {
   const tag = tagStore.tags.find(item => item.id === assignment.tagId);
@@ -313,6 +359,7 @@ watch(() => props.attributes, syncForm, { immediate: true, deep: true });
 
 onMounted(() => {
   tagStore.load().catch(() => undefined);
+  loadUserOptions();
 });
 
 const formatTime = (value?: string) => {

@@ -28,6 +28,8 @@ const DataQualityReportEdit = () =>
   import("@/entities/data-quality-report/data-quality-report-update.vue");
 const DataQualityReportView = () =>
   import("@/entities/data-quality-report/data-quality-report-view.vue");
+const DataQualityWorkOrderList = () =>
+  import("@/entities/data-quality-work-order/data-quality-work-order.vue");
 
 const JobInstance = () => import("@/entities/job-instance/job-instance.vue");
 const JobInstanceUpdate = () =>
@@ -263,6 +265,12 @@ export default {
       name: "DataQualityReportView",
       component: DataQualityReportView,
       meta: { authorities: [Authority.USER] },
+    },
+    {
+      path: "data-quality/work-order",
+      name: "DataQualityWorkOrder",
+      component: DataQualityWorkOrderList,
+      meta: { listPage: true, authorities: [Authority.USER] },
     },
     {
       path: "job-instance",

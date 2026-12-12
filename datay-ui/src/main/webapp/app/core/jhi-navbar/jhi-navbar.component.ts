@@ -212,14 +212,6 @@ export default defineComponent({
           ],
         },
         {
-          label: '数据质量',
-          children: [
-            { label: '质量规则', route: '/data-quality/rule' },
-            { label: '质量检核', route: '/data-quality/task' },
-            { label: '质量报告', route: '/data-quality/report' },
-          ],
-        },
-        {
           label: '数据模型',
           children: [
             { label: '维度建模', route: '/data-model' },
@@ -248,6 +240,15 @@ export default defineComponent({
             { label: '数据地图', route: '/data-map' },
             { label: '资产目录', route: '/asset-catalog' },
             { label: '资产标签', route: '/asset-tags' },
+          ],
+        },
+        {
+          label: '数据质量',
+          children: [
+            { label: '质量规则', route: '/data-quality/rule' },
+            { label: '质量检核', route: '/data-quality/task' },
+            { label: '质量报告', route: '/data-quality/report' },
+            { label: '质量工单', route: '/data-quality/work-order' },
           ],
         },
         {

@@ -36,7 +36,11 @@
         </el-tab-pane>
 
         <el-tab-pane label="数据质量" name="quality" lazy>
-          <AssetCatalogQuality :asset-node-id="assetDetail.detail.node.id" />
+          <AssetCatalogQuality
+            :asset-node-id="assetDetail.detail.node.id"
+            :asset-node="assetDetail.detail.node"
+            :attributes="assetDetail.attributes"
+          />
         </el-tab-pane>
 
         <el-tab-pane name="attributes">
