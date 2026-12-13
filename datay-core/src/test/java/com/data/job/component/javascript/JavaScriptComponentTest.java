@@ -11,12 +11,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -132,6 +141,81 @@ public class JavaScriptComponentTest {
         FlowFile flowFile = new FlowFile();
         flowFile.setTextData("hello");
         assertThrows(RuntimeException.class, () -> component.execute(flowFile));
+    }
+
+    @Test
+    @Timeout(60)
+    public void testConcurrentFirstExecutionCompilesOnceAndRunsInParallel() throws Exception {
+        AtomicInteger compilations = new AtomicInteger();
+        JavaScriptEngine engine = new JavaScriptEngine() {
+            @Override
+            public Map<String, byte[]> compileScriptClasses(String className, String javaCode) throws Exception {
+                compilations.incrementAndGet();
+                return super.compileScriptClasses(className, javaCode);
+            }
+        };
+        String script = """
+            import com.data.job.FlowFile;
+            import java.util.Map;
+            import java.util.concurrent.CountDownLatch;
+            import java.util.concurrent.TimeUnit;
+
+            public class UserScript {
+                public FlowFile process(FlowFile flowFile, Map<String, Object> context) throws InterruptedException {
+                    CountDownLatch enteredProcess = (CountDownLatch) context.get("enteredProcess");
+                    enteredProcess.countDown();
+                    if (!enteredProcess.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Both workers must enter process concurrently");
+                    }
+                    flowFile.setAttribute("processedRequest", context.get("request"));
+                    return flowFile;
+                }
+            }
+            """;
+        List<String> requests = List.of("first", "second");
+        List<FlowFile> inputs = new ArrayList<>();
+        List<Future<FlowFile>> results = new ArrayList<>();
+        CyclicBarrier start = new CyclicBarrier(requests.size());
+        CountDownLatch enteredProcess = new CountDownLatch(requests.size());
+        ExecutorService workers = Executors.newFixedThreadPool(requests.size());
+        try {
+            for (String request : requests) {
+                FlowFile input = new FlowFile();
+                inputs.add(input);
+                ScriptContext scriptContext = new ScriptContext(input, component);
+                scriptContext.getContext().put("request", request);
+                scriptContext.getContext().put("enteredProcess", enteredProcess);
+                results.add(workers.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    return engine.executeScript("UserScript", script, input, scriptContext);
+                }));
+            }
+
+            for (int i = 0; i < results.size(); i++) {
+                FlowFile output = results.get(i).get(30, TimeUnit.SECONDS);
+                assertSame(inputs.get(i), output);
+                assertEquals(requests.get(i), output.getAttribute("processedRequest"));
+            }
+            assertEquals(1, compilations.get());
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    public void testMissingProcessMethodDoesNotCachePartialInitialization() throws Exception {
+        JavaScriptEngine engine = new JavaScriptEngine();
+        FlowFile input = new FlowFile();
+        ScriptContext scriptContext = new ScriptContext(input, component);
+
+        assertThrows(NoSuchMethodException.class, () ->
+            engine.executeScript("UserScript", "public class UserScript {}", input, scriptContext)
+        );
+
+        FlowFile output = engine.executeScript("UserScript", JavaScriptComponentExample.simpleAttributeScript(), input, scriptContext);
+        assertSame(input, output);
+        assertEquals(COMPONENT_ID, output.getAttribute("processor_id"));
     }
 
     @Test

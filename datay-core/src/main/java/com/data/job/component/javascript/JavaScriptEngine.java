@@ -35,8 +35,7 @@ public class JavaScriptEngine {
 
     private final ClassLoader parentClassLoader;
 
-    private Class<?> compiledClass;
-    private Object scriptInstance;
+    private volatile ScriptBinding scriptBinding;
 
     public JavaScriptEngine() {
         // 使用FlowFile的类加载器作为父类加载器，确保类可见性
@@ -116,18 +115,8 @@ public class JavaScriptEngine {
      * @throws Exception 执行异常
      */
     public FlowFile executeScript(String className, String javaCode, FlowFile flowFile, ScriptContext context) throws Exception {
-        if (scriptInstance == null) {
-            Map<String, byte[]> classBytes = compileScriptClasses(className, javaCode);
-            // 使用自定义类加载器加载编译后的类（含辅助类）
-            ScriptClassLoader classLoader = new ScriptClassLoader(parentClassLoader);
-            compiledClass = classLoader.loadClass(className, classBytes);
-            // 创建脚本实例并执行
-            scriptInstance = compiledClass.getDeclaredConstructor().newInstance();
-        }
-
-        // 查找并执行process方法
-        Method processMethod = compiledClass.getMethod("process", FlowFile.class, Map.class);
-        Object result = processMethod.invoke(scriptInstance, flowFile, context.getContext());
+        ScriptBinding binding = getOrInitialize(className, javaCode);
+        Object result = binding.method().invoke(binding.instance(), flowFile, context.getContext());
 
         if (result instanceof FlowFile) {
             return (FlowFile) result;
@@ -135,6 +124,31 @@ public class JavaScriptEngine {
             throw new ExecutionException("脚本方法必须返回FlowFile对象");
         }
     }
+
+    private ScriptBinding getOrInitialize(String className, String javaCode) throws Exception {
+        ScriptBinding binding = scriptBinding;
+        if (binding != null) {
+            return binding;
+        }
+
+        synchronized (this) {
+            binding = scriptBinding;
+            if (binding == null) {
+                Map<String, byte[]> classBytes = compileScriptClasses(className, javaCode);
+                ScriptClassLoader classLoader = new ScriptClassLoader(parentClassLoader);
+                Class<?> scriptClass = classLoader.loadClass(className, classBytes);
+                Object instance = scriptClass.getDeclaredConstructor().newInstance();
+                Method method = scriptClass.getMethod("process", FlowFile.class, Map.class);
+
+                // Publish the instance and method together after initialization succeeds.
+                binding = new ScriptBinding(instance, method);
+                scriptBinding = binding;
+            }
+            return binding;
+        }
+    }
+
+    private record ScriptBinding(Object instance, Method method) {}
 
     /**
      * 编译异常类
