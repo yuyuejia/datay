@@ -32,6 +32,8 @@ interface TableRow {
   srcColPks?: string | null;
   desColPks?: string | null;
   columeConfig?: string | null;
+  /** 读取分区字段；为空时后端回退单列主键。 */
+  partitionColumn: string;
   fieldMapping: FieldMapping[];
   dbOptions: Record<string, string>;
   sourceFields: ColumnField[];
@@ -65,9 +67,11 @@ const normalizeParallelism = (value?: number | string | null): number => {
   return Number.isFinite(numeric) && numeric >= 1 ? Math.floor(numeric) : 1;
 };
 
-const parseColumeConfig = (raw?: string | null): { fieldMapping: FieldMapping[]; dbOptions: Record<string, string> } => {
+const parseColumeConfig = (
+  raw?: string | null,
+): { fieldMapping: FieldMapping[]; dbOptions: Record<string, string>; partitionColumn: string } => {
   if (!raw) {
-    return { fieldMapping: [], dbOptions: {} };
+    return { fieldMapping: [], dbOptions: {}, partitionColumn: '' };
   }
   try {
     const parsed = JSON.parse(raw);
@@ -77,10 +81,11 @@ const parseColumeConfig = (raw?: string | null): { fieldMapping: FieldMapping[];
           .map((item: any) => ({ source: item.source ?? '', target: item.target ?? '' }))
       : [];
     const dbOptions: Record<string, string> = parsed?.dbOptions && typeof parsed.dbOptions === 'object' ? { ...parsed.dbOptions } : {};
-    return { fieldMapping, dbOptions };
+    const partitionColumn = typeof parsed?.partitionColumn === 'string' ? parsed.partitionColumn.trim() : '';
+    return { fieldMapping, dbOptions, partitionColumn };
   } catch (error) {
     console.warn('解析表配置失败', error);
-    return { fieldMapping: [], dbOptions: {} };
+    return { fieldMapping: [], dbOptions: {}, partitionColumn: '' };
   }
 };
 
@@ -133,7 +138,7 @@ export default defineComponent({
 
     const normalizeTableRow = (table: any): TableRow => {
       const srcTableName = table?.srcTableName ?? table?.table ?? '';
-      const { fieldMapping, dbOptions } = parseColumeConfig(table?.columeConfig);
+      const { fieldMapping, dbOptions, partitionColumn } = parseColumeConfig(table?.columeConfig);
       const namingStrategy = dataSync.value.namingStrategy || 'SOURCE';
       const configuredTarget = table?.desTableName || srcTableName;
       const derivedTarget = applyNamingStrategy(srcTableName, namingStrategy);
@@ -149,6 +154,7 @@ export default defineComponent({
         desTableName,
         srcColPks: table?.srcColPks ?? null,
         desColPks: table?.desColPks ?? null,
+        partitionColumn,
         fieldMapping,
         dbOptions: { ...defaultDbOptions(), ...dbOptions },
         sourceFields: [],
@@ -249,13 +255,22 @@ export default defineComponent({
     v$.value.$validate();
 
     const handleSourceSelected = (selection: { dataSourceId: string; schema: string }) => {
+      const previousSourceId = sourceDataSourceId.value;
+      const previousSchema = sourceSchema.value;
       dataSync.value.source = `${selection.dataSourceId}`;
       sourceDataSourceId.value = selection.dataSourceId;
       sourceSchema.value = selection.schema;
-      // 源端变化后字段缓存失效，展开时重新加载
+      const sourceChanged =
+        String(previousSourceId ?? '') !== String(selection.dataSourceId ?? '') ||
+        String(previousSchema ?? '') !== String(selection.schema ?? '');
+      if (!sourceChanged) {
+        return;
+      }
+      // 源端变化后字段缓存失效，展开时重新加载；原分区字段可能在新库中不存在，直接清空
       selectedTables.value.forEach(row => {
         row.sourceFields = [];
         row.fieldLoaded = false;
+        row.partitionColumn = '';
       });
     };
 
@@ -474,6 +489,8 @@ export default defineComponent({
         columeConfig: JSON.stringify({
           fieldMapping: table.fieldMapping || [],
           dbOptions: table.dbOptions || {},
+          // 未配置分区字段时不写入该键，保持历史 columeConfig 结构不变
+          ...(table.partitionColumn?.trim() ? { partitionColumn: table.partitionColumn.trim() } : {}),
         }),
       }));
 

@@ -489,6 +489,18 @@ public class DataSyncService {
         return mapping;
     }
 
+    /**
+     * 从表级 columeConfig 中提取读取分区字段；未配置时返回 {@code null}。
+     */
+    static String extractPartitionColumn(String tableConfigJson) {
+        JSONObject config = parseTableConfig(tableConfigJson);
+        if (config == null) {
+            return null;
+        }
+        String column = config.getString("partitionColumn");
+        return hasText(column) ? column.trim() : null;
+    }
+
     private static JSONObject parseTableConfig(String tableConfigJson) {
         if (!hasText(tableConfigJson)) {
             return null;
@@ -681,6 +693,7 @@ public class DataSyncService {
 
         StringBuilder tableList = new StringBuilder();
         JSONObject incrColumn = new JSONObject();
+        JSONObject partitionColumn = new JSONObject();
         Map<String, String> tableMapping = new LinkedHashMap<>();
         Map<String, List<Map<String, Object>>> tableHeaderMap = new LinkedHashMap<>();
         IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
@@ -705,11 +718,19 @@ public class DataSyncService {
             if (!overwrite) {
                 incrColumn.put(tableConfigDTO.getSrcTableName(), tableConfigDTO.getSrcColPks());
             }
+            // 每张表可指定读取分区字段，未配置时 StreamJdbcInput 回退单列主键
+            String configuredPartitionColumn = extractPartitionColumn(tableConfigDTO.getColumeConfig());
+            if (hasText(configuredPartitionColumn)) {
+                partitionColumn.put(tableConfigDTO.getSrcTableName(), configuredPartitionColumn);
+            }
         }
         // 未选择表时 table 为空，StreamJdbcInput 会自动同步 schema 下的所有表
         jdbcInput.put("schema", srcSchema);
         jdbcInput.put("table", tableList.length() > 0 ? tableList.substring(0, tableList.length() - 1) : "");
         jdbcInput.put("incrColumn", incrColumn);
+        if (!partitionColumn.isEmpty()) {
+            jdbcInput.put("partitionColumn", partitionColumn);
+        }
         jdbcInput.put("maxRowsPerPartition", "10000");
         jdbcInput.put("where", ""); // 假设 DataSyncDTO 有 getWhereClause 方法
         // 源端按主键分区并发读取

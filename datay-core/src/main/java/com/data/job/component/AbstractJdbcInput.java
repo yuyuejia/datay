@@ -46,6 +46,8 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     protected String schema;
     protected String table;
     protected String incrColumn;
+    /** 每张表用于切分读取任务的分区字段，JSON 格式：{"table":"column"}；为空时回退单列主键。 */
+    protected String partitionColumn;
     protected String where;
     protected String ytenantId;
     protected DatasourceInfo datasource;
@@ -136,6 +138,7 @@ public abstract class AbstractJdbcInput extends FlowComponent {
         List<String> tables = parseTables();
         this.debugTableNames = List.copyOf(tables);
         Map<String, String> incrColumns = parseIncrColumns(tables);
+        Map<String, String> partitionColumns = parsePartitionColumns(tables);
 
         // 加载增量同步状态
         loadIncrStatus(incrColumns);
@@ -176,7 +179,10 @@ public abstract class AbstractJdbcInput extends FlowComponent {
                         // 每张表只生成一次分区 SQL，所有并发线程共享同一个任务队列
                         TableMeta tableMeta = srcTable;
                         task = tableReadTasks.computeIfAbsent(
-                            trimmedTable, key -> buildTableReadTask(metaConn, tableMeta, tableIncrColumn, flowFile));
+                            trimmedTable,
+                            key -> buildTableReadTask(
+                                metaConn, tableMeta, tableIncrColumn,
+                                partitionColumns.get(trimmedTable), flowFile));
                     }
 
                     try {
@@ -227,11 +233,13 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     /**
      * 为单表生成分区查询 SQL。
      *
-     * <p>有单列主键时按 {@code splitSize} 计算分区数并生成主键区间查询；没有可用主键时整表作为
-     * 一个分区。所有 SQL 只生成一次，供并发线程共享执行。</p>
+     * <p>优先使用表配置中指定的分区字段；未配置、字段不存在或类型不支持时回退单列主键。
+     * 有可用分区字段时按 {@code splitSize} 计算分区数并生成区间查询；分区字段存在 NULL 时
+     * 额外生成一个 {@code column IS NULL} 分区，避免范围查询漏掉空值行。所有 SQL 只生成一次，
+     * 供并发线程共享执行。</p>
      */
     private TableReadTask buildTableReadTask(Connection conn, TableMeta srcTable, String tableIncrColumn,
-                                             FlowFile flowFile) {
+                                             String configuredPartitionColumn, FlowFile flowFile) {
         String condition = buildCondition(srcTable, tableIncrColumn, flowFile);
         List<String> queries = new ArrayList<>();
 
@@ -240,47 +248,93 @@ public abstract class AbstractJdbcInput extends FlowComponent {
             return new TableReadTask(srcTable, tableIncrColumn, queries);
         }
 
-        ColumnMeta primaryKey = resolveSinglePrimaryKey(srcTable);
-        if (primaryKey == null) {
+        ColumnMeta partitionColumn = resolvePartitionColumn(srcTable, configuredPartitionColumn);
+        if (partitionColumn == null) {
             queries.add(buildSelectQuery(srcTable, condition, null));
-            logInfo("表 " + srcTable.getTable() + " 没有可用的单列主键，整表作为一个分区读取");
+            logInfo("表 " + srcTable.getTable() + " 没有可用的分区字段，整表作为一个分区读取");
             return new TableReadTask(srcTable, tableIncrColumn, queries);
         }
+        String sourceLabel = isConfiguredPartitionColumn(configuredPartitionColumn, partitionColumn) ? "配置字段" : "主键";
 
         int effectiveSplitSize = effectiveSplitSize();
         TablePartitionPlanner.Stats stats = null;
         try {
             stats = TablePartitionPlanner.queryStats(
-                conn, qualifyTable(srcTable), primaryKey.getName(), condition);
+                conn, qualifyTable(srcTable), partitionColumn.getName(), condition);
         } catch (SQLException e) {
             logInfo("获取表 " + srcTable.getTable() + " 分区统计失败: " + e.getMessage() + "，整表读取");
         }
 
-        if (stats == null || !stats.hasRange() || stats.getCount() <= 0
-            || stats.getCount() <= effectiveSplitSize) {
+        if (stats == null || !stats.hasRange() || stats.getCount() <= 0) {
             queries.add(buildSelectQuery(srcTable, condition, null));
             if (stats != null) {
-                logInfo("表 " + srcTable.getTable() + " 待读取 " + stats.getCount()
-                    + " 行，不超过 splitSize " + effectiveSplitSize + "，整表读取");
+                logInfo("表 " + srcTable.getTable() + " 没有可用的分区范围，整表读取");
             }
             return new TableReadTask(srcTable, tableIncrColumn, queries);
         }
 
+        if (stats.getCount() <= effectiveSplitSize) {
+            queries.add(buildSelectQuery(srcTable, condition, null));
+            logInfo("表 " + srcTable.getTable() + " 待读取 " + stats.getCount()
+                + " 行，不超过 splitSize " + effectiveSplitSize + "，整表读取");
+            return new TableReadTask(srcTable, tableIncrColumn, queries);
+        }
+
         TablePartitionPlanner.Plan plan = TablePartitionPlanner.planByRowCount(
-            primaryKey, stats.getMin(), stats.getMax(), stats.getCount(), effectiveSplitSize);
+            partitionColumn, stats.getMin(), stats.getMax(), stats.getCount(), effectiveSplitSize,
+            srcTable.getDbType());
         if (!plan.isPartitionable()) {
             queries.add(buildSelectQuery(srcTable, condition, null));
-            logInfo("表 " + srcTable.getTable() + " 无法按主键生成有效区间，整表读取");
+            logInfo("表 " + srcTable.getTable() + " 无法按" + sourceLabel + " " + partitionColumn.getName()
+                + " 生成有效区间，整表读取");
             return new TableReadTask(srcTable, tableIncrColumn, queries);
         }
 
         for (int i = 0; i < plan.size(); i++) {
             queries.add(buildSelectQuery(srcTable, condition, plan.predicate(i)));
         }
-        logInfo("表 " + srcTable.getTable() + " 使用主键 " + primaryKey.getName()
+        // 范围查询不包含 NULL：用户指定的分区字段可空时补一个 NULL 分区，保证数据不丢
+        boolean hasNullPartition = stats.hasNulls();
+        if (hasNullPartition) {
+            queries.add(buildSelectQuery(srcTable, condition, partitionColumn.getName() + " IS NULL"));
+        }
+        logInfo("表 " + srcTable.getTable() + " 使用" + sourceLabel + " " + partitionColumn.getName()
             + " 分区，待读取 " + stats.getCount() + " 行，splitSize " + effectiveSplitSize
-            + "，实际分区数 " + plan.size());
+            + "，实际分区数 " + plan.size() + (hasNullPartition ? "（含 1 个 NULL 分区）" : ""));
         return new TableReadTask(srcTable, tableIncrColumn, queries);
+    }
+
+    /**
+     * 选择分区字段：优先使用表配置中指定的字段，字段不存在或类型不支持时回退单列主键。
+     */
+    private ColumnMeta resolvePartitionColumn(TableMeta srcTable, String configuredColumn) {
+        if (configuredColumn != null && !configuredColumn.trim().isEmpty()) {
+            String columnName = configuredColumn.trim();
+            ColumnMeta configured = findColumn(srcTable, columnName);
+            if (configured == null) {
+                logInfo("表 " + srcTable.getTable() + " 配置的分区字段 " + columnName
+                    + " 不存在，回退单列主键");
+            } else if (!TablePartitionPlanner.supportsPartitionField(configured)) {
+                logInfo("表 " + srcTable.getTable() + " 配置的分区字段 " + columnName
+                    + " 类型不支持分区，回退单列主键");
+            } else {
+                return configured;
+            }
+        }
+        return resolveSinglePrimaryKey(srcTable);
+    }
+
+    private ColumnMeta findColumn(TableMeta srcTable, String columnName) {
+        for (ColumnMeta column : srcTable.columns()) {
+            if (columnName.equals(column.getName()) || columnName.equalsIgnoreCase(column.getName())) {
+                return column;
+            }
+        }
+        return null;
+    }
+
+    private boolean isConfiguredPartitionColumn(String configuredColumn, ColumnMeta partitionColumn) {
+        return configuredColumn != null && configuredColumn.trim().equalsIgnoreCase(partitionColumn.getName());
     }
 
     /**
@@ -482,6 +536,38 @@ public abstract class AbstractJdbcInput extends FlowComponent {
             }
         }
         return incrColumns;
+    }
+
+    /**
+     * 解析每张表的分区字段配置（JSON格式）。
+     * <p>格式示例：{@code {"table1": "update_time", "table2": "id"}}；单表也兼容直接填字段名。
+     * 未配置的表回退单列主键。
+     */
+    protected Map<String, String> parsePartitionColumns(List<String> tables) {
+        Map<String, String> partitionColumns = new HashMap<>();
+        if (partitionColumn == null || partitionColumn.trim().isEmpty()) {
+            return partitionColumns;
+        }
+        try {
+            JSONObject json = JSONObject.parseObject(partitionColumn);
+            if (json == null) {
+                return partitionColumns;
+            }
+            for (String key : json.keySet()) {
+                String value = json.getString(key);
+                if (value != null && !value.trim().isEmpty()) {
+                    partitionColumns.put(key, value.trim());
+                }
+            }
+        } catch (Exception e) {
+            // 非 JSON 格式：单表时按字段名处理，多表时忽略并回退默认分区字段
+            if (tables.size() == 1) {
+                partitionColumns.put(tables.get(0), partitionColumn.trim());
+            } else {
+                logInfo("警告：多表同步时 partitionColumn 应为 JSON 格式，当前使用默认分区字段");
+            }
+        }
+        return partitionColumns;
     }
 
     /**
@@ -998,6 +1084,14 @@ public abstract class AbstractJdbcInput extends FlowComponent {
 
     public void setIncrColumn(String incrColumn) {
         this.incrColumn = incrColumn;
+    }
+
+    public String getPartitionColumn() {
+        return partitionColumn;
+    }
+
+    public void setPartitionColumn(String partitionColumn) {
+        this.partitionColumn = partitionColumn;
     }
 
     public void setWhere(String where) {

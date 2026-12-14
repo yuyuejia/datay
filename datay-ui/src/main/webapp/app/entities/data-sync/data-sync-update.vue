@@ -87,7 +87,7 @@
                 controls-position="right"
                 style="width: 100%"
               />
-              <div class="form-hint">源端读取线程数，默认 1；数据源存在单列主键时会按主键分区并发读取。</div>
+              <div class="form-hint">源端读取线程数，默认 1；可展开下方表配置指定分区字段，未指定时按单列主键切分读取。</div>
             </el-form-item>
           </el-col>
           <el-col :xs="24" :md="12">
@@ -151,6 +151,34 @@
           <el-table-column type="expand" width="44">
             <template #default="scope">
               <div v-loading="scope.row.fieldLoading" class="expand-config">
+                <div class="expand-section">
+                  <div class="expand-section-head">
+                    <span class="expand-section-title">读取分区</span>
+                    <span class="expand-section-hint">留空时按单列主键切分</span>
+                  </div>
+                  <div class="partition-row">
+                    <el-select
+                      v-model="scope.row.partitionColumn"
+                      filterable
+                      allow-create
+                      default-first-option
+                      clearable
+                      placeholder="默认：单列主键"
+                      style="width: 320px; max-width: 100%"
+                    >
+                      <el-option
+                        v-for="field in scope.row.sourceFields"
+                        :key="fieldName(field)"
+                        :value="fieldName(field)"
+                        :label="fieldLabel(field)"
+                      />
+                    </el-select>
+                    <span class="expand-section-hint"
+                      >建议选择有索引的数值、字符串或日期字段；字段可空时会自动补充 NULL 分区，不会丢数据</span
+                    >
+                  </div>
+                </div>
+
                 <div class="expand-section">
                   <div class="expand-section-head">
                     <span class="expand-section-title">字段映射</span>
@@ -234,6 +262,12 @@
             <template #default="scope">
               <el-tag v-if="scope.row.fieldMapping.length" type="success" size="small">{{ scope.row.fieldMapping.length }} 个</el-tag>
               <span v-else class="muted-text">自动匹配</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="分区字段" width="140" align="center">
+            <template #default="scope">
+              <el-tag v-if="scope.row.partitionColumn" size="small">{{ scope.row.partitionColumn }}</el-tag>
+              <span v-else class="muted-text">默认主键</span>
             </template>
           </el-table-column>
           <el-table-column label="高级配置" width="110" align="center">
@@ -398,6 +432,13 @@
   padding: 8px 0;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+
+.partition-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .mapping-row {

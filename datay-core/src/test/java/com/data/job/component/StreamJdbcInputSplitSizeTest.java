@@ -1,6 +1,7 @@
 package com.data.job.component;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.fastjson2.JSONObject;
@@ -14,6 +15,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -124,6 +126,83 @@ class StreamJdbcInputSplitSizeTest extends ComponentTestBase {
     }
 
     @Test
+    void configuredPartitionColumnIsUsedForSplitting() throws Exception {
+        String table = "split_configured_column";
+        createTableWithScore(table, true, 10);
+        input.setTable(table);
+        input.setPartitionColumn("score");
+        input.setSplitSize(3);
+
+        input.execute(createStartFlowFile());
+
+        assertEquals(10, input.ids.size());
+        assertEquals(4, input.queries.size(), "10 行按 splitSize=3 应切成 4 个分区");
+        assertTrue(input.queries.stream().allMatch(sql -> sql.contains("score >=")),
+            "应使用配置字段 score 分区: " + input.queries);
+    }
+
+    @Test
+    void partitionColumnJsonConfigSelectsColumnPerTable() throws Exception {
+        String table = "split_configured_json";
+        createTableWithScore(table, true, 10);
+        input.setTable(table);
+        input.setPartitionColumn("{\"" + table + "\":\"score\"}");
+        input.setSplitSize(3);
+
+        input.execute(createStartFlowFile());
+
+        assertEquals(10, input.ids.size());
+        assertEquals(4, input.queries.size());
+        assertTrue(input.queries.stream().allMatch(sql -> sql.contains("score >=")),
+            "JSON 配置应解析出表对应的分区字段: " + input.queries);
+    }
+
+    @Test
+    void componentFactoryBindsNestedPartitionColumnFromJobJson() {
+        JSONObject unit = JSONObject.parseObject(
+            "{\".name\":\"StreamJdbcInput\",\"partitionColumn\":{\"orders\":\"PART_NUM\"}}");
+
+        StreamJdbcInput created = (StreamJdbcInput) ComponentFactory.create("StreamJdbcInput", unit);
+
+        assertNotNull(created.getPartitionColumn(), "嵌套 partitionColumn 对象应绑定为 JSON 字符串");
+        assertTrue(created.getPartitionColumn().contains("PART_NUM"),
+            "绑定后的 partitionColumn 应包含配置字段: " + created.getPartitionColumn());
+    }
+
+    @Test
+    void nullPartitionColumnValuesGetDedicatedPartition() throws Exception {
+        String table = "split_configured_null";
+        createTableWithNullableScore(table, 10);
+        input.setTable(table);
+        input.setPartitionColumn("score");
+        input.setSplitSize(2);
+
+        input.execute(createStartFlowFile());
+
+        assertEquals(10, input.ids.size(), "NULL 分区字段的行也必须被读取");
+        assertEquals(new HashSet<>(input.ids).size(), input.ids.size(), "主键不应重复");
+        assertTrue(input.queries.stream().anyMatch(sql -> sql.contains("score IS NULL")),
+            "存在 NULL 分区字段值时应生成 NULL 分区: " + input.queries);
+    }
+
+    @Test
+    void missingConfiguredPartitionColumnFallsBackToPrimaryKey() throws Exception {
+        String table = "split_configured_missing";
+        createTable(table, true, 10);
+        input.setTable(table);
+        input.setPartitionColumn("not_exists");
+        input.setSplitSize(3);
+
+        input.execute(createStartFlowFile());
+
+        assertEquals(10, input.ids.size());
+        assertEquals(4, input.queries.size());
+        assertTrue(input.queries.stream().allMatch(sql -> sql.contains("id >=")),
+            "配置字段不存在时应回退主键分区: " + input.queries);
+        assertTrue(input.queries.stream().noneMatch(sql -> sql.contains("not_exists")));
+    }
+
+    @Test
     void invalidSplitSizeFallsBackToDefault() {
         input.setSplitSize(0);
         assertEquals(100000, input.getSplitSize());
@@ -169,6 +248,50 @@ class StreamJdbcInputSplitSizeTest extends ComponentTestBase {
             for (int i = 1; i <= rows; i++) {
                 statement.setInt(1, i);
                 statement.setString(2, "row-" + i);
+                statement.addBatch();
+            }
+            statement.executeBatch();
+        }
+    }
+
+    private void createTableWithScore(String table, boolean withPrimaryKey, int rows) throws SQLException {
+        try (Connection conn = DriverManager.getConnection(datasource.getUrl());
+             Statement statement = conn.createStatement()) {
+            statement.execute("CREATE TABLE main." + table + " (id INT"
+                + (withPrimaryKey ? " PRIMARY KEY" : "") + ", score INT, name VARCHAR)");
+        }
+        try (Connection conn = DriverManager.getConnection(datasource.getUrl());
+             PreparedStatement statement = conn.prepareStatement(
+                 "INSERT INTO main." + table + " (id, score, name) VALUES (?, ?, ?)")) {
+            for (int i = 1; i <= rows; i++) {
+                statement.setInt(1, i);
+                statement.setInt(2, i);
+                statement.setString(3, "row-" + i);
+                statement.addBatch();
+            }
+            statement.executeBatch();
+        }
+    }
+
+    /**
+     * score 列每 3 行留一条 NULL，用于验证 NULL 分区不会漏读数据。
+     */
+    private void createTableWithNullableScore(String table, int rows) throws SQLException {
+        try (Connection conn = DriverManager.getConnection(datasource.getUrl());
+             Statement statement = conn.createStatement()) {
+            statement.execute("CREATE TABLE main." + table + " (id INT PRIMARY KEY, score INT, name VARCHAR)");
+        }
+        try (Connection conn = DriverManager.getConnection(datasource.getUrl());
+             PreparedStatement statement = conn.prepareStatement(
+                 "INSERT INTO main." + table + " (id, score, name) VALUES (?, ?, ?)")) {
+            for (int i = 1; i <= rows; i++) {
+                statement.setInt(1, i);
+                if (i % 3 == 0) {
+                    statement.setNull(2, Types.INTEGER);
+                } else {
+                    statement.setInt(2, i);
+                }
+                statement.setString(3, "row-" + i);
                 statement.addBatch();
             }
             statement.executeBatch();

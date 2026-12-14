@@ -128,6 +128,41 @@ describe('Component Tests', () => {
         const saved = dataSyncServiceStub.create.firstCall.args[0];
         expect(saved.selectedTables[0].desTableName).toBe('MyOrders');
       });
+
+      it('Should save partition column into columeConfig', async () => {
+        dataSyncServiceStub.create.resolves({});
+        comp.dataSync = { jobName: 'test-job', type: 'FULL_SYNC', namingStrategy: 'SOURCE' };
+        comp.updateSelectedTables([{ table: 'orders' }]);
+        comp.selectedTables[0].partitionColumn = 'update_time';
+
+        comp.save();
+        await comp.$nextTick();
+
+        const saved = dataSyncServiceStub.create.firstCall.args[0];
+        const tableConfig = JSON.parse(saved.selectedTables[0].columeConfig);
+        expect(tableConfig.partitionColumn).toBe('update_time');
+      });
+
+      it('Should omit partition column from columeConfig when not configured', async () => {
+        dataSyncServiceStub.create.resolves({});
+        comp.dataSync = { jobName: 'test-job', type: 'FULL_SYNC', namingStrategy: 'SOURCE' };
+        comp.updateSelectedTables([{ table: 'orders' }]);
+
+        comp.save();
+        await comp.$nextTick();
+
+        const saved = dataSyncServiceStub.create.firstCall.args[0];
+        const tableConfig = JSON.parse(saved.selectedTables[0].columeConfig);
+        expect(tableConfig).not.toHaveProperty('partitionColumn');
+      });
+
+      it('Should parse partition column from existing table config', () => {
+        comp.updateSelectedTables([
+          { table: 'orders', columeConfig: JSON.stringify({ partitionColumn: 'created_at', fieldMapping: [], dbOptions: {} }) },
+        ]);
+
+        expect(comp.selectedTables[0].partitionColumn).toBe('created_at');
+      });
     });
 
     describe('load', () => {

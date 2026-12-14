@@ -240,6 +240,76 @@ class DataSyncServiceTest {
     }
 
     @Test
+    void generateETLJobJsonPassesPerTablePartitionColumn() {
+        DataSourceService dataSourceService = mock(DataSourceService.class);
+        when(dataSourceService.findOne("src"))
+            .thenReturn(Optional.of(datasource("src", "jdbc:mysql://localhost:3306/src", "src_schema")));
+        when(dataSourceService.findOne("tgt"))
+            .thenReturn(Optional.of(datasource("tgt", "jdbc:mysql://localhost:3306/tgt", "tgt_schema")));
+
+        DataSyncService service = new DataSyncService(
+            mock(DataSyncRepository.class),
+            dataSourceService,
+            mock(DataSyncTableConfigMapper.class),
+            mock(DataSyncMapper.class),
+            mock(DataSyncTableConfigRepository.class),
+            mock(JobService.class),
+            mock(MaterializeOptionsService.class)
+        );
+
+        DataSyncTableConfigDTO orders = table("orders", "orders", "src_schema", "tgt_schema");
+        orders.setColumeConfig("{\"partitionColumn\":\"update_time\"}");
+        DataSyncTableConfigDTO users = table("users", "users", "src_schema", "tgt_schema");
+        DataSyncDTO dataSyncDTO = new DataSyncDTO();
+        dataSyncDTO.setSource("src");
+        dataSyncDTO.setTarget("tgt");
+        dataSyncDTO.setType("FULL_SYNC");
+        dataSyncDTO.setSelectedTables(List.of(orders, users));
+
+        JSONObject input = JSONUtil.parseObj(service.generateETLJobJson(dataSyncDTO)).getJSONArray("units").getJSONObject(0);
+
+        java.util.Map<String, Object> partitionColumn = input.getJSONObject("partitionColumn");
+        assertThat(partitionColumn).containsEntry("orders", "update_time").doesNotContainKey("users");
+    }
+
+    @Test
+    void omitsPartitionColumnWhenNotConfigured() {
+        DataSourceService dataSourceService = mock(DataSourceService.class);
+        when(dataSourceService.findOne("src"))
+            .thenReturn(Optional.of(datasource("src", "jdbc:mysql://localhost:3306/src", "src_schema")));
+        when(dataSourceService.findOne("tgt"))
+            .thenReturn(Optional.of(datasource("tgt", "jdbc:mysql://localhost:3306/tgt", "tgt_schema")));
+
+        DataSyncService service = new DataSyncService(
+            mock(DataSyncRepository.class),
+            dataSourceService,
+            mock(DataSyncTableConfigMapper.class),
+            mock(DataSyncMapper.class),
+            mock(DataSyncTableConfigRepository.class),
+            mock(JobService.class),
+            mock(MaterializeOptionsService.class)
+        );
+
+        DataSyncDTO dataSyncDTO = new DataSyncDTO();
+        dataSyncDTO.setSource("src");
+        dataSyncDTO.setTarget("tgt");
+        dataSyncDTO.setType("FULL_SYNC");
+        dataSyncDTO.setSelectedTables(List.of(table("orders", "orders", "src_schema", "tgt_schema")));
+
+        JSONObject input = JSONUtil.parseObj(service.generateETLJobJson(dataSyncDTO)).getJSONArray("units").getJSONObject(0);
+
+        assertThat(input.containsKey("partitionColumn")).isFalse();
+    }
+
+    @Test
+    void extractsPartitionColumnFromTableConfig() {
+        assertThat(DataSyncService.extractPartitionColumn("{\"partitionColumn\":\" update_time \"}")).isEqualTo("update_time");
+        assertThat(DataSyncService.extractPartitionColumn("{\"fieldMapping\":[]}")).isNull();
+        assertThat(DataSyncService.extractPartitionColumn(null)).isNull();
+        assertThat(DataSyncService.extractPartitionColumn("not-json")).isNull();
+    }
+
+    @Test
     void extractsDbOptionsFromTableConfig() {
         java.util.Map<String, String> options = DataSyncService.extractDbOptions(
             "{\"fieldMapping\":[],\"dbOptions\":{\"doris.buckets\":\"8\",\"doris.tableModel\":\"UNIQUE\"}}"
