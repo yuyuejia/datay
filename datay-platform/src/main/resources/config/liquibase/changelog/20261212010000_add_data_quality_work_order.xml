@@ -21,28 +21,25 @@
             <column name="title" type="varchar(255)">
                 <constraints nullable="false"/>
             </column>
-            <column name="description" type="varchar(4000)">
+            <column name="description" type="varchar(500)">
                 <constraints nullable="true"/>
             </column>
             <column name="asset_type" type="varchar(64)">
                 <constraints nullable="true"/>
             </column>
-            <column name="asset_node_id" type="varchar(384)">
+            <column name="asset_node_id" type="varchar(255)">
                 <constraints nullable="false"/>
             </column>
-            <column name="asset_name" type="varchar(512)">
+            <column name="asset_name" type="varchar(255)">
                 <constraints nullable="true"/>
             </column>
-            <column name="asset_path" type="varchar(1000)">
+            <column name="asset_path" type="varchar(500)">
                 <constraints nullable="true"/>
             </column>
             <column name="data_owner" type="varchar(128)">
                 <constraints nullable="true"/>
             </column>
             <column name="data_steward" type="varchar(128)">
-                <constraints nullable="true"/>
-            </column>
-            <column name="dimension" type="varchar(32)">
                 <constraints nullable="true"/>
             </column>
             <column name="severity" type="varchar(20)">
@@ -54,7 +51,7 @@
             <column name="source_ref_id" type="varchar(255)">
                 <constraints nullable="true"/>
             </column>
-            <column name="source_ref_name" type="varchar(512)">
+            <column name="source_ref_name" type="varchar(255)">
                 <constraints nullable="true"/>
             </column>
             <column name="status" type="varchar(32)">
@@ -87,13 +84,13 @@
             <column name="close_time" type="${datetimeType}">
                 <constraints nullable="true"/>
             </column>
-            <column name="root_cause" type="varchar(2000)">
+            <column name="root_cause" type="varchar(500)">
                 <constraints nullable="true"/>
             </column>
-            <column name="fix_action" type="varchar(4000)">
+            <column name="fix_action" type="varchar(500)">
                 <constraints nullable="true"/>
             </column>
-            <column name="verify_comment" type="varchar(2000)">
+            <column name="verify_comment" type="varchar(500)">
                 <constraints nullable="true"/>
             </column>
             <column name="create_time" type="${datetimeType}">
@@ -159,7 +156,7 @@
             <column name="operator" type="varchar(128)">
                 <constraints nullable="true"/>
             </column>
-            <column name="comment" type="varchar(2000)">
+            <column name="comment" type="varchar(500)">
                 <constraints nullable="true"/>
             </column>
             <column name="create_time" type="${datetimeType}">

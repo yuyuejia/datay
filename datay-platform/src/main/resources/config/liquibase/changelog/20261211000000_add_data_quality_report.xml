@@ -15,7 +15,7 @@
             <column name="report_name" type="varchar(255)">
                 <constraints nullable="false"/>
             </column>
-            <column name="report_desc" type="varchar(2000)">
+            <column name="report_desc" type="varchar(500)">
                 <constraints nullable="true"/>
             </column>
             <column name="task_ids" type="${clobType}">
