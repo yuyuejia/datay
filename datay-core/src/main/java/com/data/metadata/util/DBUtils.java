@@ -1557,6 +1557,8 @@ public class DBUtils {
             return DBType.TRINO.toString();
         } else if (jdbcUrl.startsWith("jdbc:vertica:")) {
             return DBType.VERTICA.toString();
+        } else if (jdbcUrl.startsWith("jdbc:gbasedbt-sqli:")) {
+            return DBType.GBASE8S.toString();
         } else if (jdbcUrl.startsWith("jdbc:hive2:")) {
             return DBType.HIVE.toString();
         }
@@ -1610,6 +1612,8 @@ public class DBUtils {
             return DBType.TRINO;
         } else if (jdbcUrl.startsWith("jdbc:vertica:")) {
             return DBType.VERTICA;
+        } else if (jdbcUrl.startsWith("jdbc:gbasedbt-sqli:")) {
+            return DBType.GBASE8S;
         } else if (jdbcUrl.startsWith("jdbc:hive2:")) {
             return DBType.HIVE;
         }
@@ -1777,6 +1781,19 @@ public class DBUtils {
         // Vertica URL格式: jdbc:vertica://hostname:port/database
         else if (urlLower.startsWith("jdbc:vertica:")) {
             Pattern pattern = Pattern.compile("jdbc:vertica://([^:/?]+)(?::(\\d+))?(?:/([^?]+))?");
+            Matcher matcher = pattern.matcher(datasourceInfo.getUrl());
+            if (matcher.find()) {
+                info.setHostname(matcher.group(1));
+                info.setPort(matcher.group(2));
+                if (matcher.group(3) != null && !matcher.group(3).isEmpty()) {
+                    info.setDatabase(matcher.group(3));
+                }
+            }
+        }
+        // GBase 8s URL格式: jdbc:gbasedbt-sqli://hostname:port/database:GBASEDBTSERVER=server;...
+        // 数据库名在第一个冒号或分号处截断，后续为连接参数。
+        else if (urlLower.startsWith("jdbc:gbasedbt-sqli:")) {
+            Pattern pattern = Pattern.compile("jdbc:gbasedbt-sqli://([^:/;?]+)(?::(\\d+))?(?:/([^:;?]+))?");
             Matcher matcher = pattern.matcher(datasourceInfo.getUrl());
             if (matcher.find()) {
                 info.setHostname(matcher.group(1));

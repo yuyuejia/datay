@@ -31,6 +31,15 @@ describe('getSqlDialect', () => {
     expect(getSqlDialect('ORACLE').limit('SELECT * FROM "T"', 50)).toBe('SELECT * FROM "T" FETCH FIRST 50 ROWS ONLY;');
   });
 
+  it('GBase 8s 使用 SELECT FIRST', () => {
+    const dialect = getSqlDialect('GBASE8S');
+    expect(dialect.quote('t')).toBe('"t"');
+    expect(dialect.limit('SELECT * FROM "owner"."t"', 50)).toBe('SELECT FIRST 50 * FROM "owner"."t";');
+    expect(dialect.limit('with x as (select 1) select * from x', 5)).toBe(
+      'SELECT FIRST 5 * FROM (with x as (select 1) select * from x) gbase8s_dt;',
+    );
+  });
+
   it('PostgreSQL / DuckDB 使用双引号并追加 LIMIT', () => {
     const dialect = getSqlDialect('POSTGRESQL');
     expect(dialect.quote('public')).toBe('"public"');
@@ -48,6 +57,7 @@ describe('getSqlEditorDialect', () => {
     expect(getSqlEditorDialect('SQLSERVER')).toBe('transactsql');
     expect(getSqlEditorDialect('ORACLE')).toBe('plsql');
     expect(getSqlEditorDialect('HIVE')).toBe('hive');
+    expect(getSqlEditorDialect('GBASE8S')).toBe('sql');
     expect(getSqlEditorDialect('')).toBe('sql');
   });
 

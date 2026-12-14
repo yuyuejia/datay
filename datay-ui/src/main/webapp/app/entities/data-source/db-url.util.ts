@@ -28,6 +28,10 @@ const MILVUS_URL_PATTERN = /^(?:milvus|https?):\/\/([^:/]+)(?::(\d+))?/i;
 const TRINO_URL_PATTERN = /^jdbc:trino:\/\/([^:/]+)(?::(\d+))?(?:\/([^?/]*)(?:\/([^?/]*))?)?/i;
 // Hive 的连接参数使用分号分隔，数据库名需要在第一个分号处截断
 const HIVE_URL_PATTERN = /^jdbc:hive2:\/\/([^:/;]+)(?::(\d+))?(?:\/([^;?]*))?/i;
+// GBase 8s 的数据库名在第一个冒号或分号处截断，后续为 GBASEDBTSERVER 等连接参数
+const GBASE8S_URL_PATTERN = /^jdbc:gbasedbt-sqli:\/\/([^:/;?]+)(?::(\d+))?(?:\/([^:;?]*))?/i;
+// GBase 8s 去掉连接参数后的基础 URL
+const GBASE8S_BASE_PATTERN = /^(jdbc:gbasedbt-sqli:\/\/[^/:;]+(?::\d+)?(?:\/[^:;?]*)?)/i;
 
 const isNetworkType = (type: string): boolean => {
   const normalized = (type ?? '').toUpperCase();
@@ -185,9 +189,61 @@ export function parseSimpleUrl(type: string, url?: string | null): SimpleUrlFiel
     return { hostname: match[1], port: match[2] ?? '', database: match[3] ?? '' };
   }
 
+  if (normalizedType === 'GBASE8S') {
+    const match = GBASE8S_URL_PATTERN.exec(url);
+    if (!match) return null;
+    return { hostname: match[1], port: match[2] ?? '', database: match[3] ?? '' };
+  }
+
   const match = NETWORK_URL_PATTERN.exec(url);
   if (!match) return null;
   return { hostname: match[1], port: match[2] ?? '', database: match[3] ?? '' };
+}
+
+/**
+ * 把配置了 {@link DbType.extraParamsInUrl} 的扩展参数拼接到 JDBC URL。
+ *
+ * <p>例如 GBase 8s 会生成
+ * {@code jdbc:gbasedbt-sqli://host:9088/db:GBASEDBTSERVER=gbase01;DB_LOCALE=zh_CN.utf8}。
+ * 函数会先移除 URL 中已有的连接参数，保证重复调用不会产生重复参数。</p>
+ */
+export function appendExtraParamsToUrl(type: string, url: string, params?: Record<string, string> | null): string {
+  const config = findDbType(type)?.extraParamsInUrl;
+  if (!url || !config) return url;
+  const normalizedType = (type ?? '').toUpperCase();
+  const base = normalizedType === 'GBASE8S' ? (GBASE8S_BASE_PATTERN.exec(url)?.[1] ?? url) : url;
+  const entries = Object.entries(params ?? {}).filter(
+    ([key, value]) => !!key && value !== null && value !== undefined && String(value).trim() !== '',
+  );
+  if (entries.length === 0) return base;
+  return (
+    base + entries.map(([key, value], index) => `${index === 0 ? config.prefix : config.separator}${key}=${String(value).trim()}`).join('')
+  );
+}
+
+/**
+ * 从 JDBC URL 中解析 {@link DbType.extraParamsInUrl} 配置的扩展参数。
+ * 未配置或无法识别时返回空对象。
+ */
+export function parseExtraParamsFromUrl(type: string, url?: string | null): Record<string, string> {
+  const config = findDbType(type)?.extraParamsInUrl;
+  if (!url || !config) return {};
+  const normalizedType = (type ?? '').toUpperCase();
+  if (normalizedType !== 'GBASE8S') return {};
+  const match = /^jdbc:gbasedbt-sqli:\/\/[^/:;]+(?::\d+)?(?:\/[^:;?]*)?(.*)$/i.exec(url);
+  let tail = match?.[1] ?? '';
+  if (!tail) return {};
+  const separator = tail.startsWith('?') ? '&' : config.separator;
+  tail = tail.replace(/^[:;?]/, '');
+  const result: Record<string, string> = {};
+  tail.split(separator).forEach(pair => {
+    const index = pair.indexOf('=');
+    if (index <= 0) return;
+    const key = pair.slice(0, index).trim();
+    const value = pair.slice(index + 1).trim();
+    if (key) result[key] = value;
+  });
+  return result;
 }
 
 export { isNetworkType };

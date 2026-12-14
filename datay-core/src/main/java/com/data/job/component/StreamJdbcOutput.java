@@ -560,6 +560,16 @@ public class StreamJdbcOutput extends FlowComponent {
         // 只写入源端确实提供的字段：目标表独有的字段不参与 DML，
         // 由数据库应用字段默认值，避免被显式写成 NULL。
         TableMeta writeTable = resolveWriteTable(targetTable, columnMapping, eventType);
+        // GBase 8s 的 MERGE 不支持 TEXT/BYTE/BLOB 参数：有 LOB 列时退化为逐行 UPDATE + INSERT
+        if (
+            "UPDATE".equals(eventType) &&
+            !DatabaseConverter.supportsUpsertWithLobColumns(targetDbType, writeTable) &&
+            !getPrimaryKeyColumns(writeTable).isEmpty() &&
+            writeTable.columns().stream().anyMatch(column -> !column.isPrimaryKey())
+        ) {
+            migrateUpdateWithLobFallback(targetConn, targetTable, writeTable, flowFile, targetDbType, columnMapping);
+            return;
+        }
         String writeSQL = DatabaseConverter.generateWriteSQL(targetDbType, writeTable, eventType);
         if ("UPDATE".equals(eventType) && getPrimaryKeyColumns(targetTable).isEmpty()) {
             logWarn(
@@ -601,6 +611,69 @@ public class StreamJdbcOutput extends FlowComponent {
         } finally {
             if (deleteStmt != null) {
                 deleteStmt.close();
+            }
+        }
+    }
+
+    /**
+     * 不支持 LOB UPSERT 的方言（目前为 GBase 8s）使用逐行 UPDATE，未命中时回退 INSERT。
+     */
+    private void migrateUpdateWithLobFallback(Connection targetConn, TableMeta targetTable, TableMeta writeTable,
+                                               FlowFile flowFile, String targetDbType,
+                                               Map<String, String> columnMapping) throws SQLException {
+        String updateSQL = DatabaseConverter.generateUpdateSQL(targetDbType, writeTable);
+        String insertSQL = DatabaseConverter.generateInsertSQL(writeTable);
+        PreparedStatement deleteStmt = targetConn.prepareStatement(
+            DatabaseConverter.generateWriteSQL(targetDbType, targetTable, "delete")
+        );
+        try (
+            PreparedStatement updateStmt = targetConn.prepareStatement(updateSQL);
+            PreparedStatement insertStmt = targetConn.prepareStatement(insertSQL)
+        ) {
+            JSONArray records = flowFile.getJsonArray();
+            for (Object o : records) {
+                JSONObject record = (JSONObject) o;
+                if (primaryKeyChanged(targetTable, record, columnMapping)) {
+                    setDeleteParameters(
+                        deleteStmt,
+                        targetTable,
+                        record.getJSONObject("__before"),
+                        targetDbType,
+                        columnMapping
+                    );
+                    deleteStmt.executeUpdate();
+                }
+                setUpdateParameters(updateStmt, writeTable, record, targetDbType, columnMapping);
+                if (updateStmt.executeUpdate() == 0) {
+                    setInsertUpdateParameters(insertStmt, writeTable, record, targetDbType, columnMapping);
+                    insertStmt.executeUpdate();
+                }
+            }
+            this.logInfo(
+                "已成功写入 " + records.size() + " 条记录到表 " + targetTable.getTable() + "，写入模式：UPDATE（逐行 UPDATE + INSERT）"
+            );
+        } finally {
+            deleteStmt.close();
+        }
+    }
+
+    /**
+     * 设置 UPDATE 参数：先绑定非主键 SET 列，再绑定主键 WHERE 列。
+     */
+    private void setUpdateParameters(PreparedStatement stmt, TableMeta tableMeta, JSONObject record,
+                                      String targetDbType, Map<String, String> columnMapping) throws SQLException {
+        DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
+        int index = 1;
+        for (ColumnMeta column : tableMeta.columns()) {
+            if (!column.isPrimaryKey()) {
+                Object value = getMappedValue(lookup, column, columnMapping);
+                setParameter(stmt, index++, column, value, targetDbType);
+            }
+        }
+        for (ColumnMeta column : tableMeta.columns()) {
+            if (column.isPrimaryKey()) {
+                Object value = getMappedValue(lookup, column, columnMapping);
+                setParameter(stmt, index++, column, value, targetDbType);
             }
         }
     }

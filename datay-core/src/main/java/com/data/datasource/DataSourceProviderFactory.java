@@ -9,6 +9,7 @@ import com.data.datasource.provider.DorisDataSourceProvider;
 import com.data.datasource.provider.DuckDbDataSourceProvider;
 import com.data.datasource.provider.DuckLakeDataSourceProvider;
 import com.data.datasource.provider.GaussDbDataSourceProvider;
+import com.data.datasource.provider.Gbase8sDataSourceProvider;
 import com.data.datasource.provider.GenericJdbcDataSourceProvider;
 import com.data.datasource.provider.GreenplumDataSourceProvider;
 import com.data.datasource.provider.HanaDataSourceProvider;
@@ -112,6 +113,7 @@ public final class DataSourceProviderFactory {
         register(new TdengineDataSourceProvider());
         register(new TrinoDataSourceProvider());
         register(new VerticaDataSourceProvider());
+        register(new Gbase8sDataSourceProvider());
         register(new HiveDataSourceProvider());
         register(new ElasticsearchDataSourceProvider());
         register(new MongoDataSourceProvider());

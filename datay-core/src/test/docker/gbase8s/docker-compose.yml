@@ -1,0 +1,25 @@
+services:
+  gbase8s:
+    image: docker.1ms.run/liaosnet/gbase8s:v8.8_3633x42_csdk_x64
+    container_name: datay-gbase8s
+    hostname: gbase8s
+    platform: linux/amd64
+    privileged: true
+    environment:
+      SERVERNAME: gbase01
+      USERPASS: 'GBase123$%'
+      CPUS: 2
+      MEMS: 2048
+    ports:
+      - "19088:9088"
+    volumes:
+      - gbase8s-data:/opt/gbase/data
+    healthcheck:
+      test: ["CMD-SHELL", "su - gbasedbt -c 'onstat -' 2>/dev/null | grep -q 'On-Line'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+
+volumes:
+  gbase8s-data:

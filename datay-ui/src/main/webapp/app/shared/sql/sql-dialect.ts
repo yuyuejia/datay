@@ -8,6 +8,7 @@ import { findDbType } from '@/entities/data-source/db-types';
  *   <li>MySQL / TiDB / Doris / ClickHouse：反引号 + {@code LIMIT n}</li>
  *   <li>SQL Server：方括号 + {@code SELECT TOP n}</li>
  *   <li>Oracle：双引号 + {@code FETCH FIRST n ROWS ONLY}</li>
+ *   <li>GBase 8s：双引号 + {@code SELECT FIRST n}</li>
  *   <li>PostgreSQL / DuckDB 等：双引号 + {@code LIMIT n}</li>
  * </ul>
  *
@@ -140,6 +141,7 @@ export function getSqlDialect(type?: string | null): SqlDialect {
   const isBacktick = editorDialect === 'mysql' || editorDialect === 'mariadb' || editorDialect === 'hive';
   const isBracket = editorDialect === 'transactsql';
   const isOracle = editorDialect === 'plsql';
+  const isGbase8s = (type || '').toUpperCase().includes('GBASE8S');
 
   return {
     quote: (identifier: string) => {
@@ -148,6 +150,13 @@ export function getSqlDialect(type?: string | null): SqlDialect {
       return `"${identifier}"`;
     },
     limit: (baseSql: string, limit: number) => {
+      if (isGbase8s) {
+        // GBase 8s 不支持 LIMIT，使用 SELECT FIRST n
+        if (/^\s*SELECT\s+/i.test(baseSql)) {
+          return `${baseSql.replace(/^\s*SELECT\s+/i, `SELECT FIRST ${limit} `)};`;
+        }
+        return `SELECT FIRST ${limit} * FROM (${baseSql}) gbase8s_dt;`;
+      }
       if (isOracle) {
         return `${baseSql} FETCH FIRST ${limit} ROWS ONLY;`;
       }

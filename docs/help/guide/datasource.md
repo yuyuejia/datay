@@ -50,7 +50,7 @@
 
 | 分类 | 数据源 |
 | --- | --- |
-| 关系型数据库 | MySQL、Oracle、PostgreSQL、SQL Server、MariaDB、人大金仓 KingbaseES、SAP HANA、Hive |
+| 关系型数据库 | MySQL、Oracle、PostgreSQL、SQL Server、MariaDB、人大金仓 KingbaseES、GBase 8s、SAP HANA、Hive |
 | 时序数据库 | TDengine、InfluxDB |
 | 向量数据库 | Milvus |
 | 分析数据库 | DuckDB、Doris、ClickHouse、GreenPlum、YMatrix、Trino、Vertica、Hive |
@@ -151,7 +151,7 @@ TDengine 是一种时序数据库，DataY 支持数据源管理、元数据浏�
 
 ### JDBC 驱动上传
 
-平台不再自动从 Maven 仓库下载 JDBC 驱动。对于驱动未预置的数据源（如达梦、人大金仓、SAP HANA、SQL Server、ClickHouse、TDengine、Trino、Vertica、Hive、通用 JDBC），新建或编辑数据源时会出现「JDBC 驱动」区域：
+平台不再自动从 Maven 仓库下载 JDBC 驱动。对于驱动未预置的数据源（如达梦、人大金仓、GBase 8s、SAP HANA、SQL Server、ClickHouse、TDengine、Trino、Vertica、Hive、通用 JDBC），新建或编辑数据源时会出现「JDBC 驱动」区域：
 
 1. 点击「选择并上传」，选择一个或多个 `.jar` 文件（选择后自动开始上传）；
 2. 上传成功后驱动会保存到运行目录的 `drivers/<type>/default/`，并自动刷新该类型的连接池，无需重启。
@@ -202,6 +202,32 @@ Vertica 是列式分析型数据库，DataY 通过 Vertica JDBC 驱动接入，�
 - 元数据层级为 `database → schema → table → column`，左侧元数据树按该层级浏览。
 - Vertica 的 SQL 语法与 PostgreSQL 接近（双引号标识符、`LIMIT`、`TRUNCATE`、`COMMENT ON`），自动建表复用 PostgreSQL 风格的类型映射，并将 `BYTEA`、`MONEY`、`JSONB`、几何类型等转换为 Vertica 支持的 `VARBINARY`、`NUMERIC`、`LONG VARCHAR`。
 - Vertica 不支持 `ON CONFLICT`，因此 `update`（UPSERT）写入模式会明确报错；请使用 `insert`/`append`、`delete` 或 `SqlSink`。`overwrite` 模式使用 `TRUNCATE TABLE` 清空目标表。
+
+### GBase 8s 连接说明
+
+GBase 8s 是南大通用基于 Informix 技术栈的事务型数据库。DataY 通过 GBase 8s JDBC 驱动接入，支持数据源管理、元数据浏览、SQL 查询、ETL 读写与自动建表。新建数据源时类型选择 `GBASE8S`：
+
+| 配置项 | 说明 |
+| --- | --- |
+| 连接 URL | `jdbc:gbasedbt-sqli://host:9088/database:GBASEDBTSERVER=server` |
+| 默认端口 | `9088` |
+| 驱动类 | `com.gbasedbt.jdbc.Driver`（需上传 `gbasedbtjdbc_3.6.x` 驱动 jar） |
+| 用户名 | 数据库账号 |
+| 数据库名 | GBase 8s 数据库名（URL 路径部分） |
+| 默认 Schema | 表 owner，例如 `gbasedbt` 或业务用户 |
+
+- 驱动未随平台预置，请上传与 GBase 8s V8.8 匹配的 `gbasedbtjdbc_3.6.x.jar`（推荐 3.6.5），保存到 `drivers/gbase8s/default/`。
+- 简易模式下只需填写主机、端口、数据库名，并在「扩展参数」中填写实例名 `GBASEDBTSERVER`；`DB_LOCALE` / `CLIENT_LOCALE` 默认 `zh_CN.utf8`。保存或测试连接时会自动拼入 URL：
+  `jdbc:gbasedbt-sqli://host:9088/db:GBASEDBTSERVER=server;DB_LOCALE=zh_CN.utf8;CLIENT_LOCALE=zh_CN.utf8`。
+- 使用「自定义 URL」时，请自行保留 `GBASEDBTSERVER` 等连接参数；后端在缺省时也会尝试从扩展参数补齐，并补充 `DELIMIDENT=y`。
+- GBase 8s 未加引号的标识符折叠为小写；混合大小写表名/字段名需要双引号，并通过 `DELIMIDENT=y` 启用双引号标识符语义。
+- 行数限制使用 `SELECT FIRST n`（不支持 `LIMIT`）；元数据层级为 `database → owner(schema) → table → column`。
+- 自动建表映射：整数映射为 `SMALLINT` / `INTEGER` / `BIGINT`，小数映射为 `DECIMAL`，短字符串使用 `VARCHAR`（≤255 字节），较长字符串使用 `LVARCHAR`（≤32739 字节）或 `TEXT`，二进制默认使用 `BYTE`，时间使用 `DATETIME YEAR TO FRACTION(5)`。
+  GBase 8s 的 `BLOB` 属于智能大对象，需要目标库预先创建可用的 sbspace；为开箱即用，平台默认把二进制列建为 `BYTE`（简单大对象，已验证 1 MB 数据可正常读写）。如目标库已配置 sbspace，可手工把列类型改为 `BLOB`。
+- `update`（UPSERT）默认使用 `MERGE INTO ... USING (SELECT ? AS col ... FROM systables WHERE tabid = 1)`；目标表没有主键时退化为 `INSERT`。
+  GBase 8s 的 `MERGE` 不接受 `TEXT` / `BYTE` / `BLOB` 参数，因此目标表包含 LOB 列时，平台会自动退化为逐行 `UPDATE`（未命中再 `INSERT`），无需额外配置。
+- 自动建表的主键约束使用 GBase 8s 语法 `PRIMARY KEY (...) CONSTRAINT name`；该语法已在 V8.8 实例上验证。
+- CDC 暂未接入 GBase 8s，实时同步场景可先使用 JDBC 增量同步。
 
 ### YMatrix 连接说明
 

@@ -222,7 +222,7 @@ DuckDB 扩展默认按需安装，优先使用本地离线包，缺失时才联�
 
 ## 支持的数据源
 
-- **关系型数据库**: MySQL系, Oracle, PostgreSQL系, SQL Server, MariaDB, 达梦（DM）, 人大金仓（KingbaseES）, SAP HANA, Vertica, Apache Hive
+- **关系型数据库**: MySQL系, Oracle, PostgreSQL系, SQL Server, MariaDB, 达梦（DM）, 人大金仓（KingbaseES）, GBase 8s, SAP HANA, Vertica, Apache Hive
 - **时序数据库**: TDengine（WebSocket / REST / 原生三种连接方式）, InfluxDB
 - **向量数据库**: Milvus
 - **分析数据库**: DuckDB, Doris, ClickHouse, GreenPlum, YMatrix, Trino, Vertica, Apache Hive

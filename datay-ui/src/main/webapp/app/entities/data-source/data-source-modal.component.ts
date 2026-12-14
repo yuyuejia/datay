@@ -16,7 +16,15 @@ import {
   findDbType,
   resolveDbFormConfig,
 } from './db-types';
-import { type OracleIdentifierType, type UrlMode, buildSimpleUrl, parseSimpleUrl, renderUrlTemplate } from './db-url.util';
+import {
+  type OracleIdentifierType,
+  type UrlMode,
+  appendExtraParamsToUrl,
+  buildSimpleUrl,
+  parseExtraParamsFromUrl,
+  parseSimpleUrl,
+  renderUrlTemplate,
+} from './db-url.util';
 import { useDateFormat } from '@/shared/composables';
 import { useAlertService } from '@/shared/alert/alert.service';
 
@@ -338,6 +346,11 @@ export default defineComponent({
           }
         }
       }
+      // 把 URL 中的扩展参数（如 GBase 8s 的 GBASEDBTSERVER）回填到扩展参数行
+      const parsedExtraParams = parseExtraParamsFromUrl(dataSource.value.type, dataSource.value.url);
+      if (Object.keys(parsedExtraParams).length > 0) {
+        dataSource.value.extraParams = { ...(dataSource.value.extraParams || {}), ...parsedExtraParams };
+      }
       inferConnectionModeFromUrl(dataSource.value.url);
     };
 
@@ -411,6 +424,7 @@ export default defineComponent({
       if (dbType.supportedVersions.length > 0 && !dataSource.value.version) {
         dataSource.value.version = dbType.supportedVersions[dbType.supportedVersions.length - 1];
       }
+      syncExtraParamsFromTemplate();
       updateUrl();
       loadDriverStatus();
     };
@@ -443,6 +457,7 @@ export default defineComponent({
       if (dbType.supportedVersions.length > 0 && !dataSource.value.version) {
         dataSource.value.version = dbType.supportedVersions[dbType.supportedVersions.length - 1];
       }
+      syncExtraParamsFromTemplate();
       updateUrl();
     };
 
@@ -467,6 +482,22 @@ export default defineComponent({
       updateUrl();
     };
 
+    /**
+     * 扩展参数中需要拼入 URL 的部分（仅当类型声明了 extraParamsInUrl）。
+     */
+    const extraParamsInUrlValues = (): Record<string, string> => {
+      if (!selectedDbType.value?.extraParamsInUrl) {
+        return {};
+      }
+      const values: Record<string, string> = {};
+      extraParamRows.value.forEach(row => {
+        if (row.key && row.value !== null && row.value !== undefined && String(row.value).trim() !== '') {
+          values[row.key] = row.value;
+        }
+      });
+      return values;
+    };
+
     const updateUrl = () => {
       const dbType = selectedDbType.value;
       if (!dbType) return;
@@ -477,12 +508,16 @@ export default defineComponent({
           dataSource.value.url = '';
           return;
         }
-        dataSource.value.url = renderUrlTemplate(modeDef.urlTemplate, {
-          host: dataSource.value.hostname || '',
-          port: dataSource.value.port || '',
-          database: dataSource.value.database || '',
-          file: filePath.value || '',
-        });
+        dataSource.value.url = appendExtraParamsToUrl(
+          dbType.name,
+          renderUrlTemplate(modeDef.urlTemplate, {
+            host: dataSource.value.hostname || '',
+            port: dataSource.value.port || '',
+            database: dataSource.value.database || '',
+            file: filePath.value || '',
+          }),
+          extraParamsInUrlValues(),
+        );
         return;
       }
 
@@ -493,18 +528,33 @@ export default defineComponent({
         return;
       }
 
-      dataSource.value.url = buildSimpleUrl(
+      dataSource.value.url = appendExtraParamsToUrl(
         dbType.name,
-        {
-          hostname: dataSource.value.hostname || '',
-          port: dataSource.value.port || '',
-          database: dataSource.value.database || '',
-          schema: dataSource.value.schemaName || '',
-          oracleIdentifierType: oracleIdentifierType.value,
-        },
-        dataSource.value.version,
+        buildSimpleUrl(
+          dbType.name,
+          {
+            hostname: dataSource.value.hostname || '',
+            port: dataSource.value.port || '',
+            database: dataSource.value.database || '',
+            schema: dataSource.value.schemaName || '',
+            oracleIdentifierType: oracleIdentifierType.value,
+          },
+          dataSource.value.version,
+        ),
+        extraParamsInUrlValues(),
       );
     };
+
+    // 扩展参数（如 GBase 8s 的 GBASEDBTSERVER）变化时同步更新简易模式 URL
+    watch(
+      extraParamRows,
+      () => {
+        if (urlMode.value !== 'custom' && selectedDbType.value?.extraParamsInUrl) {
+          updateUrl();
+        }
+      },
+      { deep: true },
+    );
 
     const syncDerivedFields = () => {
       const cfg = formConfig.value;
@@ -543,6 +593,21 @@ export default defineComponent({
       emit('update:show', false);
     };
 
+    /**
+     * 校验需要拼入 URL 的必填扩展参数（如 GBase 8s 的 GBASEDBTSERVER）。
+     */
+    const validateRequiredExtraParams = (): boolean => {
+      if (!selectedDbType.value?.extraParamsInUrl) {
+        return true;
+      }
+      const missing = extraParamRows.value.find(row => row.required && (!row.value || !String(row.value).trim()));
+      if (missing) {
+        alertService.showError(`请填写${missing.label || missing.key}`);
+        return false;
+      }
+      return true;
+    };
+
     const validateForm = (): boolean => {
       const cfg = formConfig.value;
       if (!dataSource.value.name || !dataSource.value.name.trim()) {
@@ -560,7 +625,7 @@ export default defineComponent({
           alertService.showError('请输入' + (modeDef.hostLabel || '主机'));
           return false;
         }
-        return true;
+        return validateRequiredExtraParams();
       }
       if (urlMode.value === 'custom') {
         if (!dataSource.value.url || !dataSource.value.url.trim()) {
@@ -577,7 +642,7 @@ export default defineComponent({
         alertService.showError(hasIdentifierTypes.value ? `请输入${databaseLabel.value}` : '请输入数据库名');
         return false;
       }
-      return true;
+      return validateRequiredExtraParams();
     };
 
     const testConnectionDisabled = computed(() => {
@@ -633,6 +698,9 @@ export default defineComponent({
       }
       if (requiresCredentials.value && !formConfig.value.credentialsOptional && !dataSource.value.username) {
         alertService.showError('请先填写用户名');
+        return;
+      }
+      if (urlMode.value !== 'custom' && !validateRequiredExtraParams()) {
         return;
       }
 

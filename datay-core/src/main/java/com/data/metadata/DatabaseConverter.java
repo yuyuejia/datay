@@ -53,6 +53,7 @@ public class DatabaseConverter {
         converters.put("ymatrix", new YmatrixConverter());
         converters.put("sqlite", new SqliteConverter());
         converters.put("vertica", new VerticaConverter());
+        converters.put("gbase8s", new Gbase8sConverter());
         converters.put("hive", new HiveConverter());
     }
 
@@ -213,6 +214,25 @@ public class DatabaseConverter {
             default:
                 throw new IllegalArgumentException("不支持的写入模式: " + writeMode);
         }
+    }
+
+    /**
+     * 当前方言的 UPSERT 是否支持 LOB 列。
+     */
+    public static boolean supportsUpsertWithLobColumns(String dbType, TableMeta tableMeta) {
+        TypeConverter converter = getConverter(dbType);
+        return converter == null || converter.supportsUpsertWithLobColumns(tableMeta);
+    }
+
+    /**
+     * 生成按主键更新的 {@code UPDATE} 语句（参数顺序：非主键列、主键列）。
+     */
+    public static String generateUpdateSQL(String dbType, TableMeta tableMeta) {
+        TypeConverter converter = getConverter(dbType);
+        if (converter == null) {
+            throw new IllegalArgumentException("未注册的数据库类型转换器: " + dbType);
+        }
+        return converter.generateUpdateSQL(tableMeta);
     }
 
     /**

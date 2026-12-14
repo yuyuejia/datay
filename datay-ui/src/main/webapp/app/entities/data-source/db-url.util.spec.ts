@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildSimpleUrl, isNetworkType, parseSimpleUrl, renderUrlTemplate } from './db-url.util';
+import {
+  appendExtraParamsToUrl,
+  buildSimpleUrl,
+  isNetworkType,
+  parseExtraParamsFromUrl,
+  parseSimpleUrl,
+  renderUrlTemplate,
+} from './db-url.util';
 
 describe('db-url.util', () => {
   describe('buildSimpleUrl', () => {
@@ -84,6 +91,12 @@ describe('db-url.util', () => {
       );
     });
 
+    it('builds gbase 8s url', () => {
+      expect(buildSimpleUrl('GBASE8S', { hostname: '127.0.0.1', port: '9088', database: 'test' })).toBe(
+        'jdbc:gbasedbt-sqli://127.0.0.1:9088/test',
+      );
+    });
+
     it('builds redis url', () => {
       expect(buildSimpleUrl('REDIS', { hostname: '127.0.0.1', port: '6379', database: '' })).toBe('redis://127.0.0.1:6379');
     });
@@ -157,6 +170,21 @@ describe('db-url.util', () => {
       expect(parseSimpleUrl('HIVE', 'jdbc:hive2://localhost:10000/analytics;principal=hive/_HOST@EXAMPLE.COM')).toEqual({
         hostname: 'localhost',
         port: '10000',
+        database: 'analytics',
+      });
+    });
+
+    it('parses gbase 8s url and truncates connection parameters', () => {
+      expect(parseSimpleUrl('GBASE8S', 'jdbc:gbasedbt-sqli://localhost:9088/analytics')).toEqual({
+        hostname: 'localhost',
+        port: '9088',
+        database: 'analytics',
+      });
+      expect(
+        parseSimpleUrl('GBASE8S', 'jdbc:gbasedbt-sqli://localhost:9088/analytics:GBASEDBTSERVER=gbase01;DB_LOCALE=zh_CN.utf8'),
+      ).toEqual({
+        hostname: 'localhost',
+        port: '9088',
         database: 'analytics',
       });
     });
@@ -270,6 +298,41 @@ describe('db-url.util', () => {
     });
   });
 
+  describe('extra params in url', () => {
+    it('appends gbase 8s connection parameters with colon and semicolon separators', () => {
+      expect(
+        appendExtraParamsToUrl('GBASE8S', 'jdbc:gbasedbt-sqli://127.0.0.1:9088/test', {
+          GBASEDBTSERVER: 'gbase01',
+          DB_LOCALE: 'zh_CN.utf8',
+        }),
+      ).toBe('jdbc:gbasedbt-sqli://127.0.0.1:9088/test:GBASEDBTSERVER=gbase01;DB_LOCALE=zh_CN.utf8');
+    });
+
+    it('does not duplicate parameters when appending repeatedly', () => {
+      const once = appendExtraParamsToUrl('GBASE8S', 'jdbc:gbasedbt-sqli://127.0.0.1:9088/test', {
+        GBASEDBTSERVER: 'gbase01',
+      });
+      expect(appendExtraParamsToUrl('GBASE8S', once, { GBASEDBTSERVER: 'gbase01', CLIENT_LOCALE: 'zh_CN.utf8' })).toBe(
+        'jdbc:gbasedbt-sqli://127.0.0.1:9088/test:GBASEDBTSERVER=gbase01;CLIENT_LOCALE=zh_CN.utf8',
+      );
+    });
+
+    it('ignores blank values and types without url parameters', () => {
+      expect(appendExtraParamsToUrl('GBASE8S', 'jdbc:gbasedbt-sqli://127.0.0.1:9088/test', { GBASEDBTSERVER: ' ' })).toBe(
+        'jdbc:gbasedbt-sqli://127.0.0.1:9088/test',
+      );
+      expect(appendExtraParamsToUrl('MYSQL', 'jdbc:mysql://localhost:3306/test', { foo: 'bar' })).toBe('jdbc:mysql://localhost:3306/test');
+    });
+
+    it('parses gbase 8s connection parameters from url', () => {
+      expect(
+        parseExtraParamsFromUrl('GBASE8S', 'jdbc:gbasedbt-sqli://127.0.0.1:9088/test:GBASEDBTSERVER=gbase01;DB_LOCALE=zh_CN.utf8'),
+      ).toEqual({ GBASEDBTSERVER: 'gbase01', DB_LOCALE: 'zh_CN.utf8' });
+      expect(parseExtraParamsFromUrl('GBASE8S', 'jdbc:gbasedbt-sqli://127.0.0.1:9088/test')).toEqual({});
+      expect(parseExtraParamsFromUrl('MYSQL', 'jdbc:mysql://localhost:3306/test?useSSL=true')).toEqual({});
+    });
+  });
+
   describe('renderUrlTemplate', () => {
     it('renders host and port', () => {
       expect(renderUrlTemplate('jdbc:dm://{host}:{port}', { host: 'localhost', port: '5236' })).toBe('jdbc:dm://localhost:5236');
@@ -306,6 +369,7 @@ describe('db-url.util', () => {
       expect(isNetworkType('KINGBASE')).toBe(true);
       expect(isNetworkType('TRINO')).toBe(true);
       expect(isNetworkType('HIVE')).toBe(true);
+      expect(isNetworkType('GBASE8S')).toBe(true);
     });
 
     it('excludes duckdb and ducklake', () => {

@@ -136,6 +136,12 @@ class PreviewStatementTest {
             doubleQuoteCase("DM", "jdbc:dm://localhost:5236/demo"),
             doubleQuoteCase("HANA", "jdbc:sap://localhost:30015/?databaseName=HXE"),
             Arguments.of(
+                "GBASE8S",
+                "jdbc:gbasedbt-sqli://localhost:9088/demo:GBASEDBTSERVER=gbase01",
+                "SELECT FIRST 10 * FROM \"preview_demo\".\"model_preview_events\"",
+                "preview_demo.model_preview_events"
+            ),
+            Arguments.of(
                 "ORACLE",
                 "jdbc:oracle:thin:@//localhost:1521/demo",
                 "SELECT * FROM \"preview_demo\".\"model_preview_events\" WHERE ROWNUM <= 10",

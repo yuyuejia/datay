@@ -107,6 +107,21 @@ describe('db-types categories', () => {
     expect(vertica!.tags).toEqual(expect.arrayContaining([DB_TYPE_CATEGORY.RELATIONAL, DB_TYPE_CATEGORY.ANALYTICAL]));
   });
 
+  it('configures GBase 8s as a relational database with url connection parameters', () => {
+    const gbase8s = dbTypes.find(type => type.name === 'GBASE8S');
+    expect(gbase8s).toBeDefined();
+    expect(gbase8s!.displayName).toBe('GBase 8s');
+    expect(gbase8s!.jdbcUrlTemplate).toBe('jdbc:gbasedbt-sqli://{host}:{port}/{database}');
+    expect(gbase8s!.defaultPort).toBe('9088');
+    expect(gbase8s!.supportedVersions).toEqual(['V8.8']);
+    expect(gbase8s!.schemaEnabled).toBe(true);
+    expect(gbase8s!.extraParamsInUrl).toEqual({ prefix: ':', separator: ';' });
+    expect(gbase8s!.tags).toEqual([DB_TYPE_CATEGORY.RELATIONAL]);
+    const serverParam = gbase8s!.extraParamsTemplate?.find(param => param.key === 'GBASEDBTSERVER');
+    expect(serverParam).toBeDefined();
+    expect(serverParam!.required).toBe(true);
+  });
+
   it('configures Hive as a relational and analytical database', () => {
     const hive = dbTypes.find(type => type.name === 'HIVE');
     expect(hive).toBeDefined();

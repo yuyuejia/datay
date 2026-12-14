@@ -71,6 +71,24 @@ public interface TypeConverter {
     // 新增：生成UPSERT语句（update模式）
     String generateUpsertSQL(TableMeta tableMeta);
 
+    /**
+     * UPSERT（MERGE）是否支持写入 LOB 列。
+     *
+     * <p>GBase 8s 的 {@code MERGE} 不接受 TEXT/BYTE/BLOB 参数，写入层可据此退化为
+     * 逐行 {@code UPDATE} + 缺失时 {@code INSERT}。默认支持。</p>
+     */
+    default boolean supportsUpsertWithLobColumns(TableMeta tableMeta) {
+        return true;
+    }
+
+    /**
+     * 生成按主键更新的 {@code UPDATE} 语句，用于不支持 LOB UPSERT 的方言。
+     * 参数顺序为：非主键列在前，主键列在后。
+     */
+    default String generateUpdateSQL(TableMeta tableMeta) {
+        throw new UnsupportedOperationException("当前数据库方言未实现 UPDATE 语句生成");
+    }
+
     // 新增：生成DELETE语句（delete模式）
     String generateDeleteSQL(TableMeta tableMeta);
 

@@ -95,6 +95,11 @@ export interface DbType {
   databaseLabel?: string;
   /** 数据库名输入框旁的连接标识类型（如 Oracle 服务名/SID） */
   identifierTypes?: IdentifierTypeDef[];
+  /**
+   * 扩展参数是否需要自动拼接到 JDBC URL。
+   * prefix 为第一个参数前的分隔符，separator 为后续参数分隔符（如 GBase 8s 的 `:` + `;`）。
+   */
+  extraParamsInUrl?: { prefix: string; separator: string };
   /** 保存时清空用户名/密码 */
   clearCredentialsOnSave?: boolean;
   /** 保存时清空数据库名与 Schema */
@@ -642,6 +647,42 @@ export const dbTypes: DbType[] = shallowReactive<DbType[]>([
     image: '/content/images/vertica.svg',
     // Vertica 以「数据库 + schema」定位表，需维护默认 Schema
     schemaEnabled: true,
+  },
+  {
+    name: 'GBASE8S',
+    tags: [DB_TYPE_CATEGORY.RELATIONAL],
+    displayName: 'GBase 8s',
+    jdbcUrlTemplate: 'jdbc:gbasedbt-sqli://{host}:{port}/{database}',
+    supportedVersions: ['V8.8'],
+    defaultPort: '9088',
+    image: '/content/images/gbase8s.svg',
+    // GBase 8s 的 schema 即表 owner，需要维护默认 Schema
+    schemaEnabled: true,
+    // 简易模式下实例名等参数自动拼入 URL：
+    // jdbc:gbasedbt-sqli://host:9088/db:GBASEDBTSERVER=server;DB_LOCALE=zh_CN.utf8
+    extraParamsInUrl: { prefix: ':', separator: ';' },
+    extraParamsTemplate: [
+      {
+        key: 'GBASEDBTSERVER',
+        label: '数据库实例名 (GBASEDBTSERVER)',
+        required: true,
+        description: 'GBase 8s 实例名，例如 gbase01',
+      },
+      {
+        key: 'DB_LOCALE',
+        label: 'DB_LOCALE',
+        required: false,
+        defaultValue: 'zh_CN.utf8',
+        description: '数据库字符集，默认 zh_CN.utf8',
+      },
+      {
+        key: 'CLIENT_LOCALE',
+        label: 'CLIENT_LOCALE',
+        required: false,
+        defaultValue: 'zh_CN.utf8',
+        description: '客户端字符集，默认 zh_CN.utf8',
+      },
+    ],
   },
   {
     name: 'HIVE',

@@ -477,6 +477,27 @@ public enum DBType {
     ),
 
     /**
+     * GBase 8s 事务型数据库（南大通用，基于 Informix 技术栈）。
+     *
+     * <p>JDBC 驱动未随平台预置，需由用户上传 {@code gbasedbtjdbc_3.6.*.jar}
+     * （见 {@link com.data.metadata.util.DriverStore}）。连接串形如
+     * {@code jdbc:gbasedbt-sqli://host:9088/database:GBASEDBTSERVER=server;DB_LOCALE=zh_CN.utf8}，
+     * 其中 {@code GBASEDBTSERVER} 为数据库实例名，默认 SQL 端口为 {@code 9088}。
+     *
+     * <p>未加引号的标识符折叠为小写；双引号标识符需要在连接参数中设置
+     * {@code DELIMIDENT=y}。行数限制使用 {@code SELECT FIRST n} / {@code SKIP m FIRST n}，
+     * 不支持 {@code LIMIT}。
+     */
+    GBASE8S(
+        "GBase 8s",
+        Arrays.asList("V8.8"),
+        "com.gbasedbt.jdbc.Driver",
+        "jdbc:gbasedbt-sqli://{host}:{port}/{database}",
+        Map.of("V8.8", "gbasedbtjdbc_3.6.5.jar"),
+        false
+    ),
+
+    /**
      * Apache Hive 数据仓库。
      *
      * <p>JDBC 驱动未随平台预置，需用户上传 {@code hive-jdbc-<version>-standalone.jar}
@@ -632,6 +653,7 @@ public enum DBType {
             TDENGINE,
             TRINO,
             VERTICA,
+            GBASE8S,
             HIVE
         );
     }
