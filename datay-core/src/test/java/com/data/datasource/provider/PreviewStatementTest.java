@@ -135,6 +135,13 @@ class PreviewStatementTest {
             doubleQuoteCase("SQLITE", "jdbc:sqlite:/tmp/preview.db"),
             doubleQuoteCase("DM", "jdbc:dm://localhost:5236/demo"),
             doubleQuoteCase("HANA", "jdbc:sap://localhost:30015/?databaseName=HXE"),
+            doubleQuoteCase("IOTDB", "jdbc:iotdb://localhost:6667?sql_dialect=table"),
+            Arguments.of(
+                "IOTDB_TREE",
+                "jdbc:iotdb://localhost:6667/",
+                "SELECT * FROM preview_demo.model_preview_events LIMIT 10",
+                "preview_demo.model_preview_events"
+            ),
             Arguments.of(
                 "GBASE8S",
                 "jdbc:gbasedbt-sqli://localhost:9088/demo:GBASEDBTSERVER=gbase01",

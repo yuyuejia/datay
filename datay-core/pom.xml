@@ -314,6 +314,9 @@
                         <exclude>**/OracleToDmKingbaseMigrationIntegrationTest.java</exclude>
                         <exclude>**/VerticaIntegrationTest.java</exclude>
                         <exclude>**/TdengineIntegrationTest.java</exclude>
+                        <exclude>**/IotdbIntegrationTest.java</exclude>
+                        <exclude>**/IotdbTreeIntegrationTest.java</exclude>
+                        <exclude>**/IotdbFlowIntegrationTest.java</exclude>
                         <exclude>**/PolarisEndToEndTest.java</exclude>
                         <exclude>**/MongoDBInputToDuckDBTest.java</exclude>
                         <exclude>**/OracleNonSysUserVerificationTest.java</exclude>
