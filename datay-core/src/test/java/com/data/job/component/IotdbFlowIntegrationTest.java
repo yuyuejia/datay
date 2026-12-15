@@ -1,6 +1,7 @@
 package com.data.job.component;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.data.job.DatasourceInfo;
@@ -116,6 +117,67 @@ class IotdbFlowIntegrationTest {
                      ResultSet rs = statement.executeQuery("SELECT s1 FROM " + database + "." + table)) {
                     assertEquals(2, countRows(rs));
                 }
+            }
+        } finally {
+            cleanupIotdb(targetInfo, database);
+            cleanupDuckDb(duckUrl, duckPath);
+        }
+    }
+
+    @Test
+    @Timeout(180000)
+    void treeOverwriteRejectsMissingTimeMappingBeforeClearing() throws Exception {
+        String iotdbUrl = System.getenv("IOTDB_TREE_IT_URL");
+        Assumptions.assumeTrue(
+            iotdbUrl != null && !iotdbUrl.isBlank(),
+            "未设置 IOTDB_TREE_IT_URL，跳过 IoTDB 树模型覆盖写校验测试"
+        );
+        Assumptions.assumeTrue(
+            DriverStore.isDriverInstalled("IOTDB_TREE"),
+            "IoTDB 树模型 JDBC 驱动未安装，请先上传驱动到 drivers/iotdb_tree/default/"
+        );
+
+        String duckPath = new File("target/iotdb-flow-tree-invalid-mapping.duckdb")
+            .getAbsolutePath()
+            .replace('\\', '/');
+        String duckUrl = "jdbc:duckdb:" + duckPath;
+        String database = "root.datay_it_guard";
+        String table = "d1";
+        prepareDuckDb(duckUrl);
+
+        DatasourceInfo targetInfo = iotdbInfo("IOTDB_TREE", iotdbUrl, database);
+        cleanupIotdb(targetInfo, database);
+        try {
+            prepareTreeSource(targetInfo, database, table);
+            try (Connection connection = DBUtils.getConnection(targetInfo)) {
+                assertEquals(2, queryLong(connection, "SELECT COUNT(s1) FROM " + database + "." + table));
+            }
+            RuntimeException error = assertThrows(
+                RuntimeException.class,
+                () -> new ETLFlowTask().runJob(
+                    jobJson(
+                        duckUrl,
+                        iotdbUrl,
+                        "IOTDB_TREE",
+                        database,
+                        table,
+                        null,
+                        envOrDefault("IOTDB_TREE_IT_USER", "root"),
+                        envOrDefault("IOTDB_TREE_IT_PASSWORD", "root")
+                    )
+                )
+            );
+            String messages = causeMessages(error);
+            assertTrue(
+                messages.contains("TIMESTAMP") || messages.contains("时间列"),
+                "错误信息应说明缺少时间列：" + messages
+            );
+            try (Connection connection = DBUtils.getConnection(targetInfo)) {
+                assertEquals(
+                    2,
+                    queryLong(connection, "SELECT COUNT(s1) FROM " + database + "." + table),
+                    "覆盖配置错误时不能先清空目标数据"
+                );
             }
         } finally {
             cleanupIotdb(targetInfo, database);
@@ -245,6 +307,13 @@ class IotdbFlowIntegrationTest {
 
     private static void prepareDuckDb(String duckUrl) throws SQLException {
         cleanupDuckDb(duckUrl, duckUrl.substring("jdbc:duckdb:".length()));
+        try {
+            // 测试可能先于其他组件运行；DriverManager 直接连接前显式加载 DuckDB 驱动，
+            // 避免依赖其他用例先通过连接池注册驱动。
+            Class.forName("org.duckdb.DuckDBDriver");
+        } catch (ClassNotFoundException e) {
+            throw new SQLException("未找到 DuckDB JDBC 驱动", e);
+        }
         try (Connection connection = DriverManager.getConnection(duckUrl); Statement statement = connection.createStatement()) {
             statement.execute(
                 "CREATE TABLE main." + DUCKDB_TABLE + " (" +
@@ -365,6 +434,19 @@ class IotdbFlowIntegrationTest {
             rows++;
         }
         return rows;
+    }
+
+    private static String causeMessages(Throwable error) {
+        StringBuilder messages = new StringBuilder();
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current.getMessage() != null && !current.getMessage().isBlank()) {
+                if (messages.length() > 0) {
+                    messages.append('\n');
+                }
+                messages.append(current.getMessage());
+            }
+        }
+        return messages.toString();
     }
 
     private static String jobJson(

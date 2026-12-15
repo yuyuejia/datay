@@ -83,7 +83,7 @@ class IotdbTreeConverterTest {
         assertEquals(insert, converter.generateInsertSQL(table));
         assertEquals(insert, converter.generateUpsertSQL(table));
         assertEquals(insert, converter.generateReplaceSQL(table));
-        assertEquals("DELETE FROM root.sg.d1.** WHERE time = ?", converter.generateDeleteSQL(table));
+        assertEquals("DELETE FROM root.sg.d1.* WHERE time = ?", converter.generateDeleteSQL(table));
     }
 
     @Test

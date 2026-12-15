@@ -12,6 +12,7 @@ import com.data.metadata.ColumnMeta;
 import com.data.metadata.DatabaseConverter;
 import com.data.metadata.TableMeta;
 import com.data.metadata.util.DriverStore;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -39,12 +40,7 @@ class IotdbTreeIntegrationTest {
 
     @Test
     void browsesTreeDevicesWritesAndClears() throws Exception {
-        String url = System.getenv("IOTDB_TREE_IT_URL");
-        Assumptions.assumeTrue(url != null && !url.isBlank(), "未设置 IOTDB_TREE_IT_URL，跳过 IoTDB 树模型集成测试");
-        Assumptions.assumeTrue(
-            DriverStore.isDriverInstalled("IOTDB_TREE"),
-            "IoTDB 树模型 JDBC 驱动未安装，请先上传 iotdb-jdbc-*-jar-with-dependencies.jar 到 drivers/iotdb_tree/default/"
-        );
+        String url = requireTreeEnvironment();
         assertInstanceOf(
             IotdbTreeDataSourceProvider.class,
             DataSourceProviderFactory.provider("IOTDB_TREE")
@@ -130,6 +126,162 @@ class IotdbTreeIntegrationTest {
             } catch (SQLException ignored) {
                 // 清理失败不影响已验证结果
             }
+        }
+    }
+
+    @Test
+    void clearsOnlyDirectMeasurements() throws Exception {
+        String url = requireTreeEnvironment();
+        String database = "root.datay_scope_" + Long.toString(System.nanoTime(), 36);
+        String device = database + ".d1";
+        String childDevice = device + ".child";
+        DatasourceInfo info = treeInfo(url, database);
+        IotdbTreeDataSourceProvider provider = new IotdbTreeDataSourceProvider();
+        try {
+            try (Connection connection = provider.openConnection(info)) {
+                provider.prepareTableCreate(info, connection, null, database);
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("CREATE TIMESERIES " + device + ".s1 DOUBLE");
+                    statement.execute("CREATE TIMESERIES " + childDevice + ".s2 DOUBLE");
+                    statement.execute("INSERT INTO " + device + " (time, s1) VALUES (1, 1.0)");
+                    statement.execute("INSERT INTO " + childDevice + " (time, s2) VALUES (1, 2.0)");
+                }
+
+                TableMeta parentMeta = provider.getTableMeta(connection, database, "d1");
+                assertEquals(
+                    List.of("time", "s1"),
+                    parentMeta.columns().stream().map(ColumnMeta::getName).toList(),
+                    "父设备元数据只应包含直属测量点"
+                );
+
+                String qualifiedDevice = provider.qualifiedTableName(info, database, "d1");
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute(provider.clearTableSql(qualifiedDevice));
+                }
+                assertEquals(0, count(connection, device, "s1"), "父设备直属测量点应被清空");
+                assertEquals(1, count(connection, childDevice, "s2"), "清理父设备不能删除子设备数据");
+            }
+        } finally {
+            try (Connection connection = provider.openConnection(info)) {
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("DELETE DATABASE " + database);
+                }
+            } catch (SQLException ignored) {
+                // 清理失败不影响已验证结果
+            }
+        }
+    }
+
+    @Test
+    void rejectsLossyIntegerWrites() throws Exception {
+        String url = requireTreeEnvironment();
+        String database = "root.datay_int_" + Long.toString(System.nanoTime(), 36);
+        String device = database + ".d1";
+        DatasourceInfo info = treeInfo(url, database);
+        IotdbTreeDataSourceProvider provider = new IotdbTreeDataSourceProvider();
+        try {
+            try (Connection connection = provider.openConnection(info)) {
+                provider.prepareTableCreate(info, connection, null, database);
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("CREATE TIMESERIES " + device + ".amount INT64");
+                }
+                TableMeta actual = provider.getTableMeta(connection, database, "d1");
+                ColumnMeta timeColumn = column(actual, "time");
+                ColumnMeta amountColumn = column(actual, "amount");
+                String insertSql = DatabaseConverter.generateWriteSQL("IOTDB_TREE", actual, "append");
+
+                for (String invalid : new String[] { "9223372036854775808", "1.5" }) {
+                    try (PreparedStatement statement = connection.prepareStatement(insertSql)) {
+                        DatabaseConverter.bindParameter(
+                            "IOTDB_TREE",
+                            statement,
+                            1,
+                            timeColumn,
+                            LocalDateTime.of(2026, 1, 1, 0, 0, 0)
+                        );
+                        SQLException error = assertThrows(
+                            SQLException.class,
+                            () -> DatabaseConverter.bindParameter(
+                                "IOTDB_TREE",
+                                statement,
+                                2,
+                                amountColumn,
+                                new BigDecimal(invalid)
+                            )
+                        );
+                        assertTrue(error.getMessage().contains("amount"), error.getMessage());
+                    }
+                }
+                assertEquals(0, count(connection, device, "amount"), "无法无损转换的整数不应写入");
+
+                insertInteger(connection, actual, insertSql, LocalDateTime.of(2026, 1, 1, 0, 0, 0), Long.MIN_VALUE);
+                insertInteger(connection, actual, insertSql, LocalDateTime.of(2026, 1, 1, 0, 0, 1), Long.MAX_VALUE);
+                try (
+                    Statement statement = connection.createStatement();
+                    ResultSet rs = statement.executeQuery(
+                        "SELECT amount FROM " + device + " ORDER BY time"
+                    )
+                ) {
+                    assertTrue(rs.next());
+                    assertEquals(Long.MIN_VALUE, rs.getLong(2));
+                    assertTrue(rs.next());
+                    assertEquals(Long.MAX_VALUE, rs.getLong(2));
+                }
+            }
+        } finally {
+            try (Connection connection = provider.openConnection(info)) {
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("DELETE DATABASE " + database);
+                }
+            } catch (SQLException ignored) {
+                // 清理失败不影响已验证结果
+            }
+        }
+    }
+
+    private static String requireTreeEnvironment() {
+        String url = System.getenv("IOTDB_TREE_IT_URL");
+        Assumptions.assumeTrue(url != null && !url.isBlank(), "未设置 IOTDB_TREE_IT_URL，跳过 IoTDB 树模型集成测试");
+        Assumptions.assumeTrue(
+            DriverStore.isDriverInstalled("IOTDB_TREE"),
+            "IoTDB 树模型 JDBC 驱动未安装，请先上传 iotdb-jdbc-*-jar-with-dependencies.jar 到 drivers/iotdb_tree/default/"
+        );
+        return url;
+    }
+
+    private static DatasourceInfo treeInfo(String url, String database) {
+        DatasourceInfo info = new DatasourceInfo();
+        info.setType("IOTDB_TREE");
+        info.setUrl(url);
+        info.setUsername(envOrDefault("IOTDB_TREE_IT_USER", "root"));
+        info.setPassword(envOrDefault("IOTDB_TREE_IT_PASSWORD", "root"));
+        info.setDbschema(database);
+        return info;
+    }
+
+    private static void insertInteger(
+        Connection connection,
+        TableMeta table,
+        String insertSql,
+        LocalDateTime timestamp,
+        long amount
+    ) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(insertSql)) {
+            DatabaseConverter.bindParameter(
+                "IOTDB_TREE",
+                statement,
+                1,
+                column(table, "time"),
+                timestamp
+            );
+            DatabaseConverter.bindParameter(
+                "IOTDB_TREE",
+                statement,
+                2,
+                column(table, "amount"),
+                new BigDecimal(amount)
+            );
+            statement.executeUpdate();
         }
     }
 

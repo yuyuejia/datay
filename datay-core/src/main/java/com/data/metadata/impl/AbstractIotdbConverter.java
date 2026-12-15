@@ -113,7 +113,7 @@ abstract class AbstractIotdbConverter implements TypeConverter {
             normalized = DBUtils.normalizeParameter(type, value);
         }
 
-        normalized = coerceNumber(type, normalized);
+        normalized = coerceNumber(column, type, normalized);
         if (normalized == null) {
             statement.setObject(index, null);
             return;
@@ -158,24 +158,98 @@ abstract class AbstractIotdbConverter implements TypeConverter {
     }
 
     /**
-     * 把数值对象强制转换为目标列可接受的最小数值类型，避免 IoTDB 驱动对
+     * 把数值对象转换为目标列可接受的最小数值类型，避免 IoTDB 驱动对
      * BigDecimal/BigInteger 的 setObject 支持不一致。
+     *
+     * <p>整数列必须做精确检查：{@code BigDecimal#intValue()}/{@code longValue()} 会静默截断
+     * 小数部分并发生溢出回绕，导致写入值与源值不一致。这里先判断整数性再检查目标范围，
+     * 无法无损转换时抛出带列名的 SQLException，由上层在写入阶段拒绝该数据。</p>
      */
-    private static Object coerceNumber(String type, Object value) {
-        if (!(value instanceof Number) || !(value instanceof BigDecimal || value instanceof BigInteger)) {
+    private static Object coerceNumber(ColumnMeta column, String type, Object value) throws SQLException {
+        if (!(value instanceof Number number)) {
             return value;
         }
         String base = baseType(type);
         if (TYPE_DOUBLE.equals(base) || TYPE_FLOAT.equals(base)) {
-            return ((Number) value).doubleValue();
+            if (number instanceof BigDecimal || number instanceof BigInteger) {
+                return number.doubleValue();
+            }
+            return number;
         }
         if (TYPE_INT32.equals(base)) {
-            return ((Number) value).intValue();
+            return toExactInteger(column, number, Integer.MIN_VALUE, Integer.MAX_VALUE, TYPE_INT32);
         }
         if (TYPE_INT64.equals(base)) {
-            return ((Number) value).longValue();
+            return toExactInteger(column, number, Long.MIN_VALUE, Long.MAX_VALUE, TYPE_INT64);
         }
         return value;
+    }
+
+    private static Object toExactInteger(
+        ColumnMeta column,
+        Number value,
+        long min,
+        long max,
+        String targetType
+    ) throws SQLException {
+        BigDecimal decimal = toBigDecimal(column, value, targetType);
+        BigInteger integer;
+        try {
+            integer = decimal.toBigIntegerExact();
+        } catch (ArithmeticException e) {
+            throw integerConversionError(column, value, targetType, "包含小数部分");
+        }
+        BigInteger lower = BigInteger.valueOf(min);
+        BigInteger upper = BigInteger.valueOf(max);
+        if (integer.compareTo(lower) < 0 || integer.compareTo(upper) > 0) {
+            throw integerConversionError(
+                column,
+                value,
+                targetType,
+                "超出范围 [" + min + ", " + max + "]"
+            );
+        }
+        if (TYPE_INT32.equals(targetType)) {
+            return integer.intValue();
+        }
+        return integer.longValue();
+    }
+
+    private static BigDecimal toBigDecimal(ColumnMeta column, Number value, String targetType) throws SQLException {
+        if (value instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        if (value instanceof BigInteger integer) {
+            return new BigDecimal(integer);
+        }
+        if (value instanceof Double || value instanceof Float) {
+            double number = value.doubleValue();
+            if (!Double.isFinite(number)) {
+                throw integerConversionError(column, value, targetType, "不是有限数值");
+            }
+            // 使用驱动/包装类型的十进制表示，避免二进制浮点转 BigDecimal 时产生额外误差
+            return new BigDecimal(value.toString());
+        }
+        try {
+            return new BigDecimal(value.toString());
+        } catch (NumberFormatException e) {
+            throw integerConversionError(column, value, targetType, "无法解析为数值");
+        }
+    }
+
+    private static SQLException integerConversionError(
+        ColumnMeta column,
+        Number value,
+        String targetType,
+        String reason
+    ) {
+        String columnName =
+            column == null || column.getName() == null || column.getName().isBlank()
+                ? "<unknown>"
+                : column.getName();
+        return new SQLException(
+            "IoTDB 列 " + columnName + " 无法无损写入数值 " + value + " 到 " + targetType + "：" + reason
+        );
     }
 
     @Override

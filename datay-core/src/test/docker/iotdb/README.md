@@ -3,8 +3,8 @@
 IoTDB 由 Docker 一键启动，用于运行 IoTDB 表模型/树模型集成测试：
 
 - `IotdbIntegrationTest`：2.0 表模型（连接、元数据、自动建表、写入、更新、删除/清表、按行 DELETE 校验）；
-- `IotdbTreeIntegrationTest`：树模型（数据库/设备/测量点元数据、`CREATE ALIGNED TIMESERIES`、写入、清表、按行 DELETE 校验），可分别连接 1.3.7 或 2.0.10 服务端；
-- `IotdbFlowIntegrationTest`：DuckDB 与 IoTDB 之间的端到端 ETL 流程（双向）；树模型用例使用 `header_map` 对齐时间列和完整路径列名。
+- `IotdbTreeIntegrationTest`：树模型（数据库/设备/测量点元数据、`CREATE ALIGNED TIMESERIES`、写入、清表、按行 DELETE、父/子设备直属测量点范围、INT64 边界值），可分别连接 1.3.7 或 2.0.10 服务端；
+- `IotdbFlowIntegrationTest`：DuckDB 与 IoTDB 之间的端到端 ETL 流程（双向）；树模型用例使用 `header_map` 对齐时间列和完整路径列名，并验证缺少时间映射时覆盖写不会先清表。
 
 ## 启动
 

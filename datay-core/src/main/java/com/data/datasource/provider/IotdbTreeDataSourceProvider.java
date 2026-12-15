@@ -28,15 +28,16 @@ import java.util.Map;
  *   <li>数据库（如 {@code root.sg}）作为 schema；</li>
  *   <li>设备（如 {@code root.sg.d1}）作为表，<b>表名是相对数据库的路径</b>（如 {@code d1}）；</li>
  *   <li>测量点作为列，时间列固定为 {@code time}；</li>
- *   <li>{@code SHOW DATABASES}、{@code SHOW DEVICES <db>.**}、{@code SHOW TIMESERIES <device>.**}
- *       用于元数据读取，避免依赖不同版本 JDBC 元数据的差异。</li>
+ *   <li>{@code SHOW DATABASES}、{@code SHOW DEVICES <db>.**}、{@code SHOW TIMESERIES <device>.*}
+ *       用于元数据读取，避免依赖不同版本 JDBC 元数据的差异；{@code *} 只匹配直属测量点，
+ *       不包含子设备。</li>
  * </ul>
  *
  * <p>与表模型一样，驱动不随平台预置，需要用户上传官方 JDBC 完整包。连接 URL 使用
  * {@code jdbc:iotdb://host:6667/}，不带数据库路径和 {@code sql_dialect} 参数，兼容 1.3.x
  * 驱动；数据库通过默认 Schema 指定。树模型的覆盖写入使用
- * {@code DELETE FROM device.**}（1.3.x/2.0.x 实测 {@code DELETE FROM device} 不会删除数据），
- * 通用按行 DELETE 会被拒绝。
+ * {@code DELETE FROM device.*}（只清理直属测量点；1.3.x/2.0.x 实测
+ * {@code DELETE FROM device} 不会删除数据），通用按行 DELETE 会被拒绝。
  */
 @DataSourceRegister("iotdb_tree")
 public class IotdbTreeDataSourceProvider extends JdbcDataSourceProvider {
@@ -91,7 +92,8 @@ public class IotdbTreeDataSourceProvider extends JdbcDataSourceProvider {
     @Override
     public String clearTableSql(String qualifiedTableName) {
         // 树模型必须带通配符；DELETE FROM device 在 1.3.x/2.0.x 中不会删除数据。
-        return "DELETE FROM " + qualifiedTableName + ".**";
+        // 使用 .* 只清理当前设备的直属测量点，保留子设备数据。
+        return "DELETE FROM " + qualifiedTableName + ".*";
     }
 
     @Override
@@ -210,7 +212,8 @@ public class IotdbTreeDataSourceProvider extends JdbcDataSourceProvider {
         timeColumn.setPrimaryKey(false);
         columns.add(timeColumn);
 
-        String sql = "SHOW TIMESERIES " + IotdbJdbcSupport.treePattern(device);
+        // 只读取直属测量点：使用 .** 会把子设备的测量点也列为当前设备的列。
+        String sql = "SHOW TIMESERIES " + IotdbJdbcSupport.treeDirectPattern(device);
         try (
             Statement statement = conn.createStatement();
             ResultSet rs = statement.executeQuery(sql)

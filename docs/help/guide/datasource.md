@@ -161,8 +161,9 @@ Apache IoTDB 通过 JDBC 接入，提供两个数据源类型：
 - 驱动不随平台预置，需在数据源页面「JDBC 驱动」上传与服务端版本匹配的 `iotdb-jdbc-<version>-jar-with-dependencies.jar`；两个类型的驱动目录分别为 `drivers/iotdb/default/` 和 `drivers/iotdb_tree/default/`。客户端版本不应高于服务端版本；IoTDB 2.0.11+ 驱动要求 JDK 17（DataY 本身要求 Java 17）。
 - **数据库通过「默认Schema」指定**，不写入连接 URL：表模型中 schema 是数据库名；树模型中 schema 是数据库路径（如 `root.sg`）。新建数据源时填写「默认Schema」即可，前端不再显示「数据库名」输入框。
 - 表模型 URL 必须带 `sql_dialect=table`（简单 URL 模板已自带；自定义 URL 缺少时 Provider 会自动补齐）。表模型映射：database → schema，table → 表，TIMESTAMP/TAG/ATTRIBUTE/FIELD → 列；支持元数据浏览、数据查询、自动建表与通用 ETL 输入输出。自动建表要求源表至少有一个时间戳列，并把除时间列外的列全部生成为 `FIELD`；需要 TAG/ATTRIBUTE 建模时请先在 IoTDB 中建表，或使用 `SqlSink` 执行建表 SQL。相同时间戳重复写入会更新字段，`append`/`insert`/`update` 均按 INSERT 写入；`overwrite` 使用 `DELETE FROM <table>`；通用按行 `DELETE` 会被拒绝（IoTDB 没有关系型主键）。IoTDB 表名大小写不敏感并统一显示为小写，DataY 表模型目标表名会自动转为小写。
-- 树模型映射：database → schema，device 路径（相对数据库，如 `d1` 或 `plant.d1`）→ 表，measurement → 列，时间列固定为 `time`。元数据通过 `SHOW DEVICES` / `SHOW TIMESERIES` 读取；自动建表使用 `CREATE ALIGNED TIMESERIES`，`overwrite` 使用 `DELETE FROM <device>.**`（1.3.x/2.0.x 中不带通配符的 `DELETE FROM device` 不会删除数据）；通用按行 `DELETE` 会被拒绝。
+- 树模型映射：database → schema，device 路径（相对数据库，如 `d1` 或 `plant.d1`）→ 表，measurement → 列，时间列固定为 `time`。元数据通过 `SHOW DEVICES` / `SHOW TIMESERIES <device>.*` 读取，只包含当前设备的直属测量点，不包含子设备；自动建表使用 `CREATE ALIGNED TIMESERIES`，`overwrite` 使用 `DELETE FROM <device>.*`（只清理直属测量点；1.3.x/2.0.x 中不带通配符的 `DELETE FROM device` 不会删除数据）；通用按行 `DELETE` 会被拒绝。
 - 树模型使用通用 ETL 时注意列名：`SELECT *` 返回的列名是完整时间序列路径（如 `root.sg.d1.s1`），而写入目标时的时间列名是 `time`、测量点列名是短名。跨库同步时请在输出组件配置 `header_map`，例如源列 `ts` 写入目标时间列 `time`，或把完整路径源列映射到目标短列名。元数据浏览和模型预览不受影响。
+- 通用 ETL 的 `overwrite` 模式会先完成字段映射、目标写入校验和写入 SQL 检查，再执行清表；缺少时间列等配置错误会在清空目标数据前报错。表模型和树模型的 `INT32`/`INT64` 列会精确检查整数范围和数值的小数部分，无法无损转换时拒绝该批次并报告列名，不会静默截断或回绕。
 - 官方文档说明 JDBC 主要用于第三方工具接入，写入吞吐不是最优；DataY 的 IoTDB 连接器基于 JDBC，适合中小批量与工具链集成。高吞吐写入建议使用 IoTDB 原生 Session API 或后续扩展。
 - 端到端配置示例见 [DuckDB 同步到 Apache IoTDB](../../../datay-core/docs/example/duckdb-to-iotdb.md)。
 

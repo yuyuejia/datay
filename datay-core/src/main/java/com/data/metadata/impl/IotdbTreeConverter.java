@@ -118,7 +118,7 @@ public class IotdbTreeConverter extends AbstractIotdbConverter {
         return (
             "DELETE FROM " +
             IotdbJdbcSupport.quoteTreePath(devicePath(tableMeta)) +
-            ".** WHERE time = ?"
+            ".* WHERE time = ?"
         );
     }
 

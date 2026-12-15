@@ -388,6 +388,17 @@ public class StreamJdbcOutput extends FlowComponent {
                     // Hive 返回空字符串表示由专用写入器执行 INSERT OVERWRITE，这里跳过通用清表。
                     String clearSql = provider != null ? provider.clearTableSql(qualified) : "DELETE FROM " + qualified;
                     if (clearSql != null && !clearSql.isBlank()) {
+                        if (tableExists) {
+                            // 目标表原本已存在，清理属于破坏性操作。先完成字段映射、写入目标校验和
+                            // 写入 SQL 生成（例如 IoTDB 树模型要求时间列），避免错误配置清空原数据后
+                            // 才在写入阶段失败。
+                            validateOverwriteBeforeClear(
+                                targetConn,
+                                targetTable,
+                                flowFile,
+                                DBUtils.getDBType(this.datasource.getType(), this.datasource.getUrl())
+                            );
+                        }
                         logInfo("清空表 " + schema + "." + table + "：" + clearSql);
                         DBUtils.execute(targetConn, clearSql);
                     }
@@ -442,6 +453,42 @@ public class StreamJdbcOutput extends FlowComponent {
     }
 
     /**
+     * overwrite 清表前的写入配置预检。
+     *
+     * <p>覆盖写入会先清空目标表；这里提前解析字段映射、执行数据源写入前校验并生成写入 SQL，
+     * 让缺少时间列等配置错误在清理前暴露，避免原有数据被误清空。</p>
+     */
+    private void validateOverwriteBeforeClear(
+        Connection targetConn,
+        TableMeta targetTable,
+        FlowFile flowFile,
+        String targetDbType
+    ) throws SQLException {
+        String eventType = resolveWriteEventType(flowFile);
+        JdbcDataSourceProvider provider = jdbcProvider();
+        if (provider != null) {
+            provider.validateWriteTarget(datasource, targetConn, targetTable, eventType);
+        }
+        Map<String, String> columnMapping = resolveColumnMapping(targetTable, flowFile);
+        TableMeta writeTable = resolveWriteTable(targetTable, columnMapping, eventType);
+        DatabaseConverter.generateWriteSQL(targetDbType, writeTable, eventType);
+    }
+
+    /**
+     * 解析本次写入使用的事件类型。
+     */
+    private String resolveWriteEventType(FlowFile flowFile) {
+        if ("auto".equals(this.model)) {
+            String eventType = getEventType(flowFile);
+            if (eventType == null) {
+                throw new IllegalArgumentException("无法从flowfile属性中获取事件类型");
+            }
+            return eventType;
+        }
+        return this.model.toUpperCase(Locale.ROOT);
+    }
+
+    /**
      * 目标表没有主键元数据时，用上游表元数据回填主键。
      *
      * <p>目标表可能是历史任务或手工创建的，没有声明主键；若继续沿用，Oracle/达梦/SQL Server
@@ -479,15 +526,7 @@ public class StreamJdbcOutput extends FlowComponent {
 
     private void migrateData(Connection targetConn, TableMeta targetTable, FlowFile flowFile) throws SQLException {
         String targetDbType = DBUtils.getDBType(this.datasource.getType(), this.datasource.getUrl());
-        String eventType;
-        if ("auto".equals(this.model)) {
-            eventType = getEventType(flowFile);
-            if (eventType == null) {
-                throw new IllegalArgumentException("无法从flowfile属性中获取事件类型");
-            }
-        } else {
-            eventType = this.model.toUpperCase();
-        }
+        String eventType = resolveWriteEventType(flowFile);
 
         JdbcDataSourceProvider provider = jdbcProvider();
         if (provider != null) {

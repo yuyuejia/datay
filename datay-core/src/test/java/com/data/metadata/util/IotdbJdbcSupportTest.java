@@ -75,6 +75,8 @@ class IotdbJdbcSupportTest {
         assertEquals("root.sg.d1", IotdbJdbcSupport.quoteTreePath("root.sg.d1"));
         assertEquals("root.sg.`dev-1`", IotdbJdbcSupport.quoteTreePath("root.sg.dev-1"));
         assertEquals("root.sg.**", IotdbJdbcSupport.treePattern("root.sg"));
+        assertEquals("root.sg.d1.*", IotdbJdbcSupport.treeDirectPattern("root.sg.d1"));
+        assertEquals("root.sg.`dev-1`.*", IotdbJdbcSupport.treeDirectPattern("root.sg.dev-1"));
         assertEquals("root.sg.d1", IotdbJdbcSupport.treeDevicePath("root.sg", "d1"));
         assertEquals("root.sg", IotdbJdbcSupport.treeDevicePath(null, "root.sg"));
         assertEquals("`a-b`", IotdbJdbcSupport.quoteTreeIdentifier("a-b"));

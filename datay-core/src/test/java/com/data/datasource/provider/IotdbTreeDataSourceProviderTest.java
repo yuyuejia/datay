@@ -97,7 +97,7 @@ class IotdbTreeDataSourceProviderTest {
         info.setUrl("jdbc:iotdb://localhost:6667/");
 
         assertEquals("SHOW DATABASES", provider.getTestQuery());
-        assertEquals("DELETE FROM root.sg.d1.**", provider.clearTableSql("root.sg.d1"));
+        assertEquals("DELETE FROM root.sg.d1.*", provider.clearTableSql("root.sg.d1"));
         assertEquals("root.sg.d1", provider.quoteSourceTableName("root.sg.d1"));
         assertEquals("root.sg.`dev-1`", provider.quoteSourceTableName("root.sg.dev-1"));
         assertEquals("root.sg.`dev-1`", provider.qualifiedTableName(info, "root.sg", "dev-1"));
@@ -133,7 +133,7 @@ class IotdbTreeDataSourceProviderTest {
             )
         );
         results.put(
-            "SHOW TIMESERIES root.sg.d1.**",
+            "SHOW TIMESERIES root.sg.d1.*",
             result(
                 new String[] { "Timeseries", "Alias", "Database", "DataType" },
                 new Object[] { "root.sg.d1.s1", null, "root.sg", "DOUBLE" },
@@ -141,7 +141,7 @@ class IotdbTreeDataSourceProviderTest {
             )
         );
         results.put(
-            "SHOW TIMESERIES root.sg.missing.**",
+            "SHOW TIMESERIES root.sg.missing.*",
             result(new String[] { "Timeseries", "Alias", "Database", "DataType" })
         );
         results.put(

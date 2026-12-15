@@ -123,7 +123,7 @@ IoTDB 没有关系型主键，通用按行 `DELETE` 会被拒绝。
 ```
 
 首次写入会执行 `CREATE ALIGNED TIMESERIES root.datay_it_e2e.d1(s1 DOUBLE, s2 INT32, label TEXT)`。
-树模型 `overwrite` 使用 `DELETE FROM root.datay_it_e2e.d1.**`（1.3.x/2.0.x 中不带通配符的
+树模型 `overwrite` 使用 `DELETE FROM root.datay_it_e2e.d1.*`（只清理直属测量点；1.3.x/2.0.x 中不带通配符的
 `DELETE FROM root.datay_it_e2e.d1` 不会删除数据）；通用按行 `DELETE` 同样会被拒绝。
 
 > 树模型作为**源**读取时，`SELECT *` 返回的列名是完整时间序列路径（如 `root.datay_it_e2e.d1.s1`），

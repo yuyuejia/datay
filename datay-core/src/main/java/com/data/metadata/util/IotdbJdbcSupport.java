@@ -241,6 +241,19 @@ public final class IotdbJdbcSupport {
     }
 
     /**
+     * 树模型设备的直属测量点通配符，例如 {@code root.sg.d1.*}。
+     *
+     * <p>{@code *} 只匹配一层，不包含子设备下的测量点。设备元数据读取与覆盖清理都应使用
+     * 该范围，避免把子设备的测量点当作本设备的列，或在清理父设备时误删子设备数据。</p>
+     */
+    public static String treeDirectPattern(String path) {
+        if (path == null || path.isBlank()) {
+            return path;
+        }
+        return quoteTreePath(path) + ".*";
+    }
+
+    /**
      * 拼接树模型设备路径（schema 为数据库路径，table 为设备相对路径）。
      */
     public static String treeDevicePath(String schema, String table) {
