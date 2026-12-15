@@ -213,7 +213,9 @@ public class ETLFlowTask {
             if (cancelled) {
                 throw new InterruptedException("任务已被取消");
             }
-            if (!getContext().saveStatus()) {
+            // 任务结束时忽略位点合并节流，强制落盘最后一次位点，避免把本次运行的最后一段
+            // 变更留给下一次启动重复消费。
+            if (!getContext().flushStatus()) {
                 String message = "任务结束时检查点状态保存失败，jobCode=" + getJobCode();
                 log(message);
                 throw new StatusStorageException(StatusStorageException.Reason.WRITE_FAILED, message);
@@ -221,6 +223,13 @@ public class ETLFlowTask {
         } finally {
             if (executor != null) {
                 executor.shutdownNow();
+            }
+            // 取消/异常退出时也尽力落盘最后一次位点：位点合并节流最多延迟 200ms，
+            // 停止任务不应把这段已处理的数据留到下次启动重复消费。
+            try {
+                getContext().flushStatus();
+            } catch (Exception e) {
+                log("任务结束时落盘检查点失败（不覆盖原始退出原因）：" + e.getMessage());
             }
             try {
                 // 任务结束/取消时强制释放本任务仍被阻塞线程持有的连接，避免重试复用连接池时被耗尽。
