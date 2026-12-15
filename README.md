@@ -237,7 +237,7 @@ DataY 开源免费，遵循对应开源协议，个人与企业均可免费下�
 
 | 作者微信 | 技术交流群 |
 | :---: | :---: |
-| <img src="datay-core/docs/images/weixin.png" width="180" alt="DataY 作者微信"> | <img src="https://datay.yuyuejia.com.cn/download/DataY%E6%8A%80%E6%9C%AF%E4%BA%A4%E6%B5%81%E7%BE%A4.png" width="180" alt="DataY 技术交流群"> |
+| <img src="datay-core/docs/images/weixin.png" width="180" alt="DataY 作者微信"> | <img src="docs/images/DataY%E6%8A%80%E6%9C%AF%E4%BA%A4%E6%B5%81%E7%BE%A4.png" width="180" alt="DataY 技术交流群"> |
 
 ## 奖赏
 如果你觉得 DataY 对你有帮助，欢迎给项目 Star、分享推荐给身边同行。
