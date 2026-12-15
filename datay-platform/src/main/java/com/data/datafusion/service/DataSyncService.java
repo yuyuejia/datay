@@ -33,6 +33,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.ZonedDateTime;
 import java.util.*;
+import org.quartz.CronExpression;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -129,6 +130,17 @@ public class DataSyncService {
      */
     public DataSyncDTO update(DataSyncDTO dataSyncDTO) {
         LOG.debug("Request to update DataSync : {}", dataSyncDTO);
+        dataSyncRepository.findById(dataSyncDTO.getId()).ifPresent(existing -> {
+            // 编辑任务不应改变上线状态，也不应因客户端未携带 Cron 而清空调度配置
+            dataSyncDTO.setStatus(existing.getStatus());
+            dataSyncDTO.setLastStatus(existing.getLastStatus());
+            if (!hasText(dataSyncDTO.getCron())) {
+                dataSyncDTO.setCron(existing.getCron());
+            }
+            if (!hasText(dataSyncDTO.getJobCode())) {
+                dataSyncDTO.setJobCode(existing.getJobCode());
+            }
+        });
         DataSync dataSync = dataSyncMapper.toEntity(dataSyncDTO);
         dataSync = dataSyncRepository.save(dataSync);
         dataSyncTableConfigRepository.deleteAllBySyncTask(dataSync.getId().toString());
@@ -231,6 +243,10 @@ public class DataSyncService {
             if (!("SCHEMA_ONLY").equals(dataSyncDTO.getType())) {
                 Job job = saveETLJob(dataSyncDTO);
                 dataSyncDTO.setJobCode(job.getId().toString());
+                if (TaskConstants.TASK_STATUS_ONLINE.equals(dataSyncDTO.getStatus())) {
+                    // 已上线任务编辑保存后刷新调度器中的 Job 定义与 Cron 触发器
+                    jobService.online(job, false);
+                }
             }
             dataSyncRepository.save(dataSyncMapper.toEntity(dataSyncDTO));
         } catch (SQLException e) {
@@ -238,6 +254,84 @@ public class DataSyncService {
             dataSyncRepository.save(dataSyncMapper.toEntity(dataSyncDTO));
             throw new RuntimeException(e);
         }
+    }
+
+    /**
+     * 将数据迁移任务上线并按 Cron 周期调度。
+     *
+     * @param id   数据迁移任务 ID
+     * @param cron 调度周期（Cron 表达式），为空时沿用任务已有配置
+     * @return 更新后的任务
+     */
+    public DataSyncDTO online(String id, String cron) {
+        LOG.debug("Request to online DataSync : {}, cron : {}", id, cron);
+        DataSync dataSync = dataSyncRepository
+            .findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("数据迁移任务不存在: " + id));
+        if ("SCHEMA_ONLY".equals(dataSync.getType())) {
+            throw new IllegalArgumentException("仅结构任务不生成执行 Job，不支持定时调度");
+        }
+        String normalizedCron = hasText(cron) ? cron.trim() : (dataSync.getCron() == null ? null : dataSync.getCron().trim());
+        if (!hasText(normalizedCron)) {
+            throw new IllegalArgumentException("请设置调度周期（Cron 表达式）");
+        }
+        if (!CronExpression.isValidExpression(normalizedCron)) {
+            throw new IllegalArgumentException("调度周期（Cron 表达式）不合法: " + normalizedCron);
+        }
+
+        Job job = hasText(dataSync.getJobCode()) ? jobService.findOneJob(dataSync.getJobCode()).orElse(null) : null;
+        if (job == null) {
+            DataSyncDTO dto = dataSyncMapper.toDto(dataSync);
+            dto.setSelectedTables(dataSyncTableConfigMapper.toDto(dataSyncTableConfigRepository.findAllBySyncTask(id)));
+            job = saveETLJob(dto);
+            dataSync.setJobCode(job.getId());
+        }
+
+        dataSync.setCron(normalizedCron);
+        dataSync.setStatus(TaskConstants.TASK_STATUS_ONLINE);
+        dataSync.setUpdateTime(ZonedDateTime.now());
+        dataSync = dataSyncRepository.save(dataSync);
+
+        job.setCron(normalizedCron);
+        job.setStatus(TaskConstants.TASK_STATUS_ONLINE);
+        job.setUpdateTime(ZonedDateTime.now());
+        job = jobService.save(job);
+        jobService.online(job, false);
+        LOG.info("数据迁移任务已上线调度: id={}, cron={}", dataSync.getId(), normalizedCron);
+        return toDtoWithTables(dataSync);
+    }
+
+    /**
+     * 将数据迁移任务下线并取消周期调度。
+     *
+     * @param id 数据迁移任务 ID
+     * @return 更新后的任务
+     */
+    public DataSyncDTO offline(String id) {
+        LOG.debug("Request to offline DataSync : {}", id);
+        DataSync dataSync = dataSyncRepository
+            .findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("数据迁移任务不存在: " + id));
+        dataSync.setStatus(TaskConstants.TASK_STATUS_OFFLINE);
+        dataSync.setUpdateTime(ZonedDateTime.now());
+        dataSync = dataSyncRepository.save(dataSync);
+
+        if (hasText(dataSync.getJobCode())) {
+            jobService
+                .findOneJob(dataSync.getJobCode())
+                .ifPresent(job -> {
+                    job.setUpdateTime(ZonedDateTime.now());
+                    jobService.offline(job);
+                });
+        }
+        LOG.info("数据迁移任务已下线调度: id={}", dataSync.getId());
+        return toDtoWithTables(dataSync);
+    }
+
+    private DataSyncDTO toDtoWithTables(DataSync dataSync) {
+        DataSyncDTO dto = dataSyncMapper.toDto(dataSync);
+        dto.setSelectedTables(dataSyncTableConfigMapper.toDto(dataSyncTableConfigRepository.findAllBySyncTask(dataSync.getId())));
+        return dto;
     }
 
     public void executeDataSyncNow(String id) {

@@ -36,14 +36,44 @@
         <el-table-column label="目标库" min-width="170" show-overflow-tooltip>
           <template #default="scope">{{ dataSourceLabel(scope.row.target) }}</template>
         </el-table-column>
+        <el-table-column label="调度" width="150">
+          <template #default="scope">
+            <div class="schedule-cell">
+              <el-tag :type="isScheduled(scope.row) ? 'success' : 'info'" size="small" effect="plain">
+                {{ isScheduled(scope.row) ? '已上线' : '未上线' }}
+              </el-tag>
+              <div class="schedule-cron">{{ scope.row.cron || '未设置 Cron' }}</div>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column prop="createTime" label="创建时间" sortable="custom" width="150">
           <template #default="scope">
             {{ formatDateShort(scope.row.createTime) || '' }}
           </template>
         </el-table-column>
-        <el-table-column label="" fixed="right" width="270">
+        <el-table-column label="" fixed="right" width="350">
           <template #default="scope">
             <div class="btn-group">
+              <el-button
+                v-if="isScheduled(scope.row)"
+                type="warning"
+                size="small"
+                @click="offlineDataSync(scope.row)"
+                data-cy="entityOfflineButton"
+              >
+                <span class="d-none d-md-inline">下线</span>
+              </el-button>
+              <el-button
+                v-else
+                type="primary"
+                plain
+                size="small"
+                :disabled="scope.row.type === 'SCHEMA_ONLY'"
+                @click="openOnlineModal(scope.row)"
+                data-cy="entityOnlineButton"
+              >
+                <span class="d-none d-md-inline">上线</span>
+              </el-button>
               <el-button type="success" size="small" @click="executeDataSync(scope.row)" data-cy="entityExecuteButton">
                 <span class="d-none d-md-inline">立即执行</span>
               </el-button>
@@ -63,6 +93,17 @@
         </el-table-column>
       </el-table>
     </div>
+    <TaskOnlineModal
+      ref="onlineModal"
+      title="上线数据迁移任务"
+      :task-name="onlineTask?.jobName"
+      :job-id="onlineTask?.jobCode || ''"
+      :cron="onlineTask?.cron || ''"
+      :loading="isOnlineSubmitting"
+      :show-policy="false"
+      :show-dependencies="false"
+      @confirm="confirmOnline"
+    />
     <app-modal ref="removeEntity" id="removeEntity">
       <template #modal-title>
         <span id="datafusionApp.dataSync.delete.question" data-cy="dataSyncDeleteDialogHeading">确认删除</span>
@@ -180,3 +221,19 @@
 </template>
 
 <script lang="ts" src="./data-sync.component.ts"></script>
+
+<style scoped>
+.schedule-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.schedule-cron {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+</style>

@@ -4,6 +4,7 @@ import buildPaginationQueryOpts from '@/shared/sort/sorts';
 import { type IJob } from '@/shared/model/job.model';
 import type { ITaskOnlineDependencyPayload } from '@/shared/model/task-dependency.model';
 import ETLTaskService from '@/entities/etl-task/etl-task.service';
+import DataSyncService from '@/entities/data-sync/data-sync.service';
 
 const baseApiUrl = 'api/jobs';
 
@@ -36,6 +37,7 @@ export default class DagJobService {
   /** List all jobs used as candidate nodes on the design canvas, including nested DAG orchestrations. */
   retrieveCandidates(): Promise<IJob[]> {
     const etlTaskService = new ETLTaskService();
+    const dataSyncService = new DataSyncService();
     return Promise.all([
       this.retrieve({
         page: 0,
@@ -55,16 +57,31 @@ export default class DagJobService {
         sort: ['id,asc'],
         type: 'BATCH',
       }),
-    ]).then(([jobRes, dagRes, batchTaskRes]) => {
+      dataSyncService.retrieve({
+        page: 0,
+        size: 1000,
+        sort: ['id,asc'],
+      }),
+    ]).then(([jobRes, dagRes, batchTaskRes, dataSyncRes]) => {
       const batchJobIds = new Set<string>(
         (batchTaskRes.data || [])
           .map((task: any) => task?.jobId)
           .filter(Boolean)
           .map((jobId: any) => String(jobId)),
       );
-      return [...(jobRes.data || []), ...(dagRes.data || [])].filter(
-        (job: IJob) => job.type !== 'METADATA_COLLECT' && (job.type !== 'ETL' || batchJobIds.has(String(job.id))),
+      const dataSyncJobIds = new Set<string>(
+        (dataSyncRes?.data || [])
+          .map((task: any) => task?.jobCode)
+          .filter(Boolean)
+          .map((jobCode: any) => String(jobCode)),
       );
+      return [...(jobRes.data || []), ...(dagRes.data || [])]
+        .filter(
+          (job: IJob) =>
+            job.type !== 'METADATA_COLLECT' &&
+            (job.type !== 'ETL' || batchJobIds.has(String(job.id)) || dataSyncJobIds.has(String(job.id))),
+        )
+        .map((job: IJob) => (job.type === 'ETL' && dataSyncJobIds.has(String(job.id)) ? { ...job, displayType: 'DATA_SYNC' } : job));
     });
   }
 

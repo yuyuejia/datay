@@ -98,6 +98,32 @@ export default class DataSyncService {
     });
   }
 
+  online(id: string, cron?: string): Promise<IDataSync> {
+    return new Promise<IDataSync>((resolve, reject) => {
+      axios
+        .post(`${baseApiUrl}/${id}/online`, null, { params: { cron } })
+        .then(res => {
+          resolve(res.data);
+        })
+        .catch(err => {
+          reject(err);
+        });
+    });
+  }
+
+  offline(id: string): Promise<IDataSync> {
+    return new Promise<IDataSync>((resolve, reject) => {
+      axios
+        .post(`${baseApiUrl}/${id}/offline`)
+        .then(res => {
+          resolve(res.data);
+        })
+        .catch(err => {
+          reject(err);
+        });
+    });
+  }
+
   getTargetOptions(targetDataSourceId: string): Promise<any> {
     return new Promise<any>((resolve, reject) => {
       axios

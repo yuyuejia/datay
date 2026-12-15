@@ -1,15 +1,21 @@
 import { type Ref, defineComponent, inject, onMounted, ref, watch } from 'vue';
+import { ElMessageBox } from 'element-plus';
 
 import DataSyncService from './data-sync.service';
 import DataSourceService from '@/entities/data-source/data-source.service';
 import { type IDataSync } from '@/shared/model/data-sync.model';
 import { type IDataSource } from '@/shared/model/data-source.model';
 import { type IJobInstance } from '@/shared/model/job-instance.model';
+import type { ITaskOnlineConfirmPayload } from '@/shared/model/task-dependency.model';
 import { useDateFormat } from '@/shared/composables';
 import { useAlertService } from '@/shared/alert/alert.service';
+import TaskOnlineModal from '@/components/TaskOnlineModal.vue';
 
 export default defineComponent({
   name: 'DataSync',
+  components: {
+    TaskOnlineModal,
+  },
   setup() {
     const dateFormat = useDateFormat();
     const dataSyncService = inject('dataSyncService', () => new DataSyncService());
@@ -131,6 +137,60 @@ export default defineComponent({
         await dataSyncService().execute(row.id);
         alertService.showInfo(`任务 ${row.jobName} 已提交执行`);
         retrieveDataSyncs();
+      } catch (error) {
+        alertService.showHttpError(error.response);
+      }
+    };
+
+    const isScheduled = (task: IDataSync) => task?.status === 'ONLINE';
+
+    const onlineModal = ref<any>(null);
+    const onlineTask: Ref<IDataSync | null> = ref(null);
+    const isOnlineSubmitting = ref(false);
+
+    const openOnlineModal = (task: IDataSync) => {
+      onlineTask.value = task;
+      onlineModal.value?.show({
+        jobId: task.jobCode || '',
+        cron: task.cron || '',
+      });
+    };
+
+    const confirmOnline = async (payload: ITaskOnlineConfirmPayload) => {
+      if (!onlineTask.value?.id) {
+        return;
+      }
+      isOnlineSubmitting.value = true;
+      try {
+        await dataSyncService().online(onlineTask.value.id, payload.cron);
+        alertService.showInfo(`数据迁移任务 ${onlineTask.value.jobName || ''} 已上线调度`, { variant: 'success' });
+        onlineModal.value?.hide();
+        onlineTask.value = null;
+        await retrieveDataSyncs();
+      } catch (error) {
+        alertService.showHttpError(error.response);
+      } finally {
+        isOnlineSubmitting.value = false;
+      }
+    };
+
+    const offlineDataSync = async (task: IDataSync) => {
+      if (!task?.id) {
+        return;
+      }
+      try {
+        await ElMessageBox.confirm(`确定要将数据迁移任务「${task.jobName || task.id}」下线吗？下线后将取消定时调度。`, '下线确认', {
+          confirmButtonText: '确认下线',
+          cancelButtonText: '取消',
+          type: 'warning',
+        });
+      } catch {
+        return;
+      }
+      try {
+        await dataSyncService().offline(task.id);
+        alertService.showInfo(`数据迁移任务 ${task.jobName || ''} 已下线`, { variant: 'success' });
+        await retrieveDataSyncs();
       } catch (error) {
         alertService.showHttpError(error.response);
       }
@@ -266,6 +326,13 @@ export default defineComponent({
       changeOrder,
       handleSortChange,
       executeDataSync,
+      isScheduled,
+      onlineModal,
+      onlineTask,
+      isOnlineSubmitting,
+      openOnlineModal,
+      confirmOnline,
+      offlineDataSync,
       currentTask,
       instancesModal,
       isInstancesLoading,

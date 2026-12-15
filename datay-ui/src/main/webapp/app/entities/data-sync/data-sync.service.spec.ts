@@ -230,6 +230,20 @@ describe('Service Tests', () => {
             expect(err).toMatchObject(error);
           });
       });
+
+      it('should online a DataSync with cron', async () => {
+        axiosStub.post.resolves({ data: { ...elemDefault, status: 'ONLINE', cron: '0 0 2 * * ?' } });
+        const res = await service.online(123, '0 0 2 * * ?');
+        expect(res.status).toBe('ONLINE');
+        expect(axiosStub.post.calledWith('api/data-syncs/123/online', null, { params: { cron: '0 0 2 * * ?' } })).toBeTruthy();
+      });
+
+      it('should offline a DataSync', async () => {
+        axiosStub.post.resolves({ data: { ...elemDefault, status: 'OFFLINE' } });
+        const res = await service.offline(123);
+        expect(res.status).toBe('OFFLINE');
+        expect(axiosStub.post.calledWith('api/data-syncs/123/offline')).toBeTruthy();
+      });
     });
   });
 });

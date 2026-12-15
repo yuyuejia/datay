@@ -4,6 +4,8 @@ export interface IJob {
   jobGroup?: string | null;
   directoryId?: string | null;
   type?: string | null;
+  /** 仅前端展示用的任务分类（如数据迁移任务的底层 Job 类型同样为 ETL）。 */
+  displayType?: string | null;
   cron?: string | null;
   retryCount?: number | null;
   timeoutSeconds?: number | null;

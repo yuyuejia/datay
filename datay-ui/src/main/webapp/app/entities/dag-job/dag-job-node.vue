@@ -12,6 +12,7 @@ const typeClass = computed(() => String(props.data.jobType || 'JOB').toLowerCase
 
 const NODE_TYPE_LABELS = {
   DAG: 'DAG · 子编排',
+  DATA_SYNC: '数据迁移',
   DATASET: '数据集任务',
 };
 
@@ -149,6 +150,13 @@ const removeSelf = event => {
 }
 .dag-node-type-etl {
   border-top: 3px solid var(--el-color-primary);
+}
+.dag-node-type-data_sync {
+  border-top: 3px solid #0d9488;
+}
+.dag-node-type-data_sync .dag-node-type {
+  color: #0f766e;
+  background-color: #ccfbf1;
 }
 .dag-node-type-demo {
   border-top: 3px solid #b37feb;

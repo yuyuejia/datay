@@ -12,6 +12,8 @@ import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.data.datafusion.domain.DataSync;
 import com.data.datafusion.domain.DataSyncTableConfig;
+import com.data.datafusion.domain.Job;
+import com.data.datafusion.job.TaskConstants;
 import com.data.datafusion.repository.DataSyncRepository;
 import com.data.datafusion.repository.DataSyncTableConfigRepository;
 import com.data.datafusion.service.dto.DataSourceDTO;
@@ -363,6 +365,127 @@ class DataSyncServiceTest {
         assertThat(table.getId()).isNull();
         assertThat(table.getSyncTask()).isEqualTo("sync-1");
         verify(tableConfigRepository).deleteAllBySyncTask("sync-1");
+    }
+
+    @Test
+    void onlineRegistersJobWithValidatedCron() {
+        DataSyncRepository repository = mock(DataSyncRepository.class);
+        DataSyncTableConfigRepository tableConfigRepository = mock(DataSyncTableConfigRepository.class);
+        DataSyncTableConfigMapper tableConfigMapper = mock(DataSyncTableConfigMapper.class);
+        DataSyncMapper mapper = mock(DataSyncMapper.class);
+        JobService jobService = mock(JobService.class);
+
+        DataSync dataSync = new DataSync();
+        dataSync.setId("sync-1");
+        dataSync.setType("FULL_SYNC");
+        dataSync.setJobCode("job-1");
+        dataSync.setStatus(TaskConstants.TASK_STATUS_OFFLINE);
+        Job job = new Job();
+        job.setId("job-1");
+
+        when(repository.findById("sync-1")).thenReturn(Optional.of(dataSync));
+        when(repository.save(any(DataSync.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(jobService.findOneJob("job-1")).thenReturn(Optional.of(job));
+        when(jobService.save(any(Job.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(mapper.toDto(any(DataSync.class))).thenAnswer(invocation -> {
+            DataSync entity = invocation.getArgument(0);
+            DataSyncDTO dto = new DataSyncDTO();
+            dto.setId(entity.getId());
+            dto.setCron(entity.getCron());
+            dto.setStatus(entity.getStatus());
+            return dto;
+        });
+        when(tableConfigMapper.toDto(anyList())).thenReturn(List.of());
+
+        DataSyncService service = new DataSyncService(
+            repository,
+            mock(DataSourceService.class),
+            tableConfigMapper,
+            mapper,
+            tableConfigRepository,
+            jobService,
+            mock(MaterializeOptionsService.class)
+        );
+
+        DataSyncDTO result = service.online("sync-1", " 0 0 2 * * ? ");
+
+        assertThat(result.getStatus()).isEqualTo(TaskConstants.TASK_STATUS_ONLINE);
+        assertThat(result.getCron()).isEqualTo("0 0 2 * * ?");
+        assertThat(job.getCron()).isEqualTo("0 0 2 * * ?");
+        assertThat(job.getStatus()).isEqualTo(TaskConstants.TASK_STATUS_ONLINE);
+        verify(jobService).online(job, false);
+    }
+
+    @Test
+    void onlineRejectsInvalidCronAndSchemaOnlyTask() {
+        DataSyncRepository repository = mock(DataSyncRepository.class);
+        DataSync dataSync = new DataSync();
+        dataSync.setId("sync-1");
+        dataSync.setType("FULL_SYNC");
+        when(repository.findById("sync-1")).thenReturn(Optional.of(dataSync));
+
+        DataSyncService service = new DataSyncService(
+            repository,
+            mock(DataSourceService.class),
+            mock(DataSyncTableConfigMapper.class),
+            mock(DataSyncMapper.class),
+            mock(DataSyncTableConfigRepository.class),
+            mock(JobService.class),
+            mock(MaterializeOptionsService.class)
+        );
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.online("sync-1", "")).isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions
+            .assertThatThrownBy(() -> service.online("sync-1", "not-a-cron"))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        dataSync.setType("SCHEMA_ONLY");
+        org.assertj.core.api.Assertions
+            .assertThatThrownBy(() -> service.online("sync-1", "0 0 2 * * ?"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void offlineCancelsScheduledJob() {
+        DataSyncRepository repository = mock(DataSyncRepository.class);
+        DataSyncTableConfigMapper tableConfigMapper = mock(DataSyncTableConfigMapper.class);
+        DataSyncMapper mapper = mock(DataSyncMapper.class);
+        JobService jobService = mock(JobService.class);
+
+        DataSync dataSync = new DataSync();
+        dataSync.setId("sync-1");
+        dataSync.setJobCode("job-1");
+        dataSync.setStatus(TaskConstants.TASK_STATUS_ONLINE);
+        Job job = new Job();
+        job.setId("job-1");
+        job.setStatus(TaskConstants.TASK_STATUS_ONLINE);
+
+        when(repository.findById("sync-1")).thenReturn(Optional.of(dataSync));
+        when(repository.save(any(DataSync.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(jobService.findOneJob("job-1")).thenReturn(Optional.of(job));
+        when(mapper.toDto(any(DataSync.class))).thenAnswer(invocation -> {
+            DataSync entity = invocation.getArgument(0);
+            DataSyncDTO dto = new DataSyncDTO();
+            dto.setId(entity.getId());
+            dto.setStatus(entity.getStatus());
+            return dto;
+        });
+        when(tableConfigMapper.toDto(anyList())).thenReturn(List.of());
+
+        DataSyncService service = new DataSyncService(
+            repository,
+            mock(DataSourceService.class),
+            tableConfigMapper,
+            mapper,
+            mock(DataSyncTableConfigRepository.class),
+            jobService,
+            mock(MaterializeOptionsService.class)
+        );
+
+        DataSyncDTO result = service.offline("sync-1");
+
+        assertThat(result.getStatus()).isEqualTo(TaskConstants.TASK_STATUS_OFFLINE);
+        verify(jobService).offline(job);
     }
 
     private static DataSourceDTO datasource(String id, String url, String schemaName) {

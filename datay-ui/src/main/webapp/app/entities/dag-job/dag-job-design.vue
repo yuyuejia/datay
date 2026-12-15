@@ -39,10 +39,11 @@ const taskDirectories = ref([]);
 
 const nodeTypes = { job: markRaw(JobNode) };
 
-const typeOrder = ['DAG', 'ETL', 'DATASET', 'SQL', 'DATA_QUALITY', 'SHELL', 'SPARK', 'FLINK', 'DEMO'];
+const typeOrder = ['DAG', 'ETL', 'DATA_SYNC', 'DATASET', 'SQL', 'DATA_QUALITY', 'SHELL', 'SPARK', 'FLINK', 'DEMO'];
 const typeLabels = {
   DAG: '任务编排',
   ETL: '批量任务',
+  DATA_SYNC: '数据迁移',
   DATASET: '数据集任务',
   SQL: 'SQL 任务',
   DATA_QUALITY: '质检任务',
@@ -81,7 +82,7 @@ const groupedCandidates = computed(() => {
     ) {
       continue;
     }
-    const g = job.type || 'OTHER';
+    const g = job.displayType || job.type || 'OTHER';
     if (!map[g]) {
       map[g] = [];
     }
@@ -125,7 +126,7 @@ const buildNodeFromJob = (job, position, layout) => ({
   data: {
     jobId: String(job.id),
     label: layout && layout.label ? layout.label : job.jobName,
-    jobType: job.type || 'JOB',
+    jobType: job.displayType || job.type || 'JOB',
     status: job.status || 'OFFLINE',
     cron: job.cron || '',
     onDelete: deleteNode,
@@ -361,6 +362,14 @@ const detailEntity = ref(null);
 const detailJob = ref(null);
 const isDetailLoading = ref(false);
 
+const detailJobType = computed(() => {
+  if (!detailJob.value) {
+    return '';
+  }
+  const candidate = candidateMap.value[String(detailJob.value.id)];
+  return candidate?.displayType || detailJob.value.type;
+});
+
 const showJobDetail = async node => {
   const jobId = node.data && node.data.jobId;
   if (!jobId) {
@@ -566,7 +575,7 @@ const saveDagJob = async () => {
         <template v-else-if="detailJob">
           <el-descriptions :column="2" border size="small">
             <el-descriptions-item label="ID">{{ detailJob.id }}</el-descriptions-item>
-            <el-descriptions-item label="类型">{{ jobTypeLabel(detailJob.type) }}</el-descriptions-item>
+            <el-descriptions-item label="类型">{{ jobTypeLabel(detailJobType) }}</el-descriptions-item>
             <el-descriptions-item label="状态">{{ detailJob.status || 'OFFLINE' }}</el-descriptions-item>
             <el-descriptions-item label="Cron">{{ detailJob.cron || '未设置' }}</el-descriptions-item>
           </el-descriptions>
