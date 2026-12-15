@@ -136,7 +136,8 @@ class Gbase8sConverterTest {
         assertEquals("BIGINT", converter.normalizeSourceColumn(new ColumnMeta("c", "serial8"), null).getType());
         assertEquals("BIGINT", converter.normalizeSourceColumn(new ColumnMeta("c", "int8"), null).getType());
         assertEquals("FLOAT", converter.normalizeSourceColumn(new ColumnMeta("c", "smallfloat"), null).getType());
-        assertEquals("BYTE", converter.normalizeSourceColumn(new ColumnMeta("c", "byte"), null).getType());
+        assertEquals("BLOB", converter.normalizeSourceColumn(new ColumnMeta("c", "byte"), null).getType());
+        assertEquals("BLOB", converter.normalizeSourceColumn(new ColumnMeta("c", "blob"), null).getType());
         assertEquals(
             "DATETIME",
             converter.normalizeSourceColumn(new ColumnMeta("c", "datetime year to fraction(5)"), null).getType()

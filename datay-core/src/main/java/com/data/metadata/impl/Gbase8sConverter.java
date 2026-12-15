@@ -381,8 +381,10 @@ public class Gbase8sConverter implements TypeConverter {
             normalized = Gbase8sType.FLOAT.name();
         } else if ("LVARCHAR".equals(base)) {
             normalized = Gbase8sType.VARCHAR.name();
-        } else if ("BYTE".equals(base)) {
-            normalized = Gbase8sType.BYTE.name();
+        } else if ("BYTE".equals(base) || "BLOB".equals(base)) {
+            // 归一化为通用大对象类型，便于跨库同步：GBase 目标会再映射为 BYTE，
+            // Oracle/MySQL/PostgreSQL/DuckDB 目标则映射为 BLOB/BYTEA。
+            normalized = Gbase8sType.BLOB.name();
         } else if ("NCHAR".equals(base)) {
             normalized = Gbase8sType.CHAR.name();
         } else if ("NVARCHAR".equals(base)) {

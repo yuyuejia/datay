@@ -90,6 +90,34 @@ mvn -pl datay-core test -Dtest=Gbase8sIntegrationTest
 | `GBASE8S_IT_USER` | `gbasedbt` | 用户名 |
 | `GBASE8S_IT_PASSWORD` | `GBase123$%` | 密码 |
 
+## 跨库同步验证
+
+`Gbase8sToTargetsIntegrationTest` 使用真实的 `ETLFlowTask` 验证：
+
+```text
+GBase 8s → DuckDB / Oracle / MySQL / PostgreSQL
+```
+
+覆盖源端读取、目标表自动建表、中文 / 数值 / 布尔 / 时间 / `TEXT` / `BYTE` 写入和 `NULL` 值。
+目标库不可用时，对应测试会自动跳过。
+
+测试默认连接以下本地实例：
+
+| 目标 | 地址 | 账号 / 库 |
+|------|------|-----------|
+| DuckDB | `jdbc:duckdb:./target/gbase8s_to_duckdb_verify.duckdb` | 本地文件 |
+| Oracle | `jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1` | `datay` / `datay123`，Schema `DATAY` |
+| MySQL | `jdbc:mysql://127.0.0.1:13306/test` | `root` / `Datay@12345` |
+| PostgreSQL | `jdbc:postgresql://127.0.0.1:15432/datay` | `datay` / `datay123`，Schema `public` |
+
+```bash
+cd /path/to/datay
+JAVA_HOME="$(/usr/libexec/java_home -v 17)" \
+mvn -pl datay-core test -Dtest=Gbase8sToTargetsIntegrationTest
+```
+
+> GBase 8s 源端仍使用 19088 端口和上方集成测试中的账号。
+
 ## 注意事项
 
 - 二进制列默认建为 `BYTE`。`BLOB` 是智能大对象，需要目标库存在可用 sbspace；
