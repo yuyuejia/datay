@@ -78,7 +78,7 @@ datay/
 - **内嵌 DuckDB**，列存 + 向量化 + 无锁并发，单机就能跑出分布式数仓的性能
 - 与维度建模、指标管理打通，原子指标 / 衍生指标统一口径
 - 支持 Doris / ClickHouse 流式加载，需要大规模查询可随时外挂
-- 支持 DuckLake（Iceberg 格式）与 Apache Polaris（Iceberg REST Catalog），低成本构建数据湖
+- 支持 DuckLake 与 Apache Polaris（Iceberg REST Catalog），低成本构建数据湖
 
 <img src="datay-web/docs/images/ducklake表健康监控.png" width="820" alt="DuckLake 表健康监控：文件、快照、健康分与维护建议">
 
@@ -156,22 +156,6 @@ mvn clean package -DskipTests
 java -jar datay-web/target/*.jar --DATAY_AI_API_KEY=sk-xxxxxxxxx
 
 # 4. 浏览器打开 http://localhost:8080，默认账号 admin/admin
-```
-
-### 本地开发启动（前后端分离）
-
-开发模式需要同时启动后端（8080）和前端 Vite（9000）：
-
-```bash
-# 1. 先安装平台模块到本地 Maven 仓库（首次或 platform/UI/core 变更后）
-mvn -pl datay-platform,datay-ui -am -DskipTests install
-
-# 2. 终端 A：启动后端
-mvn -pl datay-web spring-boot:run -Dspring-boot.run.profiles=dev
-
-# 3. 终端 B：启动前端
-cd datay-ui
-npm run start
 ```
 
 浏览器打开 `http://localhost:9000`，默认账号 `admin/admin`。
