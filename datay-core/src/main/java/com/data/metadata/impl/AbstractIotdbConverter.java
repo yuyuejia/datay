@@ -227,8 +227,10 @@ abstract class AbstractIotdbConverter implements TypeConverter {
             if (!Double.isFinite(number)) {
                 throw integerConversionError(column, value, targetType, "不是有限数值");
             }
-            // 使用驱动/包装类型的十进制表示，避免二进制浮点转 BigDecimal 时产生额外误差
-            return new BigDecimal(value.toString());
+            // 使用二进制精确值。Float.toString/Double.toString 返回的是可往返的最短十进制，
+            // 不等于原始浮点值的精确十进制（例如 float 2^30 会显示为 1.07374182E9），
+            // 直接转 BigDecimal 会把整数边界改值。
+            return new BigDecimal(number);
         }
         try {
             return new BigDecimal(value.toString());

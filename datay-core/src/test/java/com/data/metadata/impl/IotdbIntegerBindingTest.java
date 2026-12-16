@@ -57,6 +57,16 @@ class IotdbIntegerBindingTest {
         }
     }
 
+    @Test
+    void preservesFloatAndDoubleIntegerValuesExactly() throws Exception {
+        for (AbstractIotdbConverter converter : CONVERTERS) {
+            assertBound(converter, "INT32", 1073741824f, "setInt", 1073741824);
+            assertBound(converter, "INT32", 1073741824d, "setInt", 1073741824);
+            assertBound(converter, "INT64", 1152921504606846976d, "setLong", 1152921504606846976L);
+            assertBound(converter, "INT64", 1152921504606846976f, "setLong", 1152921504606846976L);
+        }
+    }
+
     private static void assertBound(
         AbstractIotdbConverter converter,
         String type,
