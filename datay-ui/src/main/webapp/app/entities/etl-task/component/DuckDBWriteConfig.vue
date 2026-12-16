@@ -2,9 +2,11 @@
   <el-form name="editForm" label-position="top">
     <div>
       <!-- 目标表配置 -->
-      <el-form-item label="目标表名">
-        <el-input id="table" name="table" v-model="formData.table" placeholder="请输入DuckDB表名" required />
-        <small class="form-text text-muted"> 数据将写入到此DuckDB表中，如果表不存在会自动创建 </small>
+      <el-form-item label="目标表名（可选）">
+        <el-input id="table" name="table" v-model="formData.table" placeholder="留空则使用上游表名" />
+        <small class="form-text text-muted">
+          留空时按上游 FlowFile 的表名分别写入同名 DuckDB 表（适合多表同步）；填写后写入指定表，表不存在会自动创建
+        </small>
       </el-form-item>
 
       <!-- 写入策略 -->
@@ -115,10 +117,10 @@ const writeModeOptions = [
 const configItems = [
   {
     key: 'table',
-    label: '目标表名',
+    label: '目标表名（可选）',
     defaultValue: '',
-    required: true,
-    description: '数据写入的DuckDB表名',
+    required: false,
+    description: '数据写入的DuckDB表名，留空时使用上游表名',
     show: true,
     maxLength: 64,
     controlType: 'INPUT',
@@ -188,12 +190,8 @@ const getWriteModeName = mode => {
 
 // 配置验证
 const validateConfig = () => {
-  if (!formData.table.trim()) {
-    ElMessage.warning('请输入目标表名');
-    return;
-  }
-
-  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(formData.table)) {
+  const table = formData.table.trim();
+  if (table && !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(table)) {
     ElMessage.warning('表名只能包含字母、数字和下划线，且不能以数字开头');
     return;
   }
@@ -215,12 +213,7 @@ const validateConfig = () => {
 const saveConfig = async () => {
   const table = formData.table.trim();
 
-  if (!table) {
-    ElMessage.error('请输入目标表名');
-    return;
-  }
-
-  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(table)) {
+  if (table && !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(table)) {
     ElMessage.error('表名只能包含字母、数字和下划线，且不能以数字开头');
     return;
   }
