@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Timeout;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class DuckDBWriteTest {
 
@@ -42,6 +43,39 @@ public class DuckDBWriteTest {
     @Timeout(60000)
     public void testComponentType() {
         assertEquals(ComponentType.SINK, component.getType());
+    }
+
+    @Test
+    @Timeout(60000)
+    public void testResolveTableNamePrefersConfiguredTable() {
+        component.setTable(" configured_table ");
+        FlowFile flowFile = new FlowFile();
+        flowFile.setAttribute(FlowFile.ATTRIBUTE_TABLE, "flowfile_table");
+        assertEquals("configured_table", component.resolveTableName(flowFile));
+    }
+
+    @Test
+    @Timeout(60000)
+    public void testResolveTableNameFallsBackToFlowFileAttribute() {
+        FlowFile flowFile = new FlowFile();
+        flowFile.setAttribute(FlowFile.ATTRIBUTE_TABLE, "flowfile_table");
+        assertEquals("flowfile_table", component.resolveTableName(flowFile));
+    }
+
+    @Test
+    @Timeout(60000)
+    public void testResolveTableNameFallsBackToTableMeta() {
+        com.data.metadata.TableMeta tableMeta = new com.data.metadata.TableMeta();
+        tableMeta.setTable("meta_table");
+        FlowFile flowFile = new FlowFile();
+        flowFile.setAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA, tableMeta);
+        assertEquals("meta_table", component.resolveTableName(flowFile));
+    }
+
+    @Test
+    @Timeout(60000)
+    public void testResolveTableNameThrowsWhenNoTableAvailable() {
+        assertThrows(IllegalArgumentException.class, () -> component.resolveTableName(new FlowFile()));
     }
 
     @Test

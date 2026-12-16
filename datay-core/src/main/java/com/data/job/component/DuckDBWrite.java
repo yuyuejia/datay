@@ -46,8 +46,9 @@ public class DuckDBWrite extends FlowComponent {
             return;
         }
         String dbFileName = getDbFileName();
+        String tableName = resolveTableName(flowFile);
         // 获取目标表元数据
-        TableMeta targetTable = getTableMeta(this.table, flowFile, dbFileName);
+        TableMeta targetTable = getTableMeta(tableName, flowFile, dbFileName);
         if (flowFile.getJsonArray().isEmpty()) {
             return;
         }
@@ -66,13 +67,33 @@ public class DuckDBWrite extends FlowComponent {
         }
         return getContext().getJobInstanceCode();
     }
+
+    /**
+     * 解析写入的 DuckDB 表名。
+     * <p>优先使用配置的 table；未配置时取上游 FlowFile 的表名属性，最后回退到表元数据中的表名。
+     * 这样多表上游可以不配置表名，按每张上游表分别写入同名的 DuckDB 表。</p>
+     */
+    String resolveTableName(FlowFile flowFile) {
+        if (this.table != null && !this.table.trim().isEmpty()) {
+            return this.table.trim();
+        }
+        Object tableAttr = flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE);
+        if (tableAttr != null && !tableAttr.toString().trim().isEmpty()) {
+            return tableAttr.toString().trim();
+        }
+        Object meta = flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        if (meta instanceof TableMeta tableMeta && tableMeta.getTable() != null && !tableMeta.getTable().trim().isEmpty()) {
+            return tableMeta.getTable().trim();
+        }
+        throw new IllegalArgumentException("未配置 DuckDB 表名，且无法从上游 FlowFile 属性或表元数据中获取表名");
+    }
     
     // 从FlowFile中获取目标表元数据,需要防止并发问题
     private synchronized TableMeta getTableMeta(String table, FlowFile flowFile, String dbFileName) {
         TableMeta targetTable = this.tableMetaMap.get(table);
         if (targetTable == null) {
             try (Connection duckdbConn = DuckDBEngine.getInstance().getConnection(dbFileName)) {
-                if (!DBUtils.tableExists(duckdbConn, "main", this.table)) {
+                if (!DBUtils.tableExists(duckdbConn, "main", table)) {
                     // 如果表不存在，根据源表元数据创建表
                     if (flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA) != null) {
                         TableMeta sourceTable = (TableMeta) flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
