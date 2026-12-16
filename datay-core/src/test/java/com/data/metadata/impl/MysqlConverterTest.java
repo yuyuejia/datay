@@ -71,6 +71,43 @@ class MysqlConverterTest {
     }
 
     @Test
+    void preservesColumnAndIndexNameCaseByDefault() {
+        TableMeta table = new TableMeta("t_case");
+        ColumnMeta id = new ColumnMeta("OrderId", "BIGINT");
+        id.setPrimaryKey(true);
+        table.addColumn(id);
+        ColumnMeta used = new ColumnMeta("iUsed", "TINYINT", 3, 0, 0);
+        table.addColumn(used);
+        IndexMeta index = new IndexMeta("IX_Order_iUsed");
+        index.addColumn("iUsed");
+        table.setIndexes(List.of(index));
+
+        String ddl = converter.generateTableDDL(table);
+        assertTrue(ddl.contains("`OrderId` BIGINT"), ddl);
+        assertTrue(ddl.contains("`iUsed` TINYINT"), ddl);
+        assertTrue(ddl.contains("PRIMARY KEY (`OrderId`)"), ddl);
+        assertTrue(ddl.contains("KEY `IX_Order_iUsed` (`iUsed`)"), ddl);
+    }
+
+    @Test
+    void preservesMysqlNumericDisplayWidthPrecisionAndScale() {
+        ColumnMeta tinyFlag = new ColumnMeta("enabled", "TINYINT");
+        tinyFlag.setLength(3);
+        tinyFlag.setTypeDefinition("tinyint(1)");
+        assertEquals("`enabled` tinyint(1)", converter.generateColumnDDL(tinyFlag));
+
+        ColumnMeta floatCol = new ColumnMeta("amount", "FLOAT");
+        floatCol.setPrecision(12);
+        floatCol.setScale(2);
+        floatCol.setTypeDefinition("float(10,2)");
+        assertEquals("`amount` float(10,2)", converter.generateColumnDDL(floatCol));
+
+        ColumnMeta unsignedInt = new ColumnMeta("seq", "INT");
+        unsignedInt.setTypeDefinition("int(10) unsigned");
+        assertEquals("`seq` int(10) unsigned", converter.generateColumnDDL(unsignedInt));
+    }
+
+    @Test
     void generatesDatetimePrecisionAndAvoidsFloatDisplayWidth() {
         ColumnMeta datetime2 = new ColumnMeta("created_at", "DATETIME");
         datetime2.setScale(7);

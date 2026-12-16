@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -21,6 +22,12 @@ public class MysqlConverter implements TypeConverter {
 
     /** MySQL VARCHAR/CHAR 的常用长度上限；超过该值按 LONGTEXT/LONGBLOB 处理。 */
     private static final int MYSQL_VARCHAR_MAX_LENGTH = 16383;
+
+    /** information_schema.COLUMNS.COLUMN_TYPE 中的数值类型定义（可带显示宽度/精度和小数位）。 */
+    private static final Pattern MYSQL_NUMERIC_TYPE_DEFINITION = Pattern.compile(
+        "(?i)^(TINYINT|SMALLINT|MEDIUMINT|INT|INTEGER|BIGINT|DECIMAL|NUMERIC|FLOAT|DOUBLE)" +
+        "(?:\\s*\\(\\s*\\d+(?:\\s*,\\s*\\d+)?\\s*\\))?(?:\\s+UNSIGNED)?(?:\\s+ZEROFILL)?$"
+    );
 
     enum MysqlType {
         CHAR,
@@ -507,9 +514,9 @@ public class MysqlConverter implements TypeConverter {
 
             ddl.append(",\n");
 
-            // 收集主键
+            // 收集主键；MySQL 字段名大小写不敏感，默认与源库定义保持一致
             if (col.isPrimaryKey()) {
-                primaryKeys.add(quoted ? quoteIdentifier(col.getName()) : "`" + col.getName().toLowerCase(Locale.ROOT) + "`");
+                primaryKeys.add(quoteIdentifier(col.getName()));
             }
         }
 
@@ -525,13 +532,26 @@ public class MysqlConverter implements TypeConverter {
             if (index.getColumns() == null || index.getColumns().isEmpty()) {
                 continue;
             }
-            StringBuilder indexDdl = new StringBuilder(index.isUnique() ? "UNIQUE KEY " : "KEY ");
-            indexDdl
-                .append(quoted ? quoteIdentifier(index.getName()) : "`" + index.getName().toLowerCase(Locale.ROOT) + "`")
-                .append(" (");
+            String indexType = index.getType() == null ? "" : index.getType().trim().toUpperCase(Locale.ROOT);
+            StringBuilder indexDdl;
+            if ("FULLTEXT".equals(indexType)) {
+                indexDdl = new StringBuilder("FULLTEXT KEY ");
+            } else if ("SPATIAL".equals(indexType)) {
+                indexDdl = new StringBuilder("SPATIAL KEY ");
+            } else {
+                indexDdl = new StringBuilder(index.isUnique() ? "UNIQUE KEY " : "KEY ");
+            }
+            // 索引名与索引列名保持源库大小写
+            indexDdl.append(quoteIdentifier(index.getName())).append(" (");
             List<String> indexColumns = new ArrayList<>();
+            Map<String, Integer> prefixes = index.getColumnPrefixes();
             for (String indexColumn : index.getColumns()) {
-                indexColumns.add(quoted ? quoteIdentifier(indexColumn) : "`" + indexColumn.toLowerCase(Locale.ROOT) + "`");
+                StringBuilder col = new StringBuilder(quoteIdentifier(indexColumn));
+                Integer prefixLength = prefixes == null ? null : prefixes.get(indexColumn);
+                if (prefixLength != null && prefixLength > 0) {
+                    col.append("(").append(prefixLength).append(")");
+                }
+                indexColumns.add(col.toString());
             }
             indexDdl.append(String.join(", ", indexColumns)).append(")");
             constraints.add(indexDdl.toString());
@@ -669,7 +689,12 @@ public class MysqlConverter implements TypeConverter {
         StringBuilder sb = new StringBuilder();
         // 根据不同类型处理长度定义
         String typeUpper = column.getType().toUpperCase();
-        if (typeUpper.matches("VARCHAR|CHAR|VARBINARY|BINARY|BIT")) {
+        String numericTypeDefinition = preservedNumericTypeDefinition(column);
+        if (numericTypeDefinition != null) {
+            // MySQL 源库的数值类型保留 COLUMN_TYPE 原始定义，例如 TINYINT(1)、
+            // FLOAT(10,2)、INT UNSIGNED，避免显示宽度/小数位/无符号属性丢失。
+            sb.append(numericTypeDefinition);
+        } else if (typeUpper.matches("VARCHAR|CHAR|VARBINARY|BINARY|BIT")) {
             // 这些类型必须明确指定长度
             int length = column.getLength() > 0 && column.getLength() <= 16383 ? column.getLength() : getDefaultLength(typeUpper);
             sb.append(column.getType()).append("(").append(length).append(")");
@@ -704,6 +729,11 @@ public class MysqlConverter implements TypeConverter {
         // 非空约束
         if (!column.isNullable()) {
             sb.append(" NOT NULL");
+        } else if ("TIMESTAMP".equals(typeUpper)) {
+            // MySQL 在 explicit_defaults_for_timestamp=OFF 时，未显式声明 NULL 的
+            // TIMESTAMP 会隐式变成 NOT NULL，导致 "DEFAULT NULL" 建表报
+            // Invalid default value。可空 TIMESTAMP 必须显式输出 NULL。
+            sb.append(" NULL");
         }
         // 默认值：优先使用 SHOW CREATE TABLE 中可直接执行的原始表达式，
         // 回退到按 COLUMN_DEF 还原（跨库来源时没有原始表达式）。
@@ -724,7 +754,25 @@ public class MysqlConverter implements TypeConverter {
             sb.append(" AUTO_INCREMENT");
         }
 
-        return String.format("`%s` %s", column.getName().toLowerCase(Locale.ROOT), sb.toString());
+        return String.format("`%s` %s", column.getName() == null ? "" : column.getName().replace("`", "``"), sb.toString());
+    }
+
+    /**
+     * 从 MySQL 的 COLUMN_TYPE 中提取可安全复用的数值类型定义。
+     *
+     * <p>仅接受标准 MySQL 数值类型及其可选的 (M)/(M,D)、UNSIGNED、ZEROFILL，
+     * 避免把其他数据库的原始类型定义直接带入 MySQL DDL。
+     */
+    private String preservedNumericTypeDefinition(ColumnMeta column) {
+        String definition = column.getTypeDefinition();
+        if (definition == null) {
+            return null;
+        }
+        String trimmed = definition.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return MYSQL_NUMERIC_TYPE_DEFINITION.matcher(trimmed).matches() ? trimmed : null;
     }
 
     /**

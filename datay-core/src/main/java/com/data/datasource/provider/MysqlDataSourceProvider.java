@@ -6,12 +6,14 @@ import com.data.datasource.provider.jdbc.JdbcMetadata;
 import com.data.job.DatasourceInfo;
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.DBType;
+import com.data.metadata.IndexMeta;
 import com.data.metadata.TableMeta;
 import com.data.metadata.impl.MysqlConverter;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -89,7 +91,7 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
     public TableMeta getTableMeta(Connection conn, String schema, String table) throws SQLException {
         TableMeta tableMeta = JdbcMetadata.readTableMeta(conn, schema, null, table);
         tableMeta.setDbType(typeName());
-        tableMeta.setIndexes(JdbcMetadata.getTableIndexes(conn, schema, null, table));
+        tableMeta.setIndexes(readTableIndexes(conn, schema, table));
         normalizeTinyInt1Columns(conn, schema, table, tableMeta);
         CONVERTER.enrichSourceTableMeta(conn, schema, table, tableMeta);
         return tableMeta;
@@ -100,10 +102,49 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
         TableMeta tableMeta = JdbcMetadata.readTableMeta(conn, schema, null, table);
         tableMeta.setDbType(typeName());
         tableMeta.setComment(JdbcMetadata.getTableComment(conn, schema, null, table));
-        tableMeta.setIndexes(JdbcMetadata.getTableIndexes(conn, schema, null, table));
+        tableMeta.setIndexes(readTableIndexes(conn, schema, table));
         normalizeTinyInt1Columns(conn, schema, table, tableMeta);
         CONVERTER.enrichSourceTableMeta(conn, schema, table, tableMeta);
         return tableMeta;
+    }
+
+    /**
+     * 从 information_schema.statistics 读取 MySQL 索引，保留前缀长度
+     * （SUB_PART）与索引类型（FULLTEXT/SPATIAL），避免自动建表时丢失前缀
+     * 导致 "Specified key was too long" 或索引类型退化。
+     */
+    private static List<IndexMeta> readTableIndexes(Connection conn, String schema, String table) throws SQLException {
+        Map<String, IndexMeta> indexMap = new LinkedHashMap<>();
+        String sql =
+            "select INDEX_NAME, NON_UNIQUE, COLUMN_NAME, SUB_PART, INDEX_TYPE " +
+            "from information_schema.statistics " +
+            "where TABLE_SCHEMA = ? and TABLE_NAME = ? " +
+            "order by INDEX_NAME, SEQ_IN_INDEX";
+        try (PreparedStatement statement = conn.prepareStatement(sql)) {
+            statement.setString(1, schema);
+            statement.setString(2, table);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    String indexName = rs.getString("INDEX_NAME");
+                    String columnName = rs.getString("COLUMN_NAME");
+                    if (indexName == null || columnName == null) {
+                        continue;
+                    }
+                    IndexMeta indexMeta = indexMap.get(indexName);
+                    if (indexMeta == null) {
+                        indexMeta = new IndexMeta(indexName);
+                        indexMeta.setUnique(rs.getInt("NON_UNIQUE") == 0);
+                        indexMeta.setType(rs.getString("INDEX_TYPE"));
+                        indexMap.put(indexName, indexMeta);
+                    }
+                    int subPart = rs.getInt("SUB_PART");
+                    indexMeta.addColumn(columnName, rs.wasNull() ? null : subPart);
+                }
+            }
+        } catch (SQLException ignored) {
+            return JdbcMetadata.getTableIndexes(conn, schema, null, table);
+        }
+        return new ArrayList<>(indexMap.values());
     }
 
     /**

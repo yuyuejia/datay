@@ -879,6 +879,19 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     }
 
     /**
+     * 返回当前表实际使用的 where 条件。
+     *
+     * <p>默认直接返回组件配置的 {@link #where}。子类可以按表元数据决定是否应用、替换或追加条件，
+     * 例如整库同步时只对包含租户字段的表应用租户过滤。</p>
+     *
+     * @param srcTable 当前表元数据
+     * @return 当前表的 where 条件；为 {@code null} 或空时不追加条件
+     */
+    protected String whereForTable(TableMeta srcTable) {
+        return where;
+    }
+
+    /**
      * 构建 where + 增量条件（不含分区谓词）。
      *
      * <p>分区统计和所有分区 SQL 复用同一个条件，避免动态参数（如 {@code #{NOW}}）在多次调用间漂移。</p>
@@ -889,7 +902,7 @@ public abstract class AbstractJdbcInput extends FlowComponent {
         StringBuilder condition = new StringBuilder();
 
         // 处理 where 条件，支持 ${ytenantid} 以及 ${attr:属性名}、${属性名}、${FLOW_FILE_DATA}、#{...} 等动态参数
-        String processedWhere = resolveWhere(where, flowFile);
+        String processedWhere = resolveWhere(whereForTable(srcTable), flowFile);
         if (processedWhere != null && !processedWhere.trim().isEmpty()) {
             condition.append(processedWhere);
         }

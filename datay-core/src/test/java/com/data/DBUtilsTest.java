@@ -143,14 +143,14 @@ public class DBUtilsTest {
         // 断言字段类型转换
         assertIterableEquals(
             List.of(
-                "`id` BIGINT,",
-                "`name` VARCHAR(255),",
-                "`gender` CHAR(1),",
-                "`salary` DECIMAL(13,2),",
-                "`hire_date` DATE,",
-                "`log_ts` DATETIME,",
-                "`resume` LONGTEXT,",
-                "`photo` BLOB"
+                "`ID` BIGINT,",
+                "`NAME` VARCHAR(255),",
+                "`GENDER` CHAR(1),",
+                "`SALARY` DECIMAL(13,2),",
+                "`HIRE_DATE` DATE,",
+                "`LOG_TS` DATETIME,",
+                "`RESUME` LONGTEXT,",
+                "`PHOTO` BLOB"
             ),
             extractColumnDefinitions(ddl)
         );
