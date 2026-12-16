@@ -201,8 +201,15 @@ GRANT SELECT ON SYS.V_$TRANSACTION TO <采集账号>;
 **问题：PDB 中 `ORA-65040 不允许从可插入数据库内部执行此操作`**
 - 新版组件已自动识别 PDB 并跳过 `ADD_LOGFILE`，由 `START_LOGMNR` 自动定位日志；请升级到最新版本。
 
-**问题：`ORA-01289 cannot add duplicate logfile`（可能包装为 `ORA-00604`）**
-- 同一重做日志同时以在线文件和归档文件出现，或同一日志组存在多个成员时，LogMiner 会判定日志重复。新版组件已按 `THREAD#/SEQUENCE#` 去重，并在每轮挖掘前清理残留的 LogMiner 会话；请升级到最新版本。若仍出现，重启采集任务以关闭残留的 JDBC 会话。
+**问题：`ORA-01289 cannot add duplicate logfile`（常被包装为 `ORA-00604` 递归 SQL + `ORA-06512`）**
+- **根容器 / 非 CDB**：同一份重做日志同时以在线文件和归档文件出现，或同一日志组存在多个成员时，LogMiner 会判定日志重复。新版组件已按 `THREAD#/SEQUENCE#` 去重，并在每轮挖掘前清理残留的 LogMiner 会话；请升级到最新版本。
+- **PDB（最常见）**：同一份归档日志被归档到多个目标（FRA 与 `LOG_ARCHIVE_DEST_n` 同时生效、Data Guard 备库归档等），同一个 `THREAD#/SEQUENCE#` 对应多个文件。PDB 内不允许 `ADD_LOGFILE`，`START_LOGMNR` 自动注册日志时会把副本重复注册，Oracle 抛出 `ORA-00604 + ORA-01289 + ORA-06512`，重试无法恢复。
+  新版组件识别到该错误后会直接让任务失败，并在错误信息中列出重复的 `THREAD#/SEQUENCE#` 和处理方式，不再每秒重试刷日志。
+- 现象识别：日志中同一条 `挖掘 SCN 区间 [起始, 结束] 失败` 反复出现，且**起始 SCN 不变、结束 SCN 持续增大**，说明每轮 `START_LOGMNR` 都失败、位点完全没有推进（旧版本会一直重试）；修复多副本后任务会从同一起始 SCN 追平，请确认该 SCN 之后的归档日志仍然保留，否则会转为 `ORA-01291`。
+- 处理方式：
+  1. **推荐**：清理重复的归档副本（`RMAN> CROSSCHECK ARCHIVELOG ALL; DELETE EXPIRED ARCHIVELOG ALL;`），或修正 `LOG_ARCHIVE_DEST_n` / FRA / Data Guard，确保每个 `THREAD#/SEQUENCE#` 只有一个有效副本；
+  2. 若确需在根容器采集：组件会在根容器按 `THREAD#/SEQUENCE#` 去重后再注册日志，但要求采集账号为 common user，且目标表的元数据在根容器字典中可见。PDB 本地用户（如 `DATAY`）在根容器下不可见，不能直接改连根容器；
+  3. 若重复来自备库归档，确认主库 `V$ARCHIVED_LOG` 中每份日志只保留一个副本。
 
 **问题：UPDATE 事件部分列为空**
 - 开启全列补充日志：`ALTER DATABASE ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS;`。
@@ -211,6 +218,10 @@ GRANT SELECT ON SYS.V_$TRANSACTION TO <采集账号>;
 - 日志切换瞬间可能短暂出现，组件会自动重试 3 次；持续缺失则直接失败而不是无限重试。
 - 如果是任务停止时间过长、位点对应的归档日志已被清理，请补充归档日志并确认 `V$ARCHIVED_LOG`
   覆盖位点；或重新初始化同步（必要时重新做快照）。
+- 检查归档链路：`V$ARCHIVE_DEST_STATUS` 应为 `VALID`，`V$ARCHIVED_LOG` 应持续新增。若 `log_archive_dest_n`
+  为空且 `db_recovery_file_dest` 未配置，归档进程会进入 Stuck archiver（alert log 出现
+  `insufficient local LADs`），在线日志未归档，LogMiner 会报缺少日志；恢复归档目标后执行
+  `ALTER SYSTEM ARCHIVE LOG CURRENT`。
 
 **问题：`ORA-01341 LogMiner out-of-memory`**
 - 单个大事务超过 LogMiner 内存上限。组件会直接失败并提示。

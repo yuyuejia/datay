@@ -70,6 +70,7 @@ public final class CdcConnectionErrors {
         "connection is not available",
         "connection terminated",
         "connection closed",
+        "connection is closed",
         "terminating connection",
         "server closed the connection",
         "socket closed",

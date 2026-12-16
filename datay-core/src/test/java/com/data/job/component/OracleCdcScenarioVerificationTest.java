@@ -32,7 +32,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  *   <li>多表正常同步（每表独立位点、表名映射）；</li>
  *   <li>单个大事务完整同步；</li>
  *   <li>长时间停采后重启，归档日志仍保留时能够追平；</li>
- *   <li>位点对应的归档日志丢失时快速失败。</li>
+ *   <li>位点对应的归档日志丢失时快速失败；</li>
+ *   <li>位点早于最早可用归档日志（SCN 过期）时快速失败，并能在重新初始化后恢复。</li>
  * </ul>
  */
 public class OracleCdcScenarioVerificationTest {
@@ -61,6 +62,9 @@ public class OracleCdcScenarioVerificationTest {
 
     private static final String POS_SRC = "CDC_POS_SRC";
     private static final String POS_TGT = "CDC_POS_TGT";
+
+    private static final String EXPIRED_SRC = "CDC_EXPIRED_SRC";
+    private static final String EXPIRED_TGT = "CDC_EXPIRED_TGT";
 
     @Test
     public void multiTableSyncShouldStayConsistent() throws Exception {
@@ -298,6 +302,91 @@ public class OracleCdcScenarioVerificationTest {
             );
         } finally {
             secondRun.stop();
+        }
+    }
+
+    @Test
+    public void expiredCheckpointFailsFastAndRecoversAfterReinitializing() throws Exception {
+        assumeTrue(supportsLogMiner(), "本地 Oracle 未开启 ARCHIVELOG/补充日志或权限不足，跳过测试");
+        resetSingleTable(EXPIRED_SRC, EXPIRED_TGT);
+        execute("INSERT INTO " + qualified(EXPIRED_SRC) + " (ID, NAME, AMOUNT) VALUES (1, 'baseline', 0)");
+
+        String jobCode = "oracle-cdc-expired-position";
+        String json = jobJson("oracleCdcExpiredPositionToOracle.json");
+        CdcJob firstRun = new CdcJob(jobCode, json);
+        firstRun.start(true);
+        try {
+            await(() -> count(EXPIRED_TGT) == 1, 60000, "SCN 过期测试基线同步超时");
+        } finally {
+            firstRun.stop();
+        }
+        firstRun.assertNoError();
+        Thread.sleep(500);
+
+        // 把恢复位点改成早于当前最早可用归档日志，模拟长时间停采后日志被清理
+        long earliest = earliestAvailableScn();
+        assertTrue(earliest > 1, "无法读取最早可用日志 SCN，无法模拟位点过期");
+        long expiredScn = earliest > 100_000 ? earliest - 100_000 : 1;
+        rewriteStatusPosition(jobCode, expiredScn);
+
+        CdcJob expiredRun = new CdcJob(jobCode, json);
+        long startedAt = System.currentTimeMillis();
+        expiredRun.start(false);
+        try {
+            await(expiredRun::isDone, 30000, "位点过期时任务未在超时内失败");
+            long elapsed = System.currentTimeMillis() - startedAt;
+            Throwable error = expiredRun.error();
+            assertNotNull(error, "位点过期时任务应失败");
+            String message = messages(error);
+            System.out.println("[EXPIRED-POSITION-ERROR] " + message);
+            assertTrue(
+                message.contains("归档日志") && message.contains("起始 SCN"),
+                "错误信息应说明位点早于可用归档日志：" + message
+            );
+            assertTrue(
+                message.contains("最早日志 SCN") || message.contains("ORA-01291") || message.contains("缺少日志"),
+                "错误信息应说明归档日志已过期/缺失：" + message
+            );
+            assertTrue(
+                message.contains("重新初始化"),
+                "错误信息应给出重新初始化同步的处理建议：" + message
+            );
+            assertTrue(
+                elapsed < 30000,
+                "位点过期属于不可恢复错误，应快速失败而不是持续重试，实际耗时 " + elapsed + "ms"
+            );
+        } finally {
+            expiredRun.stop();
+        }
+
+        // 按错误提示清理目标端并重新初始化：应从新快照开始，并继续采集新变更
+        execute("DROP TABLE " + qualified(EXPIRED_TGT) + " PURGE");
+        CdcJob freshRun = new CdcJob(jobCode, json);
+        freshRun.start(true);
+        try {
+            await(() -> count(EXPIRED_TGT) == 1, 60000, "重新初始化后快照同步超时");
+            execute("INSERT INTO " + qualified(EXPIRED_SRC) + " (ID, NAME, AMOUNT) VALUES (2, 'after-reinit', 2)");
+            await(() -> count(EXPIRED_TGT) == 2, 60000, "重新初始化后增量同步超时");
+            assertTableEquals(EXPIRED_SRC, EXPIRED_TGT);
+            System.out.println("EXPIRED_POSITION_RECOVERY_OK");
+        } finally {
+            freshRun.stop();
+        }
+        freshRun.assertNoError();
+    }
+
+    private long earliestAvailableScn() throws Exception {
+        String sql =
+            "SELECT MIN(FIRST_CHANGE#) FROM (" +
+            "SELECT FIRST_CHANGE# FROM V$ARCHIVED_LOG WHERE DELETED = 'NO' AND NAME IS NOT NULL " +
+            "UNION ALL " +
+            "SELECT FIRST_CHANGE# FROM V$LOG WHERE FIRST_CHANGE# IS NOT NULL)";
+        try (
+            Connection conn = open();
+            Statement st = conn.createStatement();
+            ResultSet rs = st.executeQuery(sql)
+        ) {
+            return rs.next() ? rs.getLong(1) : 0L;
         }
     }
 

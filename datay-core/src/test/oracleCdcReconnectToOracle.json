@@ -1,0 +1,50 @@
+{
+  "units": [
+    {
+      ".id": "OracleCDCInput",
+      ".name": "OracleCDCInput",
+      "sourceId": {
+        "type": "oracle",
+        "url": "jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1",
+        "driver": "oracle.jdbc.OracleDriver",
+        "username": "cdcuser",
+        "password": "cdc123",
+        "dbschema": "DATAY"
+      },
+      "schema": "DATAY",
+      "tableNamePattern": "CDC_RECONNECT_SRC",
+      "parallelism": 1,
+      "snapshot": true,
+      "pollIntervalMs": 200,
+      "reconnectMaxAttempts": 20,
+      "reconnectIntervalMs": 500,
+      "ignoreError": false
+    },
+    {
+      ".id": "StreamJdbcOutput",
+      ".name": "StreamJdbcOutput",
+      "sourceId": {
+        "type": "oracle",
+        "url": "jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1",
+        "driver": "oracle.jdbc.OracleDriver",
+        "username": "datay",
+        "password": "datay123",
+        "dbschema": "DATAY"
+      },
+      "schema": "DATAY",
+      "table": "",
+      "model": "auto",
+      "tableMapping": {
+        "CDC_RECONNECT_SRC": "CDC_RECONNECT_TGT"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "sourceId": "OracleCDCInput",
+      "targetId": "StreamJdbcOutput",
+      "sourcePort": 0
+    }
+  ],
+  "version": "1.0.0"
+}

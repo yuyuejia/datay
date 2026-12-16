@@ -430,6 +430,11 @@ public class OracleLogMinerCollector {
                 }
                 missingLogRetries = 0;
             } catch (Exception e) {
+                // CdcMiningException 已经是不可恢复错误（归档日志多副本/缺失、LogMiner 内存不足等），
+                // 直接向上抛出，避免外层把它当作瞬时错误每秒重试造成日志刷屏。
+                if (e instanceof CdcMiningException miningException) {
+                    throw miningException;
+                }
                 if (CdcConnectionErrors.isConnectionFailure(e)) {
                     throw e;
                 }
@@ -881,10 +886,40 @@ public class OracleLogMinerCollector {
     private void startLogMiner(Connection conn, long startScn, long endScn) throws SQLException {
         // 清理上一轮可能残留的挖掘会话，避免重复注册日志文件（ORA-01289）
         endLogMiner(conn);
-        // PDB 内部不允许 DBMS_LOGMNR.ADD_LOGFILE（ORA-65040），此时交由 START_LOGMNR 自动定位所需日志
+        // 非 PDB：显式注册日志文件，ADD_LOGFILE 只能在根容器执行。
+        // PDB 内部不允许 DBMS_LOGMNR.ADD_LOGFILE（ORA-65040），此时交由 START_LOGMNR 自动定位所需日志。
         if (!inPdb) {
             addLogFiles(conn, startScn, endScn);
         }
+        try {
+            executeStartLogMiner(conn, startScn, endScn);
+        } catch (SQLException e) {
+            if (!isDuplicateLogFile(e)) {
+                throw e;
+            }
+            // START_LOGMNR 在 PDB 内会自动注册区间内的重做日志；若同一 THREAD#/SEQUENCE#
+            // 存在多个归档副本（FRA + LOG_ARCHIVE_DEST_n、Data Guard 等），Oracle 会重复注册，
+            // 抛 ORA-01289，并被包装成 ORA-00604（递归 SQL）+ ORA-06512 返回。
+            // PDB 内无法通过 ADD_LOGFILE 控制副本，重试必然失败，直接给出可操作的错误信息。
+            if (inPdb) {
+                throw duplicatedArchivedLogError(conn, startScn, endScn, e);
+            }
+            // 非 PDB：先清理残留的挖掘会话，重新按 THREAD#/SEQUENCE# 去重注册后再试一次
+            log.warn("LogMiner 日志文件重复注册（ORA-01289），清理挖掘会话后重试一次：{}", e.getMessage());
+            endLogMiner(conn);
+            addLogFiles(conn, startScn, endScn);
+            try {
+                executeStartLogMiner(conn, startScn, endScn);
+            } catch (SQLException retryError) {
+                if (isDuplicateLogFile(retryError)) {
+                    throw duplicatedArchivedLogError(conn, startScn, endScn, retryError);
+                }
+                throw retryError;
+            }
+        }
+    }
+
+    private void executeStartLogMiner(Connection conn, long startScn, long endScn) throws SQLException {
         String sql =
             "BEGIN DBMS_LOGMNR.START_LOGMNR(" +
             "STARTSCN => ?, ENDSCN => ?, " +
@@ -894,6 +929,81 @@ public class OracleLogMinerCollector {
             ps.setLong(2, endScn);
             ps.execute();
         }
+    }
+
+    /**
+     * 生成「归档日志存在多副本导致 ORA-01289」的可操作错误信息。
+     *
+     * <p>PDB 内 LogMiner 只能由 {@code START_LOGMNR} 自动注册日志，无法像根容器那样
+     * 用 {@code ADD_LOGFILE} 控制注册的文件；同一份归档日志存在多个副本时必然
+     * 重复注册，重试无法恢复，必须让任务失败并提示处理方式。</p>
+     */
+    private CdcMiningException duplicatedArchivedLogError(
+        Connection conn,
+        long startScn,
+        long endScn,
+        SQLException cause
+    ) {
+        String duplicates = describeDuplicateArchivedLogs(conn, startScn, endScn);
+        String detail = duplicates.isEmpty() ? "" : "重复的归档日志：" + duplicates + "（同一份日志存在多个副本）。";
+        String hint = inPdb
+            ? "当前采集连接位于 PDB，LogMiner 由 START_LOGMNR 自动注册日志，无法跳过重复副本；" +
+                "请优先用 RMAN 清理重复归档副本（CROSSCHECK/DELETE ARCHIVELOG），或只保留一个归档目标。" +
+                "根容器采集要求使用 common user，且表的元数据在根容器字典中可见；PDB 本地用户不能直接改连根容器。"
+            : "请确认每个 THREAD#/SEQUENCE# 只注册一个日志文件，清理重复的归档副本后重试。";
+        String resumeHint =
+            " 该错误期间起始 SCN 不会推进、结束 SCN 持续增大；修复后任务会从同一起始 SCN 追平，" +
+                "请确认该 SCN 之后的归档日志仍然保留（否则会报 ORA-01291 缺少日志文件）。";
+        return new CdcMiningException(
+            "Oracle LogMiner 启动失败（ORA-01289 重复日志文件），挖掘 SCN 区间 [" +
+                startScn +
+                ", " +
+                endScn +
+                "]。" +
+                detail +
+                hint +
+                resumeHint +
+                " 原始错误：" +
+                cause.getMessage(),
+            cause
+        );
+    }
+
+    /**
+     * 查询挖掘区间内存在多个副本的归档日志，用于 ORA-01289 诊断。
+     */
+    private String describeDuplicateArchivedLogs(Connection conn, long startScn, long endScn) {
+        String sql =
+            "SELECT THREAD#, SEQUENCE#, COUNT(*) AS COPIES FROM V$ARCHIVED_LOG " +
+            "WHERE DELETED = 'NO' AND NAME IS NOT NULL " +
+            "AND FIRST_CHANGE# <= ? AND (NEXT_CHANGE# IS NULL OR NEXT_CHANGE# >= ?) " +
+            "GROUP BY THREAD#, SEQUENCE# HAVING COUNT(*) > 1 ORDER BY THREAD#, SEQUENCE#";
+        StringBuilder result = new StringBuilder();
+        int found = 0;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, endScn);
+            ps.setLong(2, startScn);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next() && found < 5) {
+                    if (found > 0) {
+                        result.append("；");
+                    }
+                    result
+                        .append("THREAD#=")
+                        .append(rs.getLong(1))
+                        .append("/SEQUENCE#=")
+                        .append(rs.getLong(2))
+                        .append(" 有 ")
+                        .append(rs.getLong(3))
+                        .append(" 份");
+                    found++;
+                }
+            }
+        } catch (SQLException e) {
+            log.debug("查询重复归档日志失败：{}", e.getMessage());
+            return "";
+        }
+        return result.toString();
     }
 
     private void addLogFiles(Connection conn, long startScn, long endScn) throws SQLException {
@@ -977,10 +1087,18 @@ public class OracleLogMinerCollector {
         }
     }
 
-    private boolean isDuplicateLogFile(SQLException exception) {
-        for (SQLException current = exception; current != null; current = current.getNextException()) {
-            if (current.getErrorCode() == 1289) {
-                return true;
+    static boolean isDuplicateLogFile(Throwable exception) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof SQLException sqlException) {
+                for (SQLException node = sqlException; node != null; node = node.getNextException()) {
+                    if (node.getErrorCode() == 1289) {
+                        return true;
+                    }
+                    String message = node.getMessage();
+                    if (message != null && message.contains("ORA-01289")) {
+                        return true;
+                    }
+                }
             }
             String message = current.getMessage();
             if (message != null && message.contains("ORA-01289")) {
@@ -1200,7 +1318,7 @@ public class OracleLogMinerCollector {
      * 是否为缺少日志文件（ORA-01291 / ORA-01292）。
      * <p>日志切换瞬间可能短暂出现，先重试；持续出现才按不可恢复错误失败。</p>
      */
-    private boolean isMissingLogError(Throwable error) {
+    static boolean isMissingLogError(Throwable error) {
         Throwable current = error;
         while (current != null) {
             if (current instanceof SQLException sqlException) {
@@ -1222,23 +1340,25 @@ public class OracleLogMinerCollector {
      * 判断 LogMiner 异常是否属于不可重试的致命错误。
      *
      * <ul>
+     *   <li>ORA-01289：同一日志被重复注册（通常是归档日志存在多副本）；</li>
      *   <li>ORA-01291 / ORA-01292：缺少日志文件，通常是归档日志被清理；</li>
      *   <li>ORA-01341：大事务导致 LogMiner 内存不足；</li>
      *   <li>ORA-01280：LogMiner 系统错误。</li>
      * </ul>
      */
-    private boolean isFatalMiningError(Throwable error) {
+    static boolean isFatalMiningError(Throwable error) {
         Throwable current = error;
         while (current != null) {
             if (current instanceof SQLException sqlException) {
                 int code = sqlException.getErrorCode();
-                if (code == 1291 || code == 1292 || code == 1341 || code == 1280) {
+                if (code == 1289 || code == 1291 || code == 1292 || code == 1341 || code == 1280) {
                     return true;
                 }
                 String message = sqlException.getMessage();
                 if (
                     message != null &&
-                    (message.contains("ORA-01291") ||
+                    (message.contains("ORA-01289") ||
+                        message.contains("ORA-01291") ||
                         message.contains("ORA-01292") ||
                         message.contains("ORA-01341") ||
                         message.contains("ORA-01280"))
