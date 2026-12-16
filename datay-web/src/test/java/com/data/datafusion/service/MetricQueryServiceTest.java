@@ -50,6 +50,7 @@ class MetricQueryServiceTest {
     private Metric salesAmount;
     private Metric salesQuantity;
     private Metric avgPrice;
+    private DataModel factModel;
 
     @BeforeEach
     void setUp() {
@@ -71,7 +72,7 @@ class MetricQueryServiceTest {
             roleDataScopeService
         );
 
-        DataModel factModel = new DataModel();
+        factModel = new DataModel();
         factModel.setId("3101");
         factModel.setCode("fact_sales_order_item");
         factModel.setModelType("DWD");
@@ -971,6 +972,242 @@ class MetricQueryServiceTest {
         condition.setOperator(operator);
         condition.setValue(value);
         return condition;
+    }
+
+    /** 让事实表绑定到指定 JDBC URL 的数据源，用于验证不同数据库的聚合过滤改写。 */
+    private void stubDataSource(String url) {
+        String dataSourceId = "source-1";
+        factModel.setDataSourceId(dataSourceId);
+        DataSourceDTO dataSource = new DataSourceDTO();
+        dataSource.setId(dataSourceId);
+        dataSource.setUrl(url);
+        when(dataSourceService.findOne(dataSourceId)).thenReturn(Optional.of(dataSource));
+    }
+
+    private static String factFilterConfig(String fieldName, String operator, String value) {
+        return (
+            "{\"conditions\":[{\"type\":\"FACT_FIELD\",\"factFieldName\":\"" +
+            fieldName +
+            "\",\"operator\":\"" +
+            operator +
+            "\",\"value\":\"" +
+            value +
+            "\",\"logic\":\"AND\"}]}"
+        );
+    }
+
+    private static String dimensionFilterConfig(String dimensionModelId, String fieldName, String operator, String value) {
+        return (
+            "{\"conditions\":[{\"type\":\"DIMENSION\",\"dimensionModelId\":\"" +
+            dimensionModelId +
+            "\",\"dimensionFieldName\":\"" +
+            fieldName +
+            "\",\"operator\":\"" +
+            operator +
+            "\",\"value\":\"" +
+            value +
+            "\",\"logic\":\"AND\"}]}"
+        );
+    }
+
+    private static String timeFactFilterConfig(String fieldName, String operator, String value) {
+        return (
+            "{\"conditions\":[{\"type\":\"TIME\",\"factFieldName\":\"" +
+            fieldName +
+            "\",\"operator\":\"" +
+            operator +
+            "\",\"value\":\"" +
+            value +
+            "\",\"logic\":\"AND\"}]}"
+        );
+    }
+
+    @Test
+    void shouldApplyMetricFactFilterWithAggregateFilterOnSupportedDatabase() {
+        stubDataSource("jdbc:duckdb:/tmp/metric-query.duckdb");
+        salesAmount.setFilterConfig(factFilterConfig("order_status", "EQ", "PAID"));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("SUM(amount) FILTER (WHERE (f.order_status = 'PAID'))");
+    }
+
+    @Test
+    void shouldRewriteMetricFactFilterAsConditionalAggregateOnUnsupportedDatabase() {
+        stubDataSource("jdbc:mysql://localhost:3306/demo");
+        salesAmount.setFilterConfig(factFilterConfig("order_status", "EQ", "PAID"));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("SUM(CASE WHEN (f.order_status = 'PAID') THEN amount END)");
+        assertThat(sql).doesNotContain("FILTER");
+        assertThat(sql).doesNotContain("WHERE");
+    }
+
+    @Test
+    void shouldApplyMetricFactFilterAsConditionalAggregateWithoutDataSource() {
+        salesAmount.setFilterConfig(factFilterConfig("order_status", "EQ", "PAID"));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("SUM(CASE WHEN (f.order_status = 'PAID') THEN amount END)");
+    }
+
+    @Test
+    void shouldRewriteCountStarAndDistinctAggregates() {
+        stubDataSource("jdbc:mysql://localhost:3306/demo");
+        salesAmount.setFormula("COUNT(DISTINCT customer_sk)");
+        salesAmount.setFilterConfig(factFilterConfig("order_status", "EQ", "PAID"));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("COUNT(DISTINCT CASE WHEN (f.order_status = 'PAID') THEN customer_sk END)");
+
+        salesAmount.setFormula("COUNT(*)");
+        String countSql = metricQueryService.buildSqlFor(dto);
+        assertThat(countSql).contains("COUNT(CASE WHEN (f.order_status = 'PAID') THEN 1 END)");
+    }
+
+    @Test
+    void shouldRewriteAggregatesNestedInScalarFunctions() {
+        stubDataSource("jdbc:mysql://localhost:3306/demo");
+        salesAmount.setFormula("ROUND(SUM(amount), 2)");
+        salesAmount.setFilterConfig(factFilterConfig("order_status", "EQ", "PAID"));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("ROUND(SUM(CASE WHEN (f.order_status = 'PAID') THEN amount END), 2)");
+    }
+
+    @Test
+    void shouldRewriteMetricDimensionFilterAsConditionalAggregateOnUnsupportedDatabase() {
+        stubDataSource("jdbc:mysql://localhost:3306/demo");
+        salesAmount.setFilterConfig(dimensionFilterConfig("3003", "category_l1", "EQ", "电子产品"));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("LEFT JOIN main.dim_product d0 ON f.product_sk = d0.product_sk");
+        assertThat(sql).contains("SUM(CASE WHEN (d0.category_l1 = '电子产品') THEN amount END)");
+    }
+
+    @Test
+    void shouldApplyMetricFilterOnlyToReferencedAtomicMetric() {
+        stubDataSource("jdbc:mysql://localhost:3306/demo");
+        salesAmount.setFilterConfig(factFilterConfig("order_status", "EQ", "PAID"));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("avg_selling_price"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("SUM(CASE WHEN (f.order_status = 'PAID') THEN amount END)");
+        assertThat(sql).contains("(SUM(quantity))");
+        assertThat(sql).doesNotContain("SUM(CASE WHEN (f.order_status = 'PAID') THEN quantity END)");
+    }
+
+    @Test
+    void shouldApplyQueryLevelFactConditionInWhereClause() {
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+        dto.setFilterConfig(factFilterConfig("order_status", "EQ", "PAID"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("WHERE ((f.order_status = 'PAID'))");
+        assertThat(sql).doesNotContain("FILTER");
+        assertThat(sql).doesNotContain("CASE WHEN");
+    }
+
+    @Test
+    void shouldApplyQueryLevelTimeFactConditionInWhereClause() {
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+        dto.setFilterConfig(timeFactFilterConfig("order_date_sk", "GE", "20240101"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("WHERE ((f.order_date_sk >= 20240101))");
+    }
+
+    @Test
+    void shouldRejectQueryLevelFactConditionForUnknownField() {
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+        dto.setFilterConfig(factFilterConfig("not_exist", "EQ", "PAID"));
+
+        assertThatThrownBy(() -> metricQueryService.buildSqlFor(dto))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("业务限定字段不存在于所选事实表：not_exist");
+    }
+
+    @Test
+    void shouldApplyQueryLevelFactConditionToMultiFactSubqueries() {
+        DataModel orderFact = new DataModel();
+        orderFact.setId("3100");
+        orderFact.setModelType("DWD");
+        orderFact.setName("销售订单事实表");
+        orderFact.setSchemaName("main");
+        orderFact.setTableName("fact_sales_order");
+
+        ModelField orderProductSk = new ModelField();
+        orderProductSk.setFieldName("product_sk");
+        orderProductSk.setDimensionModelId("3003");
+        ModelField orderStatus = new ModelField();
+        orderStatus.setFieldName("order_status");
+        ModelField orderAmount = new ModelField();
+        orderAmount.setFieldName("order_amount");
+
+        Metric orderMetric = atomic("2700", "order_amount_metric", "SUM(order_amount)");
+        orderMetric.setFactModelId("3100");
+
+        when(dataModelRepository.findById("3100")).thenReturn(Optional.of(orderFact));
+        when(modelFieldRepository.findByModelIdOrderBySortOrderAsc("3100")).thenReturn(List.of(orderProductSk, orderStatus, orderAmount));
+        when(metricRepository.findAll()).thenReturn(List.of(salesAmount, salesQuantity, avgPrice, orderMetric));
+        when(metricRepository.findByCode("order_amount_metric")).thenReturn(Optional.of(orderMetric));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount", "order_amount_metric"));
+        dto.setFilterConfig(factFilterConfig("order_status", "EQ", "PAID"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(countOccurrences(sql, "f.order_status = 'PAID'")).isEqualTo(2);
+    }
+
+    @Test
+    void shouldSkipQueryLevelFactConditionForFactWithoutField() {
+        DataModel orderFact = new DataModel();
+        orderFact.setId("3100");
+        orderFact.setModelType("DWD");
+        orderFact.setName("销售订单事实表");
+        orderFact.setSchemaName("main");
+        orderFact.setTableName("fact_sales_order");
+
+        ModelField orderAmount = new ModelField();
+        orderAmount.setFieldName("order_amount");
+
+        Metric orderMetric = atomic("2700", "order_amount_metric", "SUM(order_amount)");
+        orderMetric.setFactModelId("3100");
+
+        when(dataModelRepository.findById("3100")).thenReturn(Optional.of(orderFact));
+        when(modelFieldRepository.findByModelIdOrderBySortOrderAsc("3100")).thenReturn(List.of(orderAmount));
+        when(metricRepository.findAll()).thenReturn(List.of(salesAmount, salesQuantity, avgPrice, orderMetric));
+        when(metricRepository.findByCode("order_amount_metric")).thenReturn(Optional.of(orderMetric));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount", "order_amount_metric"));
+        dto.setFilterConfig(factFilterConfig("order_status", "EQ", "PAID"));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(countOccurrences(sql, "f.order_status = 'PAID'")).isEqualTo(1);
     }
 
     @Test

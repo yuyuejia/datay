@@ -17,6 +17,7 @@ import com.data.datafusion.service.dto.DataSourceDTO;
 import com.data.datafusion.service.dto.MetricQueryDTO;
 import com.data.datafusion.service.dto.MetricQueryFieldDTO;
 import com.data.datafusion.service.dto.MetricQueryTimeRangeDTO;
+import com.data.datafusion.service.metric.MetricAggregateFilterRewriter;
 import com.data.datafusion.service.metric.MetricFilterCondition;
 import com.data.datafusion.service.metric.MetricFilterConfig;
 import com.data.datafusion.service.metric.MetricFilterOperator;
@@ -53,7 +54,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 公共指标查询服务：支持多指标，按各指标事实表共同存在的维度分组，
- * 业务限定仅支持维度过滤，并支持时间统计范围。
+ * 业务限定支持维度、事实字段与时间条件，并支持时间统计范围。
  */
 @Service
 public class MetricQueryService {
@@ -105,35 +106,6 @@ public class MetricQueryService {
     /** 跨源联邦查询在 DuckDB 中默认返回的最大行数，避免交互查询无限制拉取。 */
     @Value("${datay.query.max-rows:10000}")
     private int federatedMaxRows = 10000;
-
-    /** 支持聚合 FILTER 子句的聚合函数（用于把指标业务限定下推到聚合上）。 */
-    private static final Set<String> AGGREGATE_FUNCTIONS = Set.of(
-        "SUM",
-        "COUNT",
-        "AVG",
-        "MIN",
-        "MAX",
-        "STDDEV",
-        "STDDEV_POP",
-        "STDDEV_SAMP",
-        "VAR_POP",
-        "VAR_SAMP",
-        "VARIANCE",
-        "MEDIAN",
-        "PRODUCT",
-        "STRING_AGG",
-        "GROUP_CONCAT",
-        "LIST",
-        "ARRAY_AGG",
-        "ANY_VALUE",
-        "FIRST",
-        "LAST",
-        "BIT_AND",
-        "BIT_OR",
-        "BOOL_AND",
-        "BOOL_OR",
-        "APPROX_COUNT_DISTINCT"
-    );
 
     private final MetricRepository metricRepository;
     private final DataModelRepository dataModelRepository;
@@ -726,9 +698,30 @@ public class MetricQueryService {
         context.conditions = new ArrayList<>();
         MetricFilterConfig config = parseFilterConfig(dto.getFilterConfig());
         if (config != null && !config.isEmpty()) {
+            Set<String> factFieldNames = new HashSet<>();
+            for (List<ModelField> fields : context.factFields.values()) {
+                for (ModelField field : fields) {
+                    if (field.getFieldName() != null) {
+                        factFieldNames.add(field.getFieldName());
+                    }
+                }
+            }
             for (MetricFilterCondition condition : config.getConditions()) {
-                if (!MetricFilterCondition.TYPE_DIMENSION.equals(condition.getType())) {
-                    throw new IllegalArgumentException("业务限定仅支持按维度过滤");
+                String type = condition.getType();
+                if (type == null || type.isBlank()) {
+                    throw new IllegalArgumentException("业务限定缺少类型");
+                }
+                // 事实字段条件直接作用在事实表上，不参与维度关联。
+                if (MetricFilterCondition.TYPE_FACT_FIELD.equals(type)) {
+                    requireFactConditionField(condition, factFieldNames);
+                    context.conditions.add(condition);
+                    continue;
+                }
+                if (
+                    !MetricFilterCondition.TYPE_DIMENSION.equals(type) &&
+                    !MetricFilterCondition.TYPE_TIME.equals(type)
+                ) {
+                    throw new IllegalArgumentException("不支持的业务限定类型：" + type);
                 }
                 String dimensionModelId = condition.getDimensionModelId();
                 String dimensionModelCode = condition.getDimensionModelCode();
@@ -739,7 +732,16 @@ public class MetricQueryService {
                         .getId();
                     condition.setDimensionModelId(dimensionModelId);
                 }
-                if (dimensionModelId == null || condition.getDimensionFieldName() == null || condition.getDimensionFieldName().isBlank()) {
+                boolean dimensionScoped =
+                    dimensionModelId != null &&
+                    condition.getDimensionFieldName() != null &&
+                    !condition.getDimensionFieldName().isBlank();
+                if (!dimensionScoped) {
+                    // 时间条件的日期字段也可以直接来自事实表。
+                    if (MetricFilterCondition.TYPE_TIME.equals(type)) {
+                        requireFactConditionField(condition, factFieldNames);
+                        context.conditions.add(condition);
+                    }
                     continue;
                 }
                 if (!context.commonDimensionModelIds.contains(dimensionModelId)) {
@@ -879,6 +881,7 @@ public class MetricQueryService {
         List<String> selects = new ArrayList<>();
         List<String> groupBys = new ArrayList<>();
         List<FederatedColumn> columns = new ArrayList<>();
+        boolean aggregateFilterSupported = supportsAggregateFilter(factModel);
 
         for (int i = 0; i < context.dimensions.size(); i++) {
             DimSelection dimension = context.dimensions.get(i);
@@ -913,7 +916,7 @@ public class MetricQueryService {
         for (Metric metric : atomicMetrics) {
             String alias = context.atomicAlias.get(metric.getCode());
             selects.add(
-                metricExpression(metric.getCode(), context.byCode, new HashSet<>(), filterPredicateProvider(context, factModel, dimensionJoin, dimensionAlias, joins)) +
+                metricExpression(metric.getCode(), context.byCode, new HashSet<>(), filterPredicateProvider(context, factModel, dimensionJoin, dimensionAlias, joins), aggregateFilterSupported) +
                 " AS " +
                 alias
             );
@@ -1208,6 +1211,7 @@ public class MetricQueryService {
         Map<String, String> dimensionJoin = context.factDimensionMaps.get(factModel.getId());
         List<String> selects = new ArrayList<>();
         List<String> groupBys = new ArrayList<>();
+        boolean aggregateFilterSupported = supportsAggregateFilter(factModel);
 
         for (DimSelection dimension : context.dimensions) {
             String alias = ensureDimensionJoin(
@@ -1228,7 +1232,7 @@ public class MetricQueryService {
         }
         for (Metric metric : metrics) {
             selects.add(
-                metricExpression(metric.getCode(), context.byCode, new HashSet<>(), filterPredicateProvider(context, factModel, dimensionJoin, dimensionAlias, joins)) +
+                metricExpression(metric.getCode(), context.byCode, new HashSet<>(), filterPredicateProvider(context, factModel, dimensionJoin, dimensionAlias, joins), aggregateFilterSupported) +
                 " AS " +
                 metric.getCode()
             );
@@ -1339,6 +1343,7 @@ public class MetricQueryService {
         Map<String, String> dimensionJoin = context.factDimensionMaps.get(factModel.getId());
         List<String> selects = new ArrayList<>();
         List<String> groupBys = new ArrayList<>();
+        boolean aggregateFilterSupported = supportsAggregateFilter(factModel);
 
         for (int i = 0; i < context.dimensions.size(); i++) {
             DimSelection dimension = context.dimensions.get(i);
@@ -1370,7 +1375,7 @@ public class MetricQueryService {
         }
         for (Metric metric : metrics) {
             selects.add(
-                metricExpression(metric.getCode(), context.byCode, new HashSet<>(), filterPredicateProvider(context, factModel, dimensionJoin, dimensionAlias, joins)) +
+                metricExpression(metric.getCode(), context.byCode, new HashSet<>(), filterPredicateProvider(context, factModel, dimensionJoin, dimensionAlias, joins), aggregateFilterSupported) +
                 " AS " +
                 metric.getCode()
             );
@@ -1403,7 +1408,7 @@ public class MetricQueryService {
         if (!scopePredicate.isEmpty()) {
             parts.add("(" + scopePredicate + ")");
         }
-        String conditionPredicate = buildConditionPredicate(context, dimensionJoin, dimensionAlias, joins);
+        String conditionPredicate = buildConditionPredicate(context, factModel, dimensionJoin, dimensionAlias, joins);
         if (!conditionPredicate.isEmpty()) {
             parts.add("(" + conditionPredicate + ")");
         }
@@ -1491,20 +1496,42 @@ public class MetricQueryService {
 
     private String buildConditionPredicate(
         QueryContext context,
+        DataModel factModel,
         Map<String, String> dimensionJoin,
         Map<String, String> dimensionAlias,
         StringBuilder joins
     ) {
         StringBuilder predicate = new StringBuilder();
+        Set<String> factFieldNames = new HashSet<>();
+        for (ModelField field : context.factFields.getOrDefault(factModel.getId(), List.of())) {
+            if (field.getFieldName() != null) {
+                factFieldNames.add(field.getFieldName());
+            }
+        }
         for (MetricFilterCondition condition : context.conditions) {
-            String alias = ensureDimensionJoin(
-                context,
-                resolveDimensionJoinField(dimensionJoin, condition.getDimensionModelId(), condition.getDimensionRole()),
-                condition.getDimensionModelId(),
-                dimensionAlias,
-                joins
-            );
-            String column = alias + "." + condition.getDimensionFieldName();
+            String column;
+            if (isDimensionScoped(condition)) {
+                String alias = ensureDimensionJoin(
+                    context,
+                    resolveDimensionJoinField(dimensionJoin, condition.getDimensionModelId(), condition.getDimensionRole()),
+                    condition.getDimensionModelId(),
+                    dimensionAlias,
+                    joins
+                );
+                column = alias + "." + condition.getDimensionFieldName();
+            } else {
+                String factFieldName = condition.getFactFieldName();
+                if (factFieldName == null || !factFieldNames.contains(factFieldName)) {
+                    // 多事实表查询时，同一事实字段可能只存在于部分事实表，按缺失跳过。
+                    LOG.warn(
+                        "业务限定事实字段未与当前事实表关联，已跳过：fact={}, field={}",
+                        physicalTableName(factModel),
+                        factFieldName
+                    );
+                    continue;
+                }
+                column = FACT_ALIAS + "." + factFieldName;
+            }
             String item = buildPredicate(condition, column);
             if (item != null) {
                 if (predicate.length() == 0) {
@@ -1693,6 +1720,29 @@ public class MetricQueryService {
         if (!dimensionRoleRepository.existsByDimensionModelIdAndCodeIgnoreCase(dimensionModelId, dimensionRole)) {
             throw new IllegalArgumentException("维度角色未在维度模型中定义：" + dimensionRole);
         }
+    }
+
+    private void requireFactConditionField(MetricFilterCondition condition, Set<String> factFieldNames) {
+        String factFieldName = condition.getFactFieldName();
+        if (factFieldName == null || factFieldName.isBlank()) {
+            throw new IllegalArgumentException("业务限定请选择事实表字段");
+        }
+        if (!factFieldNames.contains(factFieldName)) {
+            throw new IllegalArgumentException("业务限定字段不存在于所选事实表：" + factFieldName);
+        }
+    }
+
+    /** 条件是否作用在关联维度字段上（维度条件，或指定了维度字段的时间条件）。 */
+    private static boolean isDimensionScoped(MetricFilterCondition condition) {
+        if (MetricFilterCondition.TYPE_DIMENSION.equals(condition.getType())) {
+            return true;
+        }
+        return (
+            MetricFilterCondition.TYPE_TIME.equals(condition.getType()) &&
+            condition.getDimensionModelId() != null &&
+            condition.getDimensionFieldName() != null &&
+            !condition.getDimensionFieldName().isBlank()
+        );
     }
 
     private Map<String, Metric> loadByCode() {
@@ -1895,11 +1945,18 @@ public class MetricQueryService {
     /**
      * 展开指标表达式。
      *
-     * <p>{@code filterPredicateProvider} 用于把「指标级业务限定」下推到原子指标的聚合上
-     * （见 {@link #applyAggregateFilter}）：原子指标在外层包一层 {@code FILTER (WHERE ...)}，
-     * 衍生指标由各个被引用的原子指标各自带上限定，从而保证「销售额」与「有效销售额」口径互不污染。
+     * <p>{@code filterPredicateProvider} 用于把「指标级业务限定」下推到原子指标的聚合上：
+     * 目标库支持聚合 {@code FILTER} 时使用 {@code FILTER (WHERE ...)}，否则改写为等价的
+     * {@code CASE WHEN ... THEN ... END}。衍生指标由各个被引用的原子指标各自带上限定，
+     * 从而保证「销售额」与「有效销售额」口径互不污染。
      */
-    private String metricExpression(String code, Map<String, Metric> byCode, Set<String> visiting, Function<Metric, String> filterPredicateProvider) {
+    private String metricExpression(
+        String code,
+        Map<String, Metric> byCode,
+        Set<String> visiting,
+        Function<Metric, String> filterPredicateProvider,
+        boolean aggregateFilterSupported
+    ) {
         Metric metric = byCode.get(code);
         if (metric == null) {
             throw new IllegalArgumentException("指标不存在：" + code);
@@ -1911,13 +1968,22 @@ public class MetricQueryService {
         if (Metric.TYPE_ATOMIC.equals(metric.getMetricType())) {
             String formula = metric.getFormula() == null || metric.getFormula().isBlank() ? "1" : metric.getFormula().trim();
             String predicate = filterPredicateProvider == null ? null : filterPredicateProvider.apply(metric);
-            expression = predicate == null || predicate.isBlank() ? "(" + formula + ")" : applyAggregateFilter(formula, predicate);
+            if (predicate == null || predicate.isBlank()) {
+                expression = "(" + formula + ")";
+            } else if (!MetricAggregateFilterRewriter.hasAggregateFunction(formula)) {
+                LOG.warn("指标业务限定无法下推：公式中未找到聚合函数，metric={}, formula={}", metric.getCode(), formula);
+                expression = "(" + formula + ")";
+            } else if (aggregateFilterSupported) {
+                expression = MetricAggregateFilterRewriter.withFilterClause(formula, predicate);
+            } else {
+                expression = MetricAggregateFilterRewriter.withConditionalAggregate(formula, predicate);
+            }
         } else {
             String formula = metric.getFormula() == null ? "" : metric.getFormula();
             Matcher matcher = FORMULA_REF_PATTERN.matcher(formula);
             StringBuilder sb = new StringBuilder();
             while (matcher.find()) {
-                String refExpr = metricExpression(matcher.group(1), byCode, visiting, filterPredicateProvider);
+                String refExpr = metricExpression(matcher.group(1), byCode, visiting, filterPredicateProvider, aggregateFilterSupported);
                 matcher.appendReplacement(sb, Matcher.quoteReplacement(refExpr));
             }
             matcher.appendTail(sb);
@@ -1928,10 +1994,11 @@ public class MetricQueryService {
     }
 
     /**
-     * 指标级业务限定的谓词提供器：把指标的 {@code filterConfig} 翻译成聚合 FILTER 子句里的谓词。
+     * 指标级业务限定的谓词提供器：把指标的 {@code filterConfig} 翻译成聚合过滤谓词。
      *
-     * <p>业务限定只在目标库支持聚合 {@code FILTER} 子句时下推，其它数据库保持原有行为并告警，
-     * 避免生成对方无法解析的 SQL。
+     * <p>谓词最终由 {@link MetricAggregateFilterRewriter} 下推到聚合表达式上：支持聚合 FILTER
+     * 的数据库生成 {@code FILTER (WHERE ...)}，其它数据库生成等价的 {@code CASE WHEN}，
+     * 因此所有数据源上的业务限定都会生效。
      */
     private Function<Metric, String> filterPredicateProvider(
         QueryContext context,
@@ -1940,17 +2007,8 @@ public class MetricQueryService {
         Map<String, String> dimensionAlias,
         StringBuilder joins
     ) {
-        boolean supported = supportsAggregateFilter(factModel);
         return metric -> {
             if (metric.getFilterConfig() == null || metric.getFilterConfig().isBlank()) {
-                return null;
-            }
-            if (!supported) {
-                LOG.warn(
-                    "数据源不支持聚合 FILTER，指标业务限定未生效：metric={}, fact={}",
-                    metric.getCode(),
-                    physicalTableName(factModel)
-                );
                 return null;
             }
             return metricFilterPredicate(context, metric, factModel, dimensionJoin, dimensionAlias, joins);
@@ -1993,12 +2051,7 @@ public class MetricQueryService {
         List<String> parts = new ArrayList<>();
         for (MetricFilterCondition condition : config.getConditions()) {
             String column;
-            boolean dimensionScoped =
-                MetricFilterCondition.TYPE_DIMENSION.equals(condition.getType()) ||
-                (MetricFilterCondition.TYPE_TIME.equals(condition.getType()) &&
-                    condition.getDimensionModelId() != null &&
-                    condition.getDimensionFieldName() != null &&
-                    !condition.getDimensionFieldName().isBlank());
+            boolean dimensionScoped = isDimensionScoped(condition);
             if (dimensionScoped) {
                 String dimensionModelId = condition.getDimensionModelId();
                 if (dimensionModelId == null) {
@@ -2030,70 +2083,6 @@ public class MetricQueryService {
         }
         LOG.debug("Metric {} business filter applied: {}", metric.getCode(), String.join("", parts));
         return String.join("", parts);
-    }
-
-    /**
-     * 给公式里的每个聚合函数补上 {@code FILTER (WHERE predicate)}。
-     *
-     * <p>示例：{@code SUM(order_amount) - SUM(cost_amount)} + {@code order_status = 'PAID'}
-     * → {@code (SUM(order_amount) FILTER (WHERE order_status = 'PAID') - SUM(cost_amount) FILTER (WHERE order_status = 'PAID'))}。
-     */
-    private String applyAggregateFilter(String formula, String predicate) {
-        StringBuilder result = new StringBuilder();
-        int index = 0;
-        int length = formula.length();
-        boolean applied = false;
-        while (index < length) {
-            char current = formula.charAt(index);
-            if (Character.isLetter(current) || current == '_') {
-                int start = index;
-                while (index < length && (Character.isLetterOrDigit(formula.charAt(index)) || formula.charAt(index) == '_')) {
-                    index++;
-                }
-                String word = formula.substring(start, index);
-                int open = skipWhitespace(formula, index);
-                if (open < length && formula.charAt(open) == '(' && AGGREGATE_FUNCTIONS.contains(word.toUpperCase(Locale.ROOT))) {
-                    int close = matchParenthesis(formula, open);
-                    if (close > open) {
-                        result.append(formula, start, close + 1).append(" FILTER (WHERE ").append(predicate).append(')');
-                        applied = true;
-                        index = close + 1;
-                        continue;
-                    }
-                }
-                result.append(word);
-                continue;
-            }
-            result.append(current);
-            index++;
-        }
-        String body = result.toString();
-        return applied ? "(" + body + ")" : "(" + formula + ")";
-    }
-
-    private static int skipWhitespace(String text, int index) {
-        int i = index;
-        while (i < text.length() && Character.isWhitespace(text.charAt(i))) {
-            i++;
-        }
-        return i;
-    }
-
-    /** 返回与 {@code openIndex} 处左括号配对的右括号下标，找不到返回 -1。 */
-    private static int matchParenthesis(String text, int openIndex) {
-        int depth = 0;
-        for (int i = openIndex; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c == '(') {
-                depth++;
-            } else if (c == ')') {
-                depth--;
-                if (depth == 0) {
-                    return i;
-                }
-            }
-        }
-        return -1;
     }
 
     private String ensureDimensionJoin(
