@@ -652,14 +652,15 @@ public class RedisConnection implements DataSourceConnection {
             uriDatabase = parseDatabase(path);
         }
 
-        String host = trimToNull(info.getHostname());
+        // 自定义 URL 中显式声明的 host/port 优先，避免表单默认端口等独立字段覆盖 URL
+        String host = uriHost;
         if (host == null) {
-            host = uriHost;
+            host = trimToNull(info.getHostname());
         }
         if (host == null) {
             throw new IllegalArgumentException("Redis 数据源缺少主机地址（hostname 或 url）");
         }
-        int port = parsePort(trimToNull(info.getPort()), uriPort == null ? 6379 : uriPort);
+        int port = uriPort != null ? uriPort : parsePort(trimToNull(info.getPort()), 6379);
         String username = trimToNull(info.getUsername());
         if (username == null) {
             username = uriUser;

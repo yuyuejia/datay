@@ -169,6 +169,33 @@ describe('Component Tests', () => {
       });
     });
 
+    describe('Custom url sync', () => {
+      it('Should sync host and port from custom Redis url before testing connection', async () => {
+        // GIVEN
+        const wrapper = shallowMount(DataSourceUpdate, { global: mountOptions });
+        comp = wrapper.vm;
+        comp.dataSource = {
+          type: 'REDIS',
+          connectionMode: 'custom',
+          url: 'redis://redis.internal:16379/2',
+          hostname: '127.0.0.1',
+          port: '6379',
+        };
+        comp.onTypeChange();
+        dataSourceServiceStub.testConnection.resolves({ success: true, message: '连接测试成功' });
+
+        // WHEN
+        await comp.testConnection();
+
+        // THEN
+        expect(dataSourceServiceStub.testConnection.calledOnce).toBeTruthy();
+        const submitted = dataSourceServiceStub.testConnection.firstCall.args[0];
+        expect(submitted.url).toEqual('redis://redis.internal:16379/2');
+        expect(submitted.hostname).toEqual('redis.internal');
+        expect(submitted.port).toEqual('16379');
+      });
+    });
+
     describe('Url mode switch', () => {
       it('Should preserve the custom url when switching to simple and back to custom', async () => {
         // GIVEN

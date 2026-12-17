@@ -407,11 +407,18 @@ export default defineComponent({
       dataSource.value.connectionMode = urlMode.value;
       if (urlMode.value === 'custom') {
         const parsed = parseSimpleUrl(dataSource.value.type, dataSource.value.url);
-        if (parsed?.database) {
-          dataSource.value.database = parsed.database;
-        }
-        if (parsed?.schema) {
-          dataSource.value.schemaName = parsed.schema;
+        if (parsed) {
+          dataSource.value.hostname = parsed.hostname;
+          dataSource.value.port = parsed.port;
+          if (parsed.database) {
+            dataSource.value.database = parsed.database;
+          }
+          if (parsed.schema) {
+            dataSource.value.schemaName = parsed.schema;
+          }
+          if (parsed.oracleIdentifierType) {
+            oracleIdentifierType.value = parsed.oracleIdentifierType;
+          }
         }
       }
       if (!cfg.schemaEnabled) {
