@@ -44,6 +44,10 @@ class MysqlDataSourceProviderTest {
             "`ry-vue`.wln_shop_orders",
             provider.qualifiedTableName(new DatasourceInfo(), "ry-vue", "wln_shop_orders")
         );
+        assertEquals(
+            "apptenant.`test-bys`",
+            provider.qualifiedSourceTableName(new DatasourceInfo(), "apptenant", "test-bys")
+        );
         // 普通标识符保持原有裸写形式，避免改变既有 SQL
         assertEquals("demo.orders", provider.qualifiedSourceTableName(new DatasourceInfo(), "demo", "orders"));
     }

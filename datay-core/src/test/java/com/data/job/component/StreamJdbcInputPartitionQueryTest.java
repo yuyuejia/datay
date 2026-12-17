@@ -121,6 +121,20 @@ class StreamJdbcInputPartitionQueryTest extends ComponentTestBase {
     }
 
     @Test
+    void quotesMysqlTableContainingHyphen() {
+        DatasourceInfo datasource = new DatasourceInfo();
+        datasource.setType("mysql");
+        datasource.setUrl("jdbc:mysql://127.0.0.1:3306/apptenant");
+        component.setDatasource(datasource);
+
+        TableMeta table = new TableMeta("apptenant", "test-bys");
+        assertEquals(
+            "SELECT * FROM apptenant.`test-bys`",
+            component.buildQuery(table, null, new FlowFile(), null)
+        );
+    }
+
+    @Test
     void parallelBatchesDoNotCarryIncrStatus() {
         StatusCapturingInput input = new StatusCapturingInput();
         initComponent(input, "status-test", "StreamJdbcInput");
