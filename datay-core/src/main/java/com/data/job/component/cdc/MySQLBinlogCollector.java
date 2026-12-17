@@ -27,6 +27,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -75,6 +77,8 @@ public class MySQLBinlogCollector {
 
     private volatile Pattern databaseNamePattern;
     private volatile Pattern tableNamePattern;
+    /** 显式选择的表名（大写）；非空时优先于 {@link #tableNamePattern}。 */
+    private volatile Set<String> targetTableNames;
 
     /**
      * 匹配带 {@code TABLE} 关键字的 DDL 目标，第一个分组为可选的库名（{@code db.tbl} 形式），
@@ -481,7 +485,7 @@ public class MySQLBinlogCollector {
         if (databaseNamePattern != null && !databaseNamePattern.matcher(eventData.getDatabase()).matches()) {
             return;
         }
-        if (tableNamePattern != null && !tableNamePattern.matcher(eventData.getTable()).matches()) {
+        if (!matchesTargetTable(eventData.getTable())) {
             return;
         }
         try (Connection connection = DBUtils.getConnection(getDatasourceInfo())) {
@@ -675,11 +679,9 @@ public class MySQLBinlogCollector {
         ) {
             return;
         }
-        if (tableNamePattern != null) {
-            String table = target == null ? null : target.table;
-            if (table == null || !tableNamePattern.matcher(table).matches()) {
-                return;
-            }
+        String table = target == null ? null : target.table;
+        if (!matchesTargetTable(table)) {
+            return;
         }
         // DDL 后表结构已变化，清空 TABLE_MAP 缓存，后续行事件重新读取最新元数据
         tableMapCache.clear();
@@ -976,6 +978,29 @@ public class MySQLBinlogCollector {
 
     public void setTableNamePattern(Pattern tableNamePattern) {
         this.tableNamePattern = tableNamePattern;
+    }
+
+    /**
+     * 设置显式选择的表名，非空时优先于构造参数中的 {@code tableNamePattern}。
+     */
+    public void setTargetTableNames(Collection<String> tableNames) {
+        this.targetTableNames = CdcTableSelection.normalize(tableNames);
+    }
+
+    public Set<String> getTargetTableNames() {
+        Set<String> names = targetTableNames;
+        return names == null ? null : new LinkedHashSet<>(names);
+    }
+
+    /**
+     * 判断表是否属于采集范围：显式选择表优先，其次回退到正则，均未配置时表示全部表。
+     */
+    boolean matchesTargetTable(String table) {
+        Set<String> explicitNames = targetTableNames;
+        if (explicitNames != null && !explicitNames.isEmpty()) {
+            return CdcTableSelection.contains(explicitNames, table);
+        }
+        return tableNamePattern == null || (table != null && tableNamePattern.matcher(table).matches());
     }
 
     public void setCollectDdl(boolean collectDdl) {
