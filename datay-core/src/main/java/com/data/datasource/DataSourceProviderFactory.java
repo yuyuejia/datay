@@ -14,6 +14,8 @@ import com.data.datasource.provider.GenericJdbcDataSourceProvider;
 import com.data.datasource.provider.GreenplumDataSourceProvider;
 import com.data.datasource.provider.HanaDataSourceProvider;
 import com.data.datasource.provider.HiveDataSourceProvider;
+import com.data.datasource.provider.IotdbDataSourceProvider;
+import com.data.datasource.provider.IotdbTreeDataSourceProvider;
 import com.data.datasource.provider.KingbaseDataSourceProvider;
 import com.data.datasource.provider.MariaDbDataSourceProvider;
 import com.data.datasource.provider.MysqlDataSourceProvider;
@@ -115,6 +117,8 @@ public final class DataSourceProviderFactory {
         register(new VerticaDataSourceProvider());
         register(new Gbase8sDataSourceProvider());
         register(new HiveDataSourceProvider());
+        register(new IotdbDataSourceProvider());
+        register(new IotdbTreeDataSourceProvider());
         register(new ElasticsearchDataSourceProvider());
         register(new MongoDataSourceProvider());
         register(new InfluxDbDataSourceProvider());

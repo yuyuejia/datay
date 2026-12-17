@@ -142,9 +142,17 @@ export function getSqlDialect(type?: string | null): SqlDialect {
   const isBracket = editorDialect === 'transactsql';
   const isOracle = editorDialect === 'plsql';
   const isGbase8s = (type || '').toUpperCase().includes('GBASE8S');
+  const isIotdbTree = (type || '').toUpperCase().includes('IOTDB_TREE');
 
   return {
     quote: (identifier: string) => {
+      if (isIotdbTree) {
+        // IoTDB 树模型以点号分隔路径，每个路径段分别用反引号引用
+        return identifier
+          .split('.')
+          .map(part => `\`${part.replace(/`/g, '``')}\``)
+          .join('.');
+      }
       if (isBacktick) return `\`${identifier}\``;
       if (isBracket) return `[${identifier}]`;
       return `"${identifier}"`;
