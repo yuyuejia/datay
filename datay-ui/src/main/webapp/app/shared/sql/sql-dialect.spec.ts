@@ -27,6 +27,15 @@ describe('getSqlDialect', () => {
     expect(dialect.limit('SELECT * FROM `db`.`t`', 100)).toBe('SELECT * FROM `db`.`t` LIMIT 100;');
   });
 
+  it('IoTDB 树模型按路径段引用并追加 LIMIT', () => {
+    const dialect = getSqlDialect('IOTDB_TREE');
+    expect(dialect.quote('root.sg')).toBe('`root`.`sg`');
+    expect(dialect.quote('d1')).toBe('`d1`');
+    expect(dialect.limit('SELECT * FROM `root`.`sg`.`d1`', 10)).toBe(
+      'SELECT * FROM `root`.`sg`.`d1` LIMIT 10;',
+    );
+  });
+
   it('Oracle 使用 FETCH FIRST', () => {
     expect(getSqlDialect('ORACLE').limit('SELECT * FROM "T"', 50)).toBe('SELECT * FROM "T" FETCH FIRST 50 ROWS ONLY;');
   });

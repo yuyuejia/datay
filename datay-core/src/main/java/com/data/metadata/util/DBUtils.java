@@ -228,12 +228,14 @@ public class DBUtils {
         try {
             try (ResultSet rs = conn.getMetaData().getCatalogs()) {
                 while (rs.next()) {
-                    if (QUACK_CATALOG.equals(rs.getString("TABLE_CAT"))) {
+                    // 部分驱动（如 IoTDB 1.3.x）的 getCatalogs 结果列名与 JDBC 规范不一致，
+                    // 直接按 TABLE_CAT 读取会抛 NPE；getCatalogs 第一列就是 catalog 名。
+                    if (QUACK_CATALOG.equals(rs.getString(1))) {
                         return true;
                     }
                 }
             }
-        } catch (SQLException ignored) {
+        } catch (SQLException | RuntimeException ignored) {
             // ignore
         }
         return false;
@@ -246,12 +248,12 @@ public class DBUtils {
         try {
             try (ResultSet rs = conn.getMetaData().getCatalogs()) {
                 while (rs.next()) {
-                    if (DUCKLAKE_CATALOG.equals(rs.getString("TABLE_CAT"))) {
+                    if (DUCKLAKE_CATALOG.equals(rs.getString(1))) {
                         return true;
                     }
                 }
             }
-        } catch (SQLException ignored) {
+        } catch (SQLException | RuntimeException ignored) {
             // ignore
         }
         return false;

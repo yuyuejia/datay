@@ -224,13 +224,44 @@ public class ConnectionPoolManager {
             provider.dataSourceProperties().forEach(config::addDataSourceProperty);
         }
 
+        DriverClassLoader providerDriverClassLoader = null;
+        String effectiveDriverClassName = null;
         if (driverClassName != null && !driverClassName.isBlank()) {
             loadCustomDriver(driverClassName, driverJarPath, version);
         } else {
-            loadDriverWithCustomClassLoader(provider, version);
+            providerDriverClassLoader = loadDriverWithCustomClassLoader(provider, version);
+            if (provider != null) {
+                String providerDriverClassName = provider.driverClassName(version);
+                if (
+                    providerDriverClassName != null &&
+                    !providerDriverClassName.isBlank() &&
+                    !"Unknown".equals(providerDriverClassName)
+                ) {
+                    effectiveDriverClassName = providerDriverClassName;
+                }
+            }
         }
 
-        return new HikariDataSource(config);
+        ClassLoader originalClassLoader = Thread.currentThread().getContextClassLoader();
+        if (providerDriverClassLoader != null) {
+            Thread.currentThread().setContextClassLoader(providerDriverClassLoader);
+        }
+        try {
+            if (effectiveDriverClassName != null) {
+                // Hikari 在未显式指定驱动类时交给 DriverManager 选择驱动。多个数据源类型共用同一
+                // URL 前缀/驱动类但加载了不同驱动版本时（如 IoTDB 表模型与树模型），后加载的驱动
+                // 会被先注册的驱动遮蔽。这里固定当前 Provider 的驱动类，并在设置驱动类及创建
+                // 连接池时把线程上下文类加载器切到该类型的隔离类加载器，让 Hikari 直接实例化
+                // 正确的驱动。setDriverClassName 会立即按类加载器校验驱动类，因此必须在切换
+                // 类加载器之后调用。
+                config.setDriverClassName(effectiveDriverClassName);
+            }
+            return new HikariDataSource(config);
+        } finally {
+            if (providerDriverClassLoader != null) {
+                Thread.currentThread().setContextClassLoader(originalClassLoader);
+            }
+        }
     }
 
     /**
@@ -271,14 +302,14 @@ public class ConnectionPoolManager {
     /**
      * 使用自定义类加载器加载驱动
      */
-    private static void loadDriverWithCustomClassLoader(JdbcDataSourceProvider provider, String version) {
+    private static DriverClassLoader loadDriverWithCustomClassLoader(JdbcDataSourceProvider provider, String version) {
         if (provider == null) {
-            return;
+            return null;
         }
 
         String driverClassName = provider.driverClassName(version);
         if (driverClassName == null || driverClassName.isBlank() || "Unknown".equals(driverClassName)) {
-            return;
+            return null;
         }
 
         String driverKey = generateDriverKey(provider.typeName(), version, driverClassName);
@@ -306,6 +337,7 @@ public class ConnectionPoolManager {
                 }
             }
         }
+        return classLoader;
     }
 
     /**

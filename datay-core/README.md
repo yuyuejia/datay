@@ -112,12 +112,13 @@ public class Example {
 - [Mysql同步到Apache Doris](docs/example/mysql-doris.md)
 - [Mysql同步到DuckLake](docs/example/mysql-ducklake.md)
 - [使用DuckDB SQL进行数据处理](docs/example/mysql-sqlunit-mysql.md)
+- [DuckDB 同步到 Apache IoTDB](docs/example/duckdb-to-iotdb.md)
 - [决策模型实时决策（Ollama）](docs/example/decision-ollama.json)
 
 ## 支持的数据源
 
 - **关系型数据库**: MySQL, Oracle, PostgreSQL, SQL Server, MariaDB, 人大金仓 KingbaseES
-- **时序数据库**: TDengine（WebSocket / REST / 原生）
+- **时序数据库**: TDengine（WebSocket / REST / 原生）, Apache IoTDB（表模型 / 树模型）
 - **分析数据库**: DuckDB, Doris, ClickHouse, GreenPlum
 - **文件系统**: 本地文件、MinIO对象存储
 - **缓存 / KV**: Redis
