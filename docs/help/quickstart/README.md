@@ -17,6 +17,37 @@
 
 首次完整构建会下载约 1 GB 依赖，耗时取决于网络；构建完成后再次编译会快很多。
 
+### 操作系统要求
+
+DataY 内嵌 DuckDB（目标版本 1.5.3）。DuckDB 没有写死的「必须支持这几个 OS」清单，官方偏好**主流、仍在厂商维护、带 glibc 且版本较新的稳定系统**；自 1.3+ 起，官方预编译 Linux 二进制的基线为 `manylinux_2_28`（glibc ≥ 2.28），部分 wheel 同时提供 manylinux_2_26 分支。生产环境建议优先选择以下系统：
+
+| 平台 | 推荐版本 | 说明 |
+| --- | --- | --- |
+| Linux | Ubuntu 22.04 LTS、24.04 LTS | 官方最优先推荐，测试覆盖最好，适合 DataY 流批处理、JDBC / Java 嵌入与扩展 |
+| Linux | RHEL 9 / Rocky Linux 9 / AlmaLinux 9 | glibc 满足要求，适合企业稳定环境 |
+| Linux | Debian 12（Bookworm） | glibc 满足要求 |
+| Linux | SUSE Linux Enterprise 15 SP4+ | glibc 满足要求 |
+| Windows | Windows 11 x86_64（优先推荐）；Windows 10（最低） | 建议使用 64 位系统 |
+| macOS | macOS 12+ | Apple Silicon（arm64）为完整支持，Intel x86_64 为部分支持；新版 macOS 稳定版更佳 |
+
+> 注意：
+>
+> - 上述为 DuckDB 二进制的 glibc 要求，Linux 内核版本本身没有硬性高版本要求。
+
+#### 信创操作系统
+
+不在上述推荐清单中的国产信创操作系统（如麒麟、统信 UOS、openEuler、龙蜥 Anolis OS、中标麒麟、中科方德等），**只要 glibc 版本达到 2.28 及以上、CPU 架构与运行包匹配，通常都可以直接部署**，无需特殊适配。部署前可执行以下命令确认：
+
+```bash
+ldd --version | head -n 1   # 确认 glibc ≥ 2.28，例如输出 ldd (GNU libc) 2.38
+uname -m                    # 确认 CPU 架构，如 x86_64 / aarch64
+```
+
+- glibc ≥ 2.28：可直接使用官方预编译二进制及默认运行包；
+- glibc < 2.28（如麒麟 V10 SP3 默认 2.27）：需升级 glibc（注意评估系统兼容性）或从源码编译 DuckDB；
+- ARM64（aarch64）：构建时通过 `-Dslim.jar.platform=linux-arm64` 选择对应平台包，或使用默认全平台包；其他非主流架构需先确认原生库支持情况；
+- 实际业务系统若经过裁剪或定制，仍建议先在测试环境验证 JDBC / 扩展加载等依赖 DuckDB 的功能。
+
 ## 一键部署（本地单机，H2）
 
 本地体验推荐使用默认的 `dev` 配置：数据库为内嵌 H2，调度与执行合一，不需要额外安装 MySQL、Redis。
