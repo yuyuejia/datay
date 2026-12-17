@@ -107,6 +107,20 @@ class StreamJdbcInputPartitionQueryTest extends ComponentTestBase {
     }
 
     @Test
+    void quotesMysqlSchemaContainingHyphen() {
+        DatasourceInfo datasource = new DatasourceInfo();
+        datasource.setType("mysql");
+        datasource.setUrl("jdbc:mysql://127.0.0.1:3306/ry-vue");
+        component.setDatasource(datasource);
+
+        TableMeta table = new TableMeta("ry-vue", "wln_shop_orders");
+        assertEquals(
+            "SELECT * FROM `ry-vue`.wln_shop_orders",
+            component.buildQuery(table, null, new FlowFile(), null)
+        );
+    }
+
+    @Test
     void parallelBatchesDoNotCarryIncrStatus() {
         StatusCapturingInput input = new StatusCapturingInput();
         initComponent(input, "status-test", "StreamJdbcInput");

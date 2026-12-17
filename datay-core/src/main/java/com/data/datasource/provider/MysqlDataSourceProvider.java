@@ -30,9 +30,32 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
 
     private static final MysqlConverter CONVERTER = new MysqlConverter();
 
+    /** MySQL 可安全裸写的标识符字符集；含连字符等特殊字符时需要使用反引号引用。 */
+    private static final String SAFE_IDENTIFIER_PATTERN = "[A-Za-z0-9_$]+";
+
     @Override
     protected DataSourceTypeDescriptor descriptor() {
         return descriptorOf(DBType.MYSQL);
+    }
+
+    /**
+     * MySQL 数据库名/表名允许包含连字符（如 {@code ry-vue}），未加反引号会被解析成减法表达式。
+     */
+    @Override
+    public String quoteSourceTableName(String tableName) {
+        return quoteMysqlIdentifierIfNeeded(tableName);
+    }
+
+    @Override
+    public String quoteSourceSchemaName(String schemaName) {
+        return quoteMysqlIdentifierIfNeeded(schemaName);
+    }
+
+    private String quoteMysqlIdentifierIfNeeded(String identifier) {
+        if (identifier == null || identifier.isBlank() || identifier.matches(SAFE_IDENTIFIER_PATTERN)) {
+            return identifier;
+        }
+        return backtickIdentifier(identifier);
     }
 
     /**

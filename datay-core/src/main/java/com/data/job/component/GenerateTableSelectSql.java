@@ -210,16 +210,19 @@ public class GenerateTableSelectSql extends FlowComponent {
      *
      * <p>DuckLake / Polaris 等需要显式 catalog 的数据源由
      * {@link JdbcDataSourceProvider#qualifiedTableName} 生成 {@code catalog.schema.table}；
-     * 其余数据源保持原有 {@code schema.table} 形式。</p>
+     * 其余数据源由 Provider 按方言引用 schema 与表名。</p>
      */
     private String qualifiedTableName(String tableName) {
         JdbcDataSourceProvider provider = DBUtils.resolveJdbcProvider(datasource);
         // 只有需要显式 catalog 的数据源（DuckLake / Polaris / Quack）才补全 catalog 层级，
-        // 其余数据源保持原有 schema.table 形式。
+        // 其余数据源保持原有 schema.table 形式，但由 Provider 负责必要的标识符引用。
         if (provider != null && provider.targetCatalog(datasource) != null) {
             return provider.qualifiedTableName(datasource, schema, tableName);
         }
-        return schema + "." + tableName;
+        if (provider != null) {
+            return provider.qualifiedSourceTableName(datasource, schema, tableName);
+        }
+        return schema == null || schema.trim().isEmpty() ? tableName : schema + "." + tableName;
     }
 
     /**

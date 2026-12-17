@@ -177,6 +177,33 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     }
 
     /**
+     * 按源端方言引用需要保留原样或包含特殊字符的 schema 名。
+     *
+     * <p>默认原样返回；MySQL 等允许数据库名包含连字符（如 {@code ry-vue}）的数据源
+     * 由对应 Provider 覆写，在 SQL 中以反引号引用。</p>
+     *
+     * @param schemaName 源 schema / 数据库名
+     * @return 可直接拼入 SQL 的 schema 名
+     */
+    public String quoteSourceSchemaName(String schemaName) {
+        return schemaName;
+    }
+
+    /**
+     * 生成源端查询使用的限定表名，分别由数据源方言引用 schema 与表名。
+     *
+     * <p>{@link #qualifiedTableName(DatasourceInfo, String, String)} 默认复用本方法；
+     * 需要显式 catalog 或固定括号写法（如 SQL Server）的数据源可单独覆写目标端方法。</p>
+     */
+    public String qualifiedSourceTableName(DatasourceInfo info, String schema, String table) {
+        String quotedTable = quoteSourceTableName(table);
+        if (schema == null || schema.isBlank()) {
+            return quotedTable;
+        }
+        return quoteSourceSchemaName(schema) + "." + quotedTable;
+    }
+
+    /**
      * 使用当前数据源方言引用标识符，供 Provider 实现 {@link #quoteSourceTableName(String)} 时复用。
      */
     protected String quoteSourceIdentifier(String identifier) {
@@ -196,10 +223,11 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     }
 
     /**
-     * 生成 DDL / 写入使用的表名。默认 {@code schema.table}；需要带 catalog 的数据源覆写。
+     * 生成 DDL / 写入使用的限定表名。默认复用源端限定表名规则（按方言引用 schema 与表名）；
+     * 需要额外 catalog 层级或固定标识符写法（如 SQL Server 方括号）的数据源覆写。
      */
     public String qualifiedTableName(DatasourceInfo info, String schema, String table) {
-        return schema == null || schema.isBlank() ? table : schema + "." + table;
+        return qualifiedSourceTableName(info, schema, table);
     }
 
     /**

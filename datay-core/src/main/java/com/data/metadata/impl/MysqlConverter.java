@@ -496,10 +496,12 @@ public class MysqlConverter implements TypeConverter {
     public String generateTableDDL(TableMeta table) {
         boolean quoted = table.isQuoteIdentifiers();
         StringBuilder ddl = new StringBuilder("CREATE TABLE ");
-        if (table.getSchema() != null) {
-            ddl.append(table.getSchema()).append(".");
+        String schema = table.getSchema();
+        if (schema != null && !schema.isBlank()) {
+            ddl.append(quoteTableIdentifierIfNeeded(schema)).append(".");
         }
-        ddl.append(quoted ? quoteIdentifier(table.getTable()) : table.getTable().toLowerCase(Locale.ROOT)).append(" (\n");
+        String rawTableName = quoted ? table.getTable() : table.getTable().toLowerCase(Locale.ROOT);
+        ddl.append(quoted ? quoteIdentifier(rawTableName) : quoteTableIdentifierIfNeeded(rawTableName)).append(" (\n");
 
         List<String> primaryKeys = new ArrayList<>();
 
@@ -676,8 +678,23 @@ public class MysqlConverter implements TypeConverter {
     }
 
     private String qualifiedTableName(TableMeta tableMeta) {
-        String table = tableMeta.isQuoteIdentifiers() ? quoteIdentifier(tableMeta.getTable()) : tableMeta.getTable();
-        return tableMeta.getSchema() != null ? tableMeta.getSchema() + "." + table : table;
+        String table = quoteTableIdentifierIfNeeded(tableMeta.getTable());
+        if (tableMeta.isQuoteIdentifiers()) {
+            table = quoteIdentifier(tableMeta.getTable());
+        }
+        String schema = tableMeta.getSchema();
+        return schema == null || schema.isBlank() ? table : quoteTableIdentifierIfNeeded(schema) + "." + table;
+    }
+
+    /**
+     * 仅对无法安全裸写的标识符加反引号，保持既有 {@code schema.table} SQL 形式不变；
+     * 数据库名含连字符（如 {@code ry-vue}）时必须引用，否则会被 MySQL 解析成减法表达式。
+     */
+    private String quoteTableIdentifierIfNeeded(String identifier) {
+        if (identifier == null || identifier.isBlank() || identifier.matches("[A-Za-z0-9_$]+")) {
+            return identifier;
+        }
+        return quoteIdentifier(identifier);
     }
 
     @Override

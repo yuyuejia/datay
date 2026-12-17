@@ -90,6 +90,19 @@ class MysqlConverterTest {
     }
 
     @Test
+    void quotesMysqlSchemaContainingHyphenInDdlAndDml() {
+        TableMeta table = new TableMeta("wln_shop_orders");
+        table.setSchema("ry-vue");
+        table.addColumn(new ColumnMeta("id", "BIGINT"));
+
+        String ddl = converter.generateTableDDL(table);
+        assertTrue(ddl.contains("CREATE TABLE `ry-vue`.wln_shop_orders"), ddl);
+        assertTrue(converter.generateInsertSQL(table).contains("INSERT INTO `ry-vue`.wln_shop_orders"), ddl);
+        assertTrue(converter.generateReplaceSQL(table).contains("REPLACE INTO `ry-vue`.wln_shop_orders"), ddl);
+        assertTrue(converter.generateDeleteSQL(table).contains("DELETE FROM `ry-vue`.wln_shop_orders"), ddl);
+    }
+
+    @Test
     void preservesMysqlNumericDisplayWidthPrecisionAndScale() {
         ColumnMeta tinyFlag = new ColumnMeta("enabled", "TINYINT");
         tinyFlag.setLength(3);

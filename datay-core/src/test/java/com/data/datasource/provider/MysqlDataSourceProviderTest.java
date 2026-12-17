@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.data.job.DatasourceInfo;
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.TableMeta;
 import java.lang.reflect.Proxy;
@@ -27,6 +28,24 @@ class MysqlDataSourceProviderTest {
         assertTrue(tables.isEmpty());
         assertTrue(requestedTypes.contains("TABLE"), "表清单应包含普通表，实际类型: " + requestedTypes);
         assertTrue(requestedTypes.contains("VIEW"), "表清单应包含视图，实际类型: " + requestedTypes);
+    }
+
+    @Test
+    void quotesSchemaAndTableContainingHyphen() {
+        MysqlDataSourceProvider provider = new MysqlDataSourceProvider();
+
+        assertEquals("`ry-vue`.wln_shop_orders", provider.quoteSourceSchemaName("ry-vue") + ".wln_shop_orders");
+        assertEquals("`order-items`", provider.quoteSourceTableName("order-items"));
+        assertEquals(
+            "`ry-vue`.wln_shop_orders",
+            provider.qualifiedSourceTableName(new DatasourceInfo(), "ry-vue", "wln_shop_orders")
+        );
+        assertEquals(
+            "`ry-vue`.wln_shop_orders",
+            provider.qualifiedTableName(new DatasourceInfo(), "ry-vue", "wln_shop_orders")
+        );
+        // 普通标识符保持原有裸写形式，避免改变既有 SQL
+        assertEquals("demo.orders", provider.qualifiedSourceTableName(new DatasourceInfo(), "demo", "orders"));
     }
 
     @Test

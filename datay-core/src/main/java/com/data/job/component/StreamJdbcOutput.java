@@ -540,14 +540,15 @@ public class StreamJdbcOutput extends FlowComponent {
             TypeConverter converter = DatabaseConverter.getConverter(dbType);
             if (converter != null) {
                 String quotedTable = converter.quoteIdentifier(table);
+                String quotedSchema = provider == null ? schema : provider.quoteSourceSchemaName(schema);
                 String catalog = targetCatalog();
                 if (catalog != null && !catalog.isBlank()) {
                     // DuckLake / Polaris 等必须保留 catalog，否则会误操作本地 scratch 库
                     qualified = schema == null || schema.isBlank()
                         ? catalog + "." + quotedTable
-                        : catalog + "." + schema + "." + quotedTable;
+                        : catalog + "." + quotedSchema + "." + quotedTable;
                 } else {
-                    qualified = schema == null || schema.isBlank() ? quotedTable : schema + "." + quotedTable;
+                    qualified = schema == null || schema.isBlank() ? quotedTable : quotedSchema + "." + quotedTable;
                 }
             }
         }

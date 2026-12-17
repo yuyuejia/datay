@@ -388,36 +388,24 @@ public abstract class AbstractJdbcInput extends FlowComponent {
     }
 
     /**
-     * 构造带数据库方言限定的表名。
+     * 构造带数据库方言限定的源表名。
      *
      * <p>DuckLake / Polaris 等需要显式 catalog 的数据源由
      * {@link JdbcDataSourceProvider#qualifiedTableName} 生成 {@code catalog.schema.table}；
-     * 其余数据源保持原有 {@code schema.table} 形式。</p>
+     * 其余数据源由 Provider 按方言分别引用 schema 与表名，避免含连字符的数据库名
+     * （如 MySQL 的 {@code ry-vue}）被解析成减法表达式。</p>
      */
     private String qualifiedTableName(String tableSchema, String tableName) {
         JdbcDataSourceProvider provider = resolveSourceProvider();
         // 只有需要显式 catalog 的数据源（DuckLake / Polaris / Quack）才使用 Provider 的完整限定名，
-        // 其余数据源保持原有 schema.table 形式，避免改变 SQL Server 等方言的表名写法。
+        // 其余数据源保持原有 schema.table 形式，但由 Provider 负责必要的标识符引用。
         if (provider != null && provider.targetCatalog(datasource) != null) {
             return provider.qualifiedTableName(datasource, tableSchema, tableName);
         }
-        String sourceTable = quoteSourceTableName(tableName);
-        return tableSchema == null || tableSchema.trim().isEmpty() ? sourceTable : tableSchema + "." + sourceTable;
-    }
-
-    /**
-     * 按源端方言引用需要保留大小写的表名。
-     *
-     * <p>PostgreSQL / Oracle 等数据库会把未加引号的标识符折叠为统一大小写，源表若是通过
-     * 引号创建的混合大小写名称，直接拼 {@code schema.table} 会查询到另一个不存在的表。
-     * 仅对「无法安全裸写」的名称加引号，普通小写（PG）或大写（Oracle/DM）表名保持原有 SQL。</p>
-     */
-    private String quoteSourceTableName(String tableName) {
-        if (tableName == null || tableName.isBlank() || datasource == null) {
-            return tableName;
+        if (provider != null) {
+            return provider.qualifiedSourceTableName(datasource, tableSchema, tableName);
         }
-        JdbcDataSourceProvider provider = resolveSourceProvider();
-        return provider == null ? tableName : provider.quoteSourceTableName(tableName);
+        return tableSchema == null || tableSchema.trim().isEmpty() ? tableName : tableSchema + "." + tableName;
     }
 
     private String qualifyTable(TableMeta table) {
