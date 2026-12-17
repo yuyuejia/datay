@@ -11,7 +11,7 @@ OracleCDCInput 是一个基于 Oracle **日志挖掘（LogMiner / `DBMS_LOGMNR`�
 - **实时数据变更捕获**：基于 LogMiner 挖掘重做日志，秒级捕获数据变更
 - **支持多种事件类型**：`INSERT`、`UPDATE`、`DELETE`
 - **断点续传**：以已提交事务的最大 SCN 作为位点随数据流持久化，任务重启自动续采
-- **表级过滤**：支持基于表名的正则表达式过滤（不区分大小写）
+- **表选择 / 表级过滤**：支持多选表同步，不选表时默认同步 schema 下所有表；同时保留基于表名的正则过滤（不区分大小写）以兼容旧配置
 - **自动定位日志**：CDB/PDB 环境下自动发现所需日志，非 PDB 环境自动注册在线与归档日志
 - **事件合并优化**：按表与事件类型合并，减少下游写入次数
 
@@ -58,7 +58,8 @@ GRANT SELECT ON SYS.V_$DATABASE TO <采集账号>;
 
 | 参数名 | 类型 | 必填 | 描述 | 示例 |
 |--------|------|------|------|------|
-| `tableNamePattern` | String | ❌ | 表名过滤正则，为空表示采集 schema 下所有表，不区分大小写 | `"CDC_.*"` |
+| `tables` | String | ❌ | 选择同步的表，多个表名以逗号分隔；为空表示同步 schema 下所有表。非空时优先于 `tableNamePattern`；所选表不存在时任务直接失败 | `"CDC_DEMO,CUSTOMERS"` |
+| `tableNamePattern` | String | ❌ | 表名过滤正则（兼容旧配置），仅在未配置 `tables` 时生效，为空表示采集 schema 下所有表，不区分大小写 | `"CDC_.*"` |
 | `startScn` | Long | ❌ | 指定起始 SCN，为空表示从上次保存位点或当前 SCN 开始 | `2149300` |
 | `pollIntervalMs` | Long | ❌ | 日志挖掘轮询间隔（毫秒），默认 `1000` | `500` |
 | `snapshot` | Boolean | ❌ | 首次运行（无断点）时先读取历史全量数据，再启动增量同步，默认 `false` | `true` |
@@ -96,7 +97,27 @@ GRANT SELECT ON SYS.V_$DATABASE TO <采集账号>;
 }
 ```
 
-### 示例2：按表过滤 + 指定轮询间隔
+### 示例2：选择多张表 + 指定轮询间隔
+
+```json
+{
+  ".id": "oracle-cdc-input",
+  ".name": "OracleCDCInput",
+  "datasource": {
+    "url": "jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1",
+    "username": "datay",
+    "password": "datay123",
+    "dbschema": "DATAY"
+  },
+  "schema": "DATAY",
+  "tables": "CDC_DEMO,CUSTOMERS",
+  "pollIntervalMs": 1000
+}
+```
+
+> 未配置 `tables` 时才会回退到 `tableNamePattern`；两者都为空表示同步 schema 下所有表。选择组件为多选，不选择任何表即默认全部表。
+
+### 示例3：按正则过滤（兼容旧配置）
 
 ```json
 {
@@ -114,7 +135,7 @@ GRANT SELECT ON SYS.V_$DATABASE TO <采集账号>;
 }
 ```
 
-### 示例3：从指定 SCN 开始
+### 示例4：从指定 SCN 开始
 
 ```json
 {
@@ -149,7 +170,7 @@ GRANT SELECT ON SYS.V_$DATABASE TO <采集账号>;
 开启 `snapshot=true` 后，组件首次运行（无历史断点、无 `snapshotDone` 标记）会：
 
 1. 先获取当前 SCN 作为增量起点（保证快照窗口内的变更不丢）；
-2. 对 schema 下匹配 `tableNamePattern` 的表做一次性全量读取，按 `INSERT` 事件分批下发；快照读取不使用跨表单事务，单个表/分区读取完成后即释放事务；
+2. 对同步范围内的表（`tables` 选择的表，或未选择时按 `tableNamePattern` 匹配的表，均为空则整个 schema）做一次性全量读取，按 `INSERT` 事件分批下发；快照读取不使用跨表单事务，单个表/分区读取完成后即释放事务；
 3. 再从上述 SCN 启动 LogMiner 增量同步；
 4. 全量完成后写入 `snapshotDone` 状态，任务重启有断点或已完成快照时不会重复全量。
 

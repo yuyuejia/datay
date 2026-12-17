@@ -10,10 +10,15 @@ import com.data.job.FlowFile;
 import com.data.metadata.TableMeta;
 import com.data.metadata.util.DBUtils;
 
+import java.lang.reflect.Array;
 import java.sql.Connection;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -44,7 +49,12 @@ public class OracleCDCInput extends FlowComponent {
     /** 配置参数。 */
     private DatasourceInfo datasource;
     private String schemaName;
+    /** 兼容旧配置：表名过滤正则，为空表示不限制。 */
     private String tableNamePattern;
+    /** 表选择原始配置（逗号分隔字符串或数组）；非空时优先于 tableNamePattern。 */
+    private Object tables;
+    /** 解析后的表选择；非空时优先于 tableNamePattern。 */
+    private List<String> selectedTables = new ArrayList<>();
     /** 起始 SCN，为空表示从上次保存位点或当前 SCN 开始。 */
     private Long startScn;
     /** LogMiner 轮询间隔（毫秒）。 */
@@ -129,6 +139,14 @@ public class OracleCDCInput extends FlowComponent {
         try (Connection conn = DBUtils.getConnection(datasource)) {
             List<TableMeta> tables = DBUtils.getTableList(conn, schema);
             if (tables != null) {
+                if (!selectedTables.isEmpty()) {
+                    // 已选表优先：调试时使用第一张实际存在的已选表生成模拟数据
+                    for (TableMeta table : tables) {
+                        if (isSelectedTable(table.getTable())) {
+                            return DBUtils.getTableMetaData(conn, schema, table.getTable());
+                        }
+                    }
+                }
                 for (TableMeta table : tables) {
                     if (DebugMockUtils.matchesPattern(tableNamePattern, table.getTable())) {
                         return DBUtils.getTableMetaData(conn, schema, table.getTable());
@@ -170,6 +188,9 @@ public class OracleCDCInput extends FlowComponent {
             long pollInterval = (pollIntervalMs != null && pollIntervalMs > 0) ? pollIntervalMs : 1000L;
             BinlogEventHandler eventHandler = new DefaultBinlogEventHandler(this, queue);
             collector = new OracleLogMinerCollector(datasource, schema, tableNamePattern, legacyStartScn, pollInterval, eventHandler);
+            if (!selectedTables.isEmpty()) {
+                collector.setTargetTableNames(selectedTables);
+            }
             collector.setCollectDdl(Boolean.TRUE.equals(collectDdl));
             collector.setResumeFromScn(resumeFromScn);
             collector.setMaxProcessedScnByTable(maxProcessedScnByTable);
@@ -180,7 +201,7 @@ public class OracleCDCInput extends FlowComponent {
                 collector.setReconnectIntervalMs(reconnectIntervalMs);
             }
             started = true;
-            logInfo("启动 Oracle CDC 采集，schema=" + schema + "，表过滤=" + tableNamePattern);
+            logInfo("启动 Oracle CDC 采集，schema=" + schema + "，表范围=" + describeTableScope());
 
             if (Boolean.TRUE.equals(snapshot) && positionScn == null && getStatus("snapshotDone") == null) {
                 long consistentScn = collector.prepare();
@@ -305,6 +326,113 @@ public class OracleCDCInput extends FlowComponent {
 
     public void setTableNamePattern(String tableNamePattern) {
         this.tableNamePattern = tableNamePattern;
+    }
+
+    /**
+     * 表选择组件配置。
+     * <p>兼容逗号分隔字符串、字符串数组，以及 {@code [{table: "..."}]} 形式的对象数组。</p>
+     */
+    public void setTables(Object tables) {
+        this.tables = tables;
+        this.selectedTables = parseTableNames(tables);
+    }
+
+    public Object getTables() {
+        return tables;
+    }
+
+    /** 返回当前已选表快照。 */
+    List<String> getSelectedTables() {
+        return List.copyOf(selectedTables);
+    }
+
+    /**
+     * 解析表选择配置为去重后的表名列表（保留首次出现的写法）。
+     */
+    static List<String> parseTableNames(Object value) {
+        List<String> names = new ArrayList<>();
+        if (value == null) {
+            return names;
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        if (value instanceof Iterable<?> iterable) {
+            for (Object item : iterable) {
+                addTableName(names, seen, extractTableName(item));
+            }
+        } else if (value.getClass().isArray()) {
+            int length = Array.getLength(value);
+            for (int i = 0; i < length; i++) {
+                addTableName(names, seen, extractTableName(Array.get(value, i)));
+            }
+        } else {
+            for (String part : value.toString().split(",")) {
+                addTableName(names, seen, part);
+            }
+        }
+        return names;
+    }
+
+    private static String extractTableName(Object item) {
+        if (item == null) {
+            return null;
+        }
+        if (item instanceof Map<?, ?> map) {
+            for (String key : new String[] { "table", "tableName", "name", "srcTableName" }) {
+                Object value = map.get(key);
+                if (value != null && !value.toString().trim().isEmpty()) {
+                    return value.toString();
+                }
+            }
+            return null;
+        }
+        return item.toString();
+    }
+
+    private static void addTableName(List<String> names, Set<String> seen, String raw) {
+        if (raw == null) {
+            return;
+        }
+        String name = raw.trim();
+        if (name.isEmpty()) {
+            return;
+        }
+        // 兼容 SCHEMA.TABLE 与带双引号的写法，最终只保留表名
+        int dot = name.lastIndexOf('.');
+        if (dot >= 0 && dot < name.length() - 1) {
+            name = name.substring(dot + 1).trim();
+        }
+        if (name.length() >= 2 && name.startsWith("\"") && name.endsWith("\"")) {
+            name = name.substring(1, name.length() - 1).trim();
+        }
+        if (name.isEmpty()) {
+            return;
+        }
+        if (seen.add(name.toUpperCase(Locale.ROOT))) {
+            names.add(name);
+        }
+    }
+
+    private boolean isSelectedTable(String table) {
+        if (table == null || table.trim().isEmpty()) {
+            return false;
+        }
+        String name = table.trim();
+        for (String selected : selectedTables) {
+            if (selected.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String describeTableScope() {
+        if (!selectedTables.isEmpty()) {
+            return "已选表 " + selectedTables;
+        }
+        if (tableNamePattern != null && !tableNamePattern.trim().isEmpty()) {
+            return "正则 " + tableNamePattern.trim();
+        }
+        return "全部表";
     }
 
     public void setStartScn(Long startScn) {

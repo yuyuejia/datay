@@ -13,10 +13,12 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -78,6 +80,8 @@ public class OracleLogMinerCollector {
     private final DatasourceInfo datasourceInfo;
     private final String schemaName;
     private final Pattern tableNamePattern;
+    /** 显式选择的表名（大写）；非空时优先于 {@link #tableNamePattern}。 */
+    private volatile Set<String> targetTableNames;
     private final long pollIntervalMs;
     /** 安全重叠窗口长度，至少 2 秒，并覆盖两个轮询周期。 */
     private final long safetyOverlapMillis;
@@ -182,6 +186,38 @@ public class OracleLogMinerCollector {
         this.safetyOverlapMillis = Math.max(SAFETY_OVERLAP_MILLIS, twoPolls);
         this.startScn = startScn;
         this.eventHandler = eventHandler;
+    }
+
+    /**
+     * 设置显式选择的表名，非空时优先于构造参数中的 {@code tableNamePattern}。
+     */
+    public void setTargetTableNames(Collection<String> tableNames) {
+        if (tableNames == null || tableNames.isEmpty()) {
+            this.targetTableNames = null;
+            return;
+        }
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String name : tableNames) {
+            if (name == null || name.trim().isEmpty()) {
+                continue;
+            }
+            normalized.add(name.trim().toUpperCase(Locale.ROOT));
+        }
+        this.targetTableNames = normalized.isEmpty() ? null : normalized;
+    }
+
+    /**
+     * 判断表是否属于采集范围：显式选择表优先，其次回退到正则，均未配置时表示全部表。
+     */
+    boolean matchesTargetTable(String table) {
+        if (table == null) {
+            return false;
+        }
+        Set<String> explicitNames = targetTableNames;
+        if (explicitNames != null && !explicitNames.isEmpty()) {
+            return explicitNames.contains(table.toUpperCase(Locale.ROOT));
+        }
+        return tableNamePattern == null || tableNamePattern.matcher(table).matches();
     }
 
     /**
@@ -1117,26 +1153,50 @@ public class OracleLogMinerCollector {
     }
 
     /**
-     * 解析采集表范围（schema 下匹配 tableNamePattern 的表）。
+     * 解析采集表范围：显式选择的表优先，其次按 {@code tableNamePattern} 过滤，均未配置时表示全部表。
      */
     private void resolveTargetTables(Connection conn) throws SQLException {
         targetTables.clear();
+        Set<String> explicitNames = targetTableNames;
+        boolean explicitSelection = explicitNames != null && !explicitNames.isEmpty();
         List<TableMeta> tables = DBUtils.getBaseTableList(conn, schemaName);
         LinkedHashSet<String> names = new LinkedHashSet<>();
+        Set<String> matchedExplicit = new LinkedHashSet<>();
         for (TableMeta tableMeta : tables) {
             String table = tableMeta.getTable();
             if (table == null || table.trim().isEmpty()) {
                 continue;
             }
-            if (tableNamePattern == null || tableNamePattern.matcher(table).matches()) {
-                names.add(table);
+            if (!matchesTargetTable(table)) {
+                continue;
+            }
+            names.add(table);
+            if (explicitSelection) {
+                matchedExplicit.add(table.trim().toUpperCase(Locale.ROOT));
+            }
+        }
+        if (explicitSelection) {
+            List<String> missing = new ArrayList<>();
+            for (String name : explicitNames) {
+                if (!matchedExplicit.contains(name)) {
+                    missing.add(name);
+                }
+            }
+            if (!missing.isEmpty()) {
+                throw new SQLException(
+                    "未在 schema [" + schemaName + "] 中找到所选表：" + missing + "，请检查表选择配置或 schema 是否正确"
+                );
             }
         }
         for (String name : names) {
             targetTables.add(new CdcSnapshotReader.TableRef(schemaName, name));
         }
         if (targetTables.isEmpty()) {
-            throw new SQLException("未在 schema [" + schemaName + "] 中找到匹配表，请检查 tableNamePattern 配置");
+            throw new SQLException(
+                explicitSelection
+                    ? "所选表在 schema [" + schemaName + "] 下均不可用，请检查表选择配置"
+                    : "未在 schema [" + schemaName + "] 中找到匹配表，请检查 tableNamePattern 配置"
+            );
         }
     }
 
