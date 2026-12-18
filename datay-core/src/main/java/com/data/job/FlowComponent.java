@@ -103,7 +103,7 @@ public abstract class FlowComponent extends Component {
                         break;
                     } catch (Exception e) {
                         logError("组件执行失败：" + getName() + "，异常信息：" + ExceptionUtils.describe(e));
-                        e.printStackTrace();
+                        logThrowable(e);
                         // 检查点保存失败必须中止任务，不能被 FlowFile 的忽略错误标记吞掉。
                         if (e instanceof StatusStorageException storageException
                             && storageException.getReason() == StatusStorageException.Reason.WRITE_FAILED) {

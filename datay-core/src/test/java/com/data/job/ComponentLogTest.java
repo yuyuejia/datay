@@ -30,6 +30,7 @@ class ComponentLogTest {
             component.setParallelism(1);
             component.setWorkerIndex(0);
             component.logInfo("single");
+            taskLogger.flush();
 
             String content = Files.readString(logFile);
             assertTrue(content.contains("[StreamJdbcInput-YMmfYbbN-1] - [INFO] hello"), content);

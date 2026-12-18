@@ -115,6 +115,15 @@ public abstract class Component {
         log("[ERROR] " + String.join(" ", messages));
     }
 
+    /**
+     * 异步写入异常堆栈，避免直接 printStackTrace 同步写 stderr 阻塞任务执行/取消链路。
+     */
+    protected void logThrowable(Throwable throwable) {
+        if (this.taskLogger != null) {
+            this.taskLogger.writeThrowable(throwable);
+        }
+    }
+
     public ExecutionContext getContext() {
         return context;
     }
