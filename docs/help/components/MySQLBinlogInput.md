@@ -9,7 +9,7 @@ MySQLBinlogInput 是一个基于MySQL二进制日志（Binlog）的数据输入�
 -  **实时数据变更捕获**: 实时监控MySQL数据库的数据变更
 -  **支持多种事件类型**: 支持INSERT、UPDATE、DELETE、DDL等事件
 -  **断点续传**: 只在事务提交（XID）或 DDL 之后记录安全位点，避免从事务中间恢复导致缺少 TABLE_MAP
--  **表选择与过滤**: 支持多选表进行同步，也保留基于数据库名和表名的正则表达式过滤
+-  **表级过滤**: 支持基于数据库名和表名的正则表达式过滤
 -  **事件合并优化**: 支持相邻相同类型事件的合并处理，提升性能
 
 ## 配置参数
@@ -27,8 +27,7 @@ MySQLBinlogInput 是一个基于MySQL二进制日志（Binlog）的数据输入�
 | `binlogFile` | String | ❌ | 指定从哪个Binlog文件开始采集 | `"mysql-bin.000001"` |
 | `binlogPosition` | Long | ❌ | 指定从Binlog文件的哪个位置开始采集 | `12345` |
 | `databaseNamePattern` | String | ❌ | 数据库名过滤正则表达式 | `"test_.*"` |
-| `tables` | String / Array | ❌ | 多选表配置，逗号分隔字符串或数组；非空时优先于 `tableNamePattern`，为空表示同步库下所有表 | `"user_info,order_main"` |
-| `tableNamePattern` | String | ❌ | 表名过滤正则表达式（兼容旧配置，未选择表时生效） | `"user.*"` |
+| `tableNamePattern` | String | ❌ | 表名过滤正则表达式 | `"user.*"` |
 | `serverId` | Long | ❌ | 伪装从库的 server-id，默认 `1000`，多个任务连接同一实例时需保证唯一 | `1001` |
 | `snapshot` | Boolean | ❌ | 首次运行（无断点）时先读取历史全量数据，再启动增量同步，默认 `false` | `true` |
 | `snapshotFetchSize` | Integer | ❌ | 快照分批大小，默认 `10000` | `5000` |
@@ -36,9 +35,7 @@ MySQLBinlogInput 是一个基于MySQL二进制日志（Binlog）的数据输入�
 | `reconnectMaxAttempts` | Integer | ❌ | 连续重连失败的最大次数，超过后任务失败，默认 `5`；`0` 表示不重连 | `5` |
 | `reconnectIntervalMs` | Long | ❌ | 两次重连之间的等待时间（毫秒），默认 `3000` | `3000` |
 
-> 开启 `snapshot` 后，快照读取范围与增量同步范围一致：库由 `databaseNamePattern` 控制（为空回退数据源 schema），表优先由 `tables` 控制，未选择表时回退到 `tableNamePattern`，两者都为空表示同步库下所有表；范围外的表不会被读取。
-
-> `tables` 中显式选择的表不存在时，任务会在启动阶段直接失败并列出缺失表名，不会静默跳过。
+> 开启 `snapshot` 后，快照读取范围与增量同步范围一致：库由 `databaseNamePattern` 控制（为空回退数据源 schema），表由 `tableNamePattern` 控制；范围外的表不会被读取。
 
 > DDL 的库过滤优先使用 SQL 中显式限定的库名，未限定时才回退到 `USE` 指定的默认库。例如 `USE hk_test; ALTER TABLE hk_dba.t ...` 会按 `hk_dba` 判断是否匹配 `databaseNamePattern`。
 
@@ -115,22 +112,9 @@ MySQLBinlogInput 使用标准的 DatasourceInfo 对象配置MySQL数据源连接
     "dbschema": "production"
   },
   "databaseNamePattern": "prod_.*",
-  "tables": "user_info,order_main"
-}
-```
-
-### 示例4: 旧配置兼容（表名正则）
-
-```json
-{
-  ".id": "mysql-binlog-input",
-  ".name": "MySQLBinlogInput",
-  "databaseNamePattern": "production",
   "tableNamePattern": "user_.*|order_.*"
 }
 ```
-
-> 同时配置 `tables` 和 `tableNamePattern` 时，以 `tables` 为准。
 
 ## 工作原理
 

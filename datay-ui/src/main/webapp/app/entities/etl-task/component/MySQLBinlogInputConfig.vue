@@ -5,24 +5,10 @@
       <el-form-item label="数据源">
         <DataSourceSelector
           data-source-type="MYSQL"
-          :datasource-id="formData.sourceId"
+          :datasourceId="formData.sourceId"
           :schema="formData.schema"
           @selected="handleDataSourceSelected"
         />
-      </el-form-item>
-
-      <!-- 表选择（多选，不选默认全部） -->
-      <el-form-item label="选择表">
-        <DataSourceTableSelector
-          :key="tableSelectorKey"
-          :data-source-id="formData.sourceId"
-          :schema="formData.schema"
-          :selected-table="null"
-          :selected-tables="formData.tables"
-          :multiple="true"
-          @selected="handleTablesSelected"
-        />
-        <small class="form-text text-muted"> 可选择多张表进行同步；不选择任何表时，默认同步该库下的所有表 </small>
       </el-form-item>
 
       <!-- 数据库过滤模式 -->
@@ -36,6 +22,17 @@
         <small class="form-text text-muted">
           使用正则表达式过滤数据库，为空表示采集所有数据库。例如：test_db.* 表示采集test_db开头的所有数据库
         </small>
+      </el-form-item>
+
+      <!-- 表过滤模式 -->
+      <el-form-item label="表过滤模式">
+        <el-input
+          id="tableNamePattern"
+          name="tableNamePattern"
+          v-model="formData.tableNamePattern"
+          placeholder="例如：user_.* 或 ^order.*"
+        />
+        <small class="form-text text-muted"> 使用正则表达式过滤表，为空表示采集所有表。例如：user_.* 表示采集user_开头的所有表 </small>
       </el-form-item>
 
       <!-- 从库 server-id -->
@@ -72,19 +69,6 @@
 
       <el-collapse>
         <el-collapse-item title="高级配置" name="advanced">
-          <!-- 表名过滤正则（兼容旧配置） -->
-          <el-form-item label="表名过滤正则（兼容旧配置）">
-            <el-input
-              id="tableNamePattern"
-              name="tableNamePattern"
-              v-model="formData.tableNamePattern"
-              placeholder="例如：user_.* 或 ^order.*"
-            />
-            <small class="form-text text-muted">
-              用于兼容旧配置：未选择表时按正则过滤表名，为空表示同步库下所有表；已选择表时本项不生效
-            </small>
-          </el-form-item>
-
           <!-- Binlog文件位置 -->
           <el-form-item label="Binlog文件">
             <el-input id="binlogFile" name="binlogFile" v-model="formData.binlogFile" placeholder="例如：mysql-bin.000001" />
@@ -155,38 +139,91 @@
 </template>
 
 <script setup>
-import { computed, reactive } from 'vue';
+import { ref, reactive } from 'vue';
 import { defineProps, defineEmits } from 'vue';
 import { ElMessage } from 'element-plus';
 import DataSourceSelector from '@/components/DataSourceSelector.vue';
-import DataSourceTableSelector from '@/components/DataSourceTableSelector.vue';
 
 const props = defineProps({
-  node: { type: Object, default: undefined },
+  node: Object,
 });
 
 const emits = defineEmits(['save']);
 
-// 解析已保存的表选择（后端以逗号分隔字符串存储）
-const initTables = () => {
-  const raw = props.node?.data?.config?.tables;
-  if (Array.isArray(raw)) {
-    return raw.map(item => (typeof item === 'string' ? { table: item } : item)).filter(item => item?.table);
-  }
-  if (typeof raw === 'string' && raw.trim()) {
-    return raw
-      .split(',')
-      .map(name => name.trim())
-      .filter(Boolean)
-      .map(name => ({ table: name }));
-  }
-  return [];
-};
+// 配置项定义
+const configItems = [
+  {
+    key: 'sourceId',
+    label: '数据源',
+    defaultValue: '',
+    required: true,
+    description: '选择MySQL数据源作为Binlog采集源',
+    show: true,
+    controlType: 'SELECTDATASOURCE',
+    parameterType: 'LONG',
+  },
+  {
+    key: 'databaseNamePattern',
+    label: '数据库过滤模式',
+    defaultValue: '',
+    required: false,
+    description: '使用正则表达式过滤数据库，为空表示采集所有数据库',
+    show: true,
+    maxLength: 200,
+    controlType: 'TEXT',
+    parameterType: 'STRING',
+  },
+  {
+    key: 'tableNamePattern',
+    label: '表过滤模式',
+    defaultValue: '',
+    required: false,
+    description: '使用正则表达式过滤表，为空表示采集所有表',
+    show: true,
+    maxLength: 200,
+    controlType: 'TEXT',
+    parameterType: 'STRING',
+  },
+  {
+    key: 'serverId',
+    label: 'server-id',
+    defaultValue: 1000,
+    required: false,
+    description: '伪装成从库的唯一标识，默认 1000，需确保与其它从库不冲突',
+    show: true,
+    minValue: 1,
+    maxValue: 4294967295,
+    controlType: 'INPUTNUMBER',
+    parameterType: 'LONG',
+  },
+  {
+    key: 'binlogFile',
+    label: 'Binlog文件',
+    defaultValue: '',
+    required: false,
+    description: '指定从哪个Binlog文件开始采集，为空表示从当前位置开始',
+    show: true,
+    maxLength: 100,
+    controlType: 'TEXT',
+    parameterType: 'STRING',
+  },
+  {
+    key: 'binlogPosition',
+    label: 'Binlog位置',
+    defaultValue: '',
+    required: false,
+    description: '指定从Binlog文件的哪个位置开始采集',
+    show: true,
+    minValue: 0,
+    controlType: 'INPUTNUMBER',
+    parameterType: 'LONG',
+  },
+];
 
+const formRef = ref(null);
 const formData = reactive({
   sourceId: props.node?.data?.config?.sourceId || '',
   schema: props.node?.data?.config?.schema || '',
-  tables: initTables(),
   databaseNamePattern: props.node?.data?.config?.databaseNamePattern || '',
   tableNamePattern: props.node?.data?.config?.tableNamePattern || '',
   serverId: props.node?.data?.config?.serverId || 1000,
@@ -200,18 +237,10 @@ const formData = reactive({
   reconnectIntervalMs: props.node?.data?.config?.reconnectIntervalMs ?? 3000,
 });
 
-// 表选择变化时重新挂载选择器，保证弹窗勾选状态与已选表一致
-const tableSelectorKey = computed(() => formData.tables.map(item => item.table).join(','));
-
 // 处理数据源选择事件
 const handleDataSourceSelected = selectedData => {
   formData.sourceId = selectedData.dataSourceId;
   formData.schema = selectedData.schema;
-  formData.tables = []; // 切换数据源时清空已选表
-};
-
-const handleTablesSelected = selection => {
-  formData.tables = (Array.isArray(selection) ? selection : []).filter(item => item?.table);
 };
 
 const saveConfig = async () => {
@@ -227,10 +256,7 @@ const saveConfig = async () => {
     return;
   }
 
-  emits('save', {
-    ...formData,
-    tables: formData.tables.map(item => item.table).join(','),
-  });
+  emits('save', formData);
 };
 
 defineExpose({ saveConfig });

@@ -14,11 +14,8 @@ import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,14 +43,7 @@ public class MySQLBinlogInput extends FlowComponent {
     private String binlogFile; // 指定从哪个Binlog文件开始采集（可选）
     private Long binlogPosition; // 指定从哪个位置开始采集（可选）
     private String databaseNamePattern;
-    /** 兼容旧配置：表名过滤正则，为空表示不限制。 */
     private String tableNamePattern;
-    /** 表选择原始配置（逗号分隔字符串或数组）；非空时优先于 tableNamePattern。 */
-    private Object tables;
-    /** 解析后的表选择；非空时优先于 tableNamePattern。 */
-    private List<String> selectedTables = new ArrayList<>();
-    /** 归一化后的表选择（大写），用于事件过滤。 */
-    private Set<String> selectedTableKeys = Collections.emptySet();
     /** 伪装成从库的 server-id，默认 1000，多个任务连接同一实例时需保证唯一。 */
     private Long serverId;
 
@@ -143,19 +133,9 @@ public class MySQLBinlogInput extends FlowComponent {
         try (Connection conn = DBUtils.getConnection(datasource.getUrl(), datasource.getUsername(), datasource.getPassword())) {
             List<TableMeta> tables = DBUtils.getTableList(conn, schema);
             if (tables != null) {
-                if (!selectedTables.isEmpty()) {
-                    // 已选表优先：调试时使用第一张实际存在的已选表生成模拟数据
-                    for (TableMeta table : tables) {
-                        if (isSelectedTable(table.getTable())) {
-                            return DBUtils.getTableMetaData(conn, schema, table.getTable());
-                        }
-                    }
-                }
-                if (selectedTables.isEmpty()) {
-                    for (TableMeta table : tables) {
-                        if (DebugMockUtils.matchesPattern(tableNamePattern, table.getTable())) {
-                            return DBUtils.getTableMetaData(conn, schema, table.getTable());
-                        }
+                for (TableMeta table : tables) {
+                    if (DebugMockUtils.matchesPattern(tableNamePattern, table.getTable())) {
+                        return DBUtils.getTableMetaData(conn, schema, table.getTable());
                     }
                 }
                 if (!tables.isEmpty()) {
@@ -173,11 +153,6 @@ public class MySQLBinlogInput extends FlowComponent {
      */
     private void startBinlogCollector() {
         try {
-            // 显式选表时先校验表是否存在，避免启动后才发现配置错误
-            if (!selectedTables.isEmpty()) {
-                validateSelectedTables();
-            }
-
             // 创建事件处理器
             BinlogEventHandler eventHandler = new DefaultBinlogEventHandler(
                 this,
@@ -200,15 +175,9 @@ public class MySQLBinlogInput extends FlowComponent {
             if (databaseNamePattern != null && !databaseNamePattern.isEmpty()) {
                 collector.setDatabaseNamePattern(Pattern.compile(databaseNamePattern));
             }
-            if (selectedTables.isEmpty() && tableNamePattern != null && !tableNamePattern.isEmpty()) {
+            if (tableNamePattern != null && !tableNamePattern.isEmpty()) {
                 collector.setTableNamePattern(Pattern.compile(tableNamePattern));
             }
-            if (!selectedTables.isEmpty()) {
-                collector.setTargetTableNames(selectedTables);
-            }
-            logInfo(
-                "启动 Binlog 采集，数据库范围=" + describeDatabaseScope() + "，表范围=" + describeTableScope()
-            );
 
             // 如果指定了起始位置，则从指定位置开始采集
             Object binlogFileStatus = getStatus("binlogFile");
@@ -286,94 +255,33 @@ public class MySQLBinlogInput extends FlowComponent {
 
     /**
      * 解析快照读取的表范围，与 CDC 增量同步范围保持一致：
-     * 库由 {@code databaseNamePattern} 控制（为空回退到数据源 schema），
-     * 表优先使用显式选择（{@code tables}），未选择时回退到 {@code tableNamePattern}。
+     * 库由 {@code databaseNamePattern} 控制（为空回退到数据源 schema），表由 {@code tableNamePattern} 控制。
      */
     private List<CdcSnapshotReader.TableRef> resolveSnapshotTables() throws Exception {
         List<String> databases = resolveSnapshotDatabases();
-        boolean explicitSelection = !selectedTables.isEmpty();
-        Pattern tablePattern = (!explicitSelection && tableNamePattern != null && !tableNamePattern.trim().isEmpty())
+        Pattern tablePattern = (tableNamePattern != null && !tableNamePattern.trim().isEmpty())
             ? Pattern.compile(tableNamePattern)
             : null;
 
         List<CdcSnapshotReader.TableRef> tables = new ArrayList<>();
-        Set<String> matchedExplicit = new LinkedHashSet<>();
         try (Connection conn = DBUtils.getConnection(datasource)) {
             for (String database : databases) {
-                if (database == null || database.trim().isEmpty()) {
-                    continue;
-                }
                 for (TableMeta tableMeta : DBUtils.getBaseTableList(conn, database)) {
                     String table = tableMeta.getTable();
                     if (table == null || table.trim().isEmpty()) {
                         continue;
                     }
-                    if (explicitSelection) {
-                        if (!isSelectedTable(table)) {
-                            continue;
-                        }
-                        matchedExplicit.add(table.trim().toUpperCase(Locale.ROOT));
-                    } else if (tablePattern != null && !tablePattern.matcher(table).matches()) {
+                    if (tablePattern != null && !tablePattern.matcher(table).matches()) {
                         continue;
                     }
                     tables.add(new CdcSnapshotReader.TableRef(database, table));
                 }
             }
         }
-        if (explicitSelection) {
-            List<String> missing = missingSelectedTables(matchedExplicit);
-            if (!missing.isEmpty()) {
-                throw new RuntimeException(
-                    "未在数据库 " + databases + " 中找到所选表：" + missing + "，请检查表选择配置或数据库是否正确"
-                );
-            }
-        }
         if (tables.isEmpty()) {
-            throw new RuntimeException(
-                "未找到匹配的表，无法读取历史全量数据，请检查 databaseNamePattern / tableNamePattern / tables"
-            );
+            throw new RuntimeException("未找到匹配的表，无法读取历史全量数据，请检查 databaseNamePattern / tableNamePattern");
         }
         return tables;
-    }
-
-    /**
-     * 启动前校验显式选择的表是否存在，避免采集已启动后才发现配置错误。
-     */
-    private void validateSelectedTables() throws Exception {
-        List<String> databases = resolveSnapshotDatabases();
-        Set<String> found = new LinkedHashSet<>();
-        try (Connection conn = DBUtils.getConnection(datasource)) {
-            for (String database : databases) {
-                if (database == null || database.trim().isEmpty()) {
-                    continue;
-                }
-                for (TableMeta tableMeta : DBUtils.getBaseTableList(conn, database)) {
-                    String table = tableMeta.getTable();
-                    if (table != null && isSelectedTable(table)) {
-                        found.add(table.trim().toUpperCase(Locale.ROOT));
-                    }
-                }
-            }
-        }
-        List<String> missing = missingSelectedTables(found);
-        if (!missing.isEmpty()) {
-            throw new RuntimeException(
-                "未在数据库 " + databases + " 中找到所选表：" + missing + "，请检查表选择配置或数据库是否正确"
-            );
-        }
-    }
-
-    private List<String> missingSelectedTables(Set<String> found) {
-        List<String> missing = new ArrayList<>();
-        for (String selected : selectedTables) {
-            if (selected == null || selected.trim().isEmpty()) {
-                continue;
-            }
-            if (!found.contains(selected.trim().toUpperCase(Locale.ROOT))) {
-                missing.add(selected);
-            }
-        }
-        return missing;
     }
 
     /**
@@ -455,55 +363,6 @@ public class MySQLBinlogInput extends FlowComponent {
 
     public void setTableNamePattern(String tableNamePattern) {
         this.tableNamePattern = tableNamePattern;
-    }
-
-    /**
-     * 表选择组件配置。
-     * <p>兼容逗号分隔字符串、字符串数组，以及 {@code [{table: "..."}]} 形式的对象数组。</p>
-     */
-    public void setTables(Object tables) {
-        this.tables = tables;
-        this.selectedTables = CdcTableSelection.parseTableNames(tables);
-        Set<String> keys = CdcTableSelection.normalize(selectedTables);
-        this.selectedTableKeys = keys == null ? Collections.emptySet() : keys;
-    }
-
-    public Object getTables() {
-        return tables;
-    }
-
-    /** 返回当前已选表快照。 */
-    List<String> getSelectedTables() {
-        return List.copyOf(selectedTables);
-    }
-
-    /**
-     * 解析表选择配置为去重后的表名列表（保留首次出现的写法）。
-     */
-    static List<String> parseTableNames(Object value) {
-        return CdcTableSelection.parseTableNames(value);
-    }
-
-    private boolean isSelectedTable(String table) {
-        return CdcTableSelection.contains(selectedTableKeys, table);
-    }
-
-    private String describeDatabaseScope() {
-        if (databaseNamePattern != null && !databaseNamePattern.trim().isEmpty()) {
-            return databaseNamePattern.trim();
-        }
-        String schema = resolveSnapshotSchema();
-        return (schema == null || schema.trim().isEmpty()) ? "数据源默认库" : schema;
-    }
-
-    private String describeTableScope() {
-        if (!selectedTables.isEmpty()) {
-            return "已选表 " + selectedTables;
-        }
-        if (tableNamePattern != null && !tableNamePattern.trim().isEmpty()) {
-            return "正则 " + tableNamePattern.trim();
-        }
-        return "全部表";
     }
 
     public void setServerId(Long serverId) {

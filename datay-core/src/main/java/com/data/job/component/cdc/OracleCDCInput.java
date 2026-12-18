@@ -10,11 +10,15 @@ import com.data.job.FlowFile;
 import com.data.metadata.TableMeta;
 import com.data.metadata.util.DBUtils;
 
+import java.lang.reflect.Array;
 import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -330,7 +334,7 @@ public class OracleCDCInput extends FlowComponent {
      */
     public void setTables(Object tables) {
         this.tables = tables;
-        this.selectedTables = CdcTableSelection.parseTableNames(tables);
+        this.selectedTables = parseTableNames(tables);
     }
 
     public Object getTables() {
@@ -346,7 +350,66 @@ public class OracleCDCInput extends FlowComponent {
      * 解析表选择配置为去重后的表名列表（保留首次出现的写法）。
      */
     static List<String> parseTableNames(Object value) {
-        return CdcTableSelection.parseTableNames(value);
+        List<String> names = new ArrayList<>();
+        if (value == null) {
+            return names;
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        if (value instanceof Iterable<?> iterable) {
+            for (Object item : iterable) {
+                addTableName(names, seen, extractTableName(item));
+            }
+        } else if (value.getClass().isArray()) {
+            int length = Array.getLength(value);
+            for (int i = 0; i < length; i++) {
+                addTableName(names, seen, extractTableName(Array.get(value, i)));
+            }
+        } else {
+            for (String part : value.toString().split(",")) {
+                addTableName(names, seen, part);
+            }
+        }
+        return names;
+    }
+
+    private static String extractTableName(Object item) {
+        if (item == null) {
+            return null;
+        }
+        if (item instanceof Map<?, ?> map) {
+            for (String key : new String[] { "table", "tableName", "name", "srcTableName" }) {
+                Object value = map.get(key);
+                if (value != null && !value.toString().trim().isEmpty()) {
+                    return value.toString();
+                }
+            }
+            return null;
+        }
+        return item.toString();
+    }
+
+    private static void addTableName(List<String> names, Set<String> seen, String raw) {
+        if (raw == null) {
+            return;
+        }
+        String name = raw.trim();
+        if (name.isEmpty()) {
+            return;
+        }
+        // 兼容 SCHEMA.TABLE 与带双引号的写法，最终只保留表名
+        int dot = name.lastIndexOf('.');
+        if (dot >= 0 && dot < name.length() - 1) {
+            name = name.substring(dot + 1).trim();
+        }
+        if (name.length() >= 2 && name.startsWith("\"") && name.endsWith("\"")) {
+            name = name.substring(1, name.length() - 1).trim();
+        }
+        if (name.isEmpty()) {
+            return;
+        }
+        if (seen.add(name.toUpperCase(Locale.ROOT))) {
+            names.add(name);
+        }
     }
 
     private boolean isSelectedTable(String table) {
