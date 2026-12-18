@@ -118,7 +118,7 @@ public class DBUtilsTest {
         TableMeta oracleTable = new TableMeta(
             "EMPLOYEE",
             List.of(
-                new ColumnMeta("ID", "NUMBER", 38, 0, 0), // 整数类型
+                new ColumnMeta("ID", "NUMBER", 0, 38, 0), // 整数类型
                 new ColumnMeta("NAME", "VARCHAR2", 255, 0, 0), // 变长字符串
                 new ColumnMeta("GENDER", "CHAR", 1, 0, 0), // 定长字符串
                 new ColumnMeta("SALARY", "NUMBER", 15, 13, 2), // 高精度小数

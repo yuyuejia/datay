@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -22,6 +23,17 @@ public class MysqlConverter implements TypeConverter {
 
     /** MySQL VARCHAR/CHAR 的常用长度上限；超过该值按 LONGTEXT/LONGBLOB 处理。 */
     private static final int MYSQL_VARCHAR_MAX_LENGTH = 16383;
+
+    /** MySQL 可安全用于 DDL 的字符集/排序规则标识符。 */
+    private static final Pattern MYSQL_CHARSET_IDENTIFIER = Pattern.compile("[A-Za-z0-9_]+");
+
+    /** 零日期/零日期时间默认值（含小数秒），用于在 NO_ZERO_DATE 下归一化。 */
+    private static final Pattern ZERO_TEMPORAL_DEFAULT = Pattern.compile(
+        "(?i)^(\\d{4})-(\\d{2})-(\\d{2})(?:[ T](\\d{2}):(\\d{2}):(\\d{2})(?:\\.\\d+)?)?$"
+    );
+
+    /** MySQL 可生成的索引类型；COLUMNAR/SE_SPECIFIC 等专用索引不参与目标建表。 */
+    private static final Set<String> SUPPORTED_INDEX_TYPES = Set.of("BTREE", "FULLTEXT", "SPATIAL", "HASH", "RTREE");
 
     /** information_schema.COLUMNS.COLUMN_TYPE 中的数值类型定义（可带显示宽度/精度和小数位）。 */
     private static final Pattern MYSQL_NUMERIC_TYPE_DEFINITION = Pattern.compile(
@@ -185,7 +197,46 @@ public class MysqlConverter implements TypeConverter {
                 }
             }
         }
+        enrichCharacterSets(connection, schema, table, tableMeta);
         enrichDefaultDefinitions(connection, schema, table, tableMeta);
+    }
+
+    /**
+     * 读取源 MySQL 列的字符集/排序规则。目标库默认字符集可能不同（如源库 utf8、
+     * 目标库 utf8mb4），丢失字符集会使索引 key 长度按 4 字节/字符计算并超过 3072 字节。
+     */
+    private void enrichCharacterSets(Connection connection, String schema, String table, TableMeta tableMeta) {
+        String sql =
+            "SELECT COLUMN_NAME, CHARACTER_SET_NAME, COLLATION_NAME FROM information_schema.COLUMNS " +
+            "WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?";
+        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
+            stmt.setString(1, schema);
+            stmt.setString(2, table);
+            try (ResultSet rs = stmt.executeQuery()) {
+                HashMap<String, String[]> charsets = new HashMap<>();
+                while (rs.next()) {
+                    String characterSet = rs.getString(2);
+                    String collation = rs.getString(3);
+                    if (characterSet != null || collation != null) {
+                        charsets.put(rs.getString(1), new String[] { characterSet, collation });
+                    }
+                }
+                for (ColumnMeta column : tableMeta.columns()) {
+                    String[] charset = charsets.get(column.getName());
+                    if (charset == null) {
+                        continue;
+                    }
+                    if (charset[0] != null && !charset[0].isBlank()) {
+                        column.setCharacterSet(charset[0].trim());
+                    }
+                    if (charset[1] != null && !charset[1].isBlank()) {
+                        column.setCollation(charset[1].trim());
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            // 兼容不提供 CHARACTER_SET_NAME/COLLATION_NAME 的 MySQL 协议数据源（如部分 Doris 版本）
+        }
     }
 
     private void enrichDefaultDefinitions(Connection connection, String schema, String table, TableMeta tableMeta)
@@ -461,6 +512,8 @@ public class MysqlConverter implements TypeConverter {
         column.setExtra(columnMeta.getExtra());
         column.setTypeDefinition(columnMeta.getTypeDefinition());
         column.setDefaultDefinition(columnMeta.getDefaultDefinition());
+        column.setCharacterSet(columnMeta.getCharacterSet());
+        column.setCollation(columnMeta.getCollation());
         return column;
     }
 
@@ -535,10 +588,13 @@ public class MysqlConverter implements TypeConverter {
                 continue;
             }
             String indexType = index.getType() == null ? "" : index.getType().trim().toUpperCase(Locale.ROOT);
+            if (!isSupportedIndexType(indexType)) {
+                continue;
+            }
             StringBuilder indexDdl;
             if ("FULLTEXT".equals(indexType)) {
                 indexDdl = new StringBuilder("FULLTEXT KEY ");
-            } else if ("SPATIAL".equals(indexType)) {
+            } else if ("SPATIAL".equals(indexType) || "RTREE".equals(indexType)) {
                 indexDdl = new StringBuilder("SPATIAL KEY ");
             } else {
                 indexDdl = new StringBuilder(index.isUnique() ? "UNIQUE KEY " : "KEY ");
@@ -743,20 +799,37 @@ public class MysqlConverter implements TypeConverter {
             // 其他类型不添加长度（如TEXT/BLOB等）
             sb.append(column.getType());
         }
-        // 非空约束
-        if (!column.isNullable()) {
-            sb.append(" NOT NULL");
-        } else if ("TIMESTAMP".equals(typeUpper)) {
-            // MySQL 在 explicit_defaults_for_timestamp=OFF 时，未显式声明 NULL 的
-            // TIMESTAMP 会隐式变成 NOT NULL，导致 "DEFAULT NULL" 建表报
-            // Invalid default value。可空 TIMESTAMP 必须显式输出 NULL。
-            sb.append(" NULL");
+        if (supportsCharacterSet(typeUpper)) {
+            // 保留 MySQL 源列字符集/排序规则，避免目标默认 utf8mb4 扩大索引 key 长度
+            String characterSet = safeCharsetIdentifier(column.getCharacterSet());
+            if (characterSet != null) {
+                sb.append(" CHARACTER SET ").append(characterSet);
+            }
+            String collation = safeCharsetIdentifier(column.getCollation());
+            if (collation != null) {
+                sb.append(" COLLATE ").append(collation);
+            }
         }
         // 默认值：优先使用 SHOW CREATE TABLE 中可直接执行的原始表达式，
         // 回退到按 COLUMN_DEF 还原（跨库来源时没有原始表达式）。
         String defaultClause = column.getDefaultDefinition();
         if (defaultClause == null) {
             defaultClause = formatDefaultValue(column);
+        }
+        // 目标 MySQL 8.4 启用 NO_ZERO_DATE/NO_ZERO_IN_DATE，零日期默认值改为
+        // 可空 DEFAULT NULL，保证源库零日期数据以 NULL 写入时不违反非空约束。
+        boolean zeroDateDefault = isTemporalType(typeUpper) && isZeroDateDefault(defaultClause);
+        if (zeroDateDefault) {
+            defaultClause = "NULL";
+        }
+        // 非空约束
+        if (!column.isNullable() && !zeroDateDefault) {
+            sb.append(" NOT NULL");
+        } else if ("TIMESTAMP".equals(typeUpper)) {
+            // MySQL 在 explicit_defaults_for_timestamp=OFF 时，未显式声明 NULL 的
+            // TIMESTAMP 会隐式变成 NOT NULL，导致 "DEFAULT NULL" 建表报
+            // Invalid default value。可空 TIMESTAMP 必须显式输出 NULL。
+            sb.append(" NULL");
         }
         if (defaultClause != null) {
             sb.append(" DEFAULT ").append(defaultClause);
@@ -772,6 +845,59 @@ public class MysqlConverter implements TypeConverter {
         }
 
         return String.format("`%s` %s", column.getName() == null ? "" : column.getName().replace("`", "``"), sb.toString());
+    }
+
+    private static boolean isSupportedIndexType(String indexType) {
+        if (indexType == null || indexType.isBlank()) {
+            // 通用 JDBC 元数据未携带索引类型时保留既有普通 KEY 行为
+            return true;
+        }
+        return SUPPORTED_INDEX_TYPES.contains(indexType.trim().toUpperCase(Locale.ROOT));
+    }
+
+    private static boolean supportsCharacterSet(String typeUpper) {
+        return (
+            "CHAR".equals(typeUpper) ||
+            "VARCHAR".equals(typeUpper) ||
+            "ENUM".equals(typeUpper) ||
+            "SET".equals(typeUpper) ||
+            typeUpper.endsWith("TEXT")
+        );
+    }
+
+    private static String safeCharsetIdentifier(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty() || !MYSQL_CHARSET_IDENTIFIER.matcher(trimmed).matches()) {
+            return null;
+        }
+        return trimmed;
+    }
+
+    /**
+     * 判断默认值是否为 MySQL 零日期（如 {@code '0000-00-00 00:00:00'}）或含零月/零日。
+     */
+    private static boolean isZeroDateDefault(String clause) {
+        if (clause == null) {
+            return false;
+        }
+        String value = clause.trim();
+        while (value.startsWith("(") && value.endsWith(")") && value.length() >= 2) {
+            value = value.substring(1, value.length() - 1).trim();
+        }
+        if (value.length() >= 2 && value.startsWith("'") && value.endsWith("'")) {
+            value = value.substring(1, value.length() - 1).trim();
+        }
+        Matcher matcher = ZERO_TEMPORAL_DEFAULT.matcher(value);
+        if (!matcher.matches()) {
+            return false;
+        }
+        int year = Integer.parseInt(matcher.group(1));
+        int month = Integer.parseInt(matcher.group(2));
+        int day = Integer.parseInt(matcher.group(3));
+        return year == 0 || month == 0 || day == 0;
     }
 
     /**

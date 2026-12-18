@@ -60,6 +60,7 @@ class StreamJdbcOutputDdlFailureTest {
                 "DDL 执行失败应抛出异常"
             );
             assertInstanceOf(SQLException.class, exception.getCause());
+            taskLogger.flush();
 
             String content = Files.readString(logFile);
             assertTrue(content.contains("执行DDL失败"), "日志应包含 DDL 失败标记：" + content);
@@ -117,6 +118,7 @@ class StreamJdbcOutputDdlFailureTest {
             // 开启 ignoreError 后，任何操作失败都忽略，任务继续运行
             output.setIgnoreError(true);
             output.execute(flowFile);
+            taskLogger.flush();
 
             String content = Files.readString(logFile);
             assertTrue(content.contains("已忽略并继续运行"), "开启 ignoreError 后日志应明确标记: " + content);

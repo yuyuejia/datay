@@ -46,6 +46,7 @@ class AbstractJdbcInputTableCacheTest {
 
             assertEquals(List.of("table_a", "table_b"), first);
             assertEquals(first, second);
+            taskLogger.flush();
 
             String content = Files.readString(logFile);
             int occurrences = countOccurrences(content, "获取schema main 下的所有表");

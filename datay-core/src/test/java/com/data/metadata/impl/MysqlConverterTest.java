@@ -1,6 +1,7 @@
 package com.data.metadata.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.data.metadata.ColumnMeta;
@@ -206,5 +207,77 @@ class MysqlConverterTest {
         String ddl = converter.generateTableDDL(table);
         assertTrue(ddl.contains("KEY `idx_int` (`c_int`)"), ddl);
         assertTrue(ddl.contains("UNIQUE KEY `uk_varchar` (`c_varchar`)"), ddl);
+    }
+
+    @Test
+    void filtersNonStandardColumnarIndexes() {
+        TableMeta table = new TableMeta("t_columnar");
+        table.addColumn(new ColumnMeta("c_int", "INT"));
+        table.addColumn(new ColumnMeta("c_text", "TEXT"));
+
+        IndexMeta columnar = new IndexMeta("COLUMNAR");
+        columnar.setType("SE_SPECIFIC");
+        columnar.addColumn("c_int");
+        IndexMeta btree = new IndexMeta("idx_int");
+        btree.setType("BTREE");
+        btree.addColumn("c_int");
+        IndexMeta fulltext = new IndexMeta("ft_text");
+        fulltext.setType("FULLTEXT");
+        fulltext.addColumn("c_text");
+        IndexMeta spatial = new IndexMeta("sp_text");
+        spatial.setType("SPATIAL");
+        spatial.addColumn("c_text");
+        table.setIndexes(List.of(columnar, btree, fulltext, spatial));
+
+        String ddl = converter.generateTableDDL(table);
+        assertFalse(ddl.contains("COLUMNAR"), ddl);
+        assertFalse(ddl.contains("SE_SPECIFIC"), ddl);
+        assertTrue(ddl.contains("KEY `idx_int` (`c_int`)"), ddl);
+        assertTrue(ddl.contains("FULLTEXT KEY `ft_text` (`c_text`)"), ddl);
+        assertTrue(ddl.contains("SPATIAL KEY `sp_text` (`c_text`)"), ddl);
+    }
+
+    @Test
+    void preservesColumnCharacterSetAndCollation() {
+        ColumnMeta utf8Column = new ColumnMeta("c_utf8", "VARCHAR", 255, 255, 0);
+        utf8Column.setCharacterSet("utf8mb3");
+        utf8Column.setCollation("utf8mb3_general_ci");
+        assertEquals(
+            "`c_utf8` VARCHAR(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci",
+            converter.generateColumnDDL(utf8Column)
+        );
+
+        // 目标列转换时保留字符集/排序规则
+        ColumnMeta converted = converter.toTargetColumnType(utf8Column);
+        assertEquals("utf8mb3", converted.getCharacterSet());
+        assertEquals("utf8mb3_general_ci", converted.getCollation());
+
+        // 非 MySQL 来源没有字符集信息时不输出非法子句
+        ColumnMeta plain = new ColumnMeta("c_plain", "VARCHAR", 255, 255, 0);
+        assertEquals("`c_plain` VARCHAR(255)", converter.generateColumnDDL(plain));
+    }
+
+    @Test
+    void normalizesZeroDateDefaultsForNoZeroDateTargets() {
+        ColumnMeta timestamp = new ColumnMeta("ts", "TIMESTAMP");
+        timestamp.setNullable(false);
+        timestamp.setDefaultDefinition("'0000-00-00 00:00:00'");
+        String timestampDdl = converter.generateColumnDDL(timestamp);
+        assertFalse(timestampDdl.contains("0000-00-00"), timestampDdl);
+        assertTrue(timestampDdl.contains("NULL DEFAULT NULL"), timestampDdl);
+
+        // 回退到 JDBC COLUMN_DEF 的零日期同样归一化
+        ColumnMeta rawDefault = new ColumnMeta("updated_at", "DATETIME");
+        rawDefault.setNullable(false);
+        rawDefault.setDefaultValue("0000-00-00 00:00:00.000000");
+        String datetimeDdl = converter.generateColumnDDL(rawDefault);
+        assertFalse(datetimeDdl.contains("0000-00-00"), datetimeDdl);
+        assertTrue(datetimeDdl.contains("DATETIME DEFAULT NULL"), datetimeDdl);
+        assertFalse(datetimeDdl.contains("NOT NULL"), datetimeDdl);
+
+        ColumnMeta date = new ColumnMeta("effective_date", "DATE");
+        date.setNullable(false);
+        date.setDefaultDefinition("'0000-00-00'");
+        assertTrue(converter.generateColumnDDL(date).endsWith("`effective_date` DATE DEFAULT NULL"));
     }
 }
