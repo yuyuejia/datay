@@ -136,6 +136,31 @@ TABLE、SQL 与 DATASET 来源是取数、归入只读工具，**关闭写开关
 | `data_model_directory_list` | | 列出模型目录 |
 | `data_model_directory_create` | ✔ | 创建模型目录 |
 
+### 分析数据集（analysis_dataset_*）
+
+分析数据集是可被分析看板复用的查询定义，支持指标数据集（`METRIC`）与 SQL 数据集（`SQL`），
+对齐 `/api/analysis-datasets` 的增删改查。`definition` 既接受 JSON 对象，也接受 JSON 字符串。
+
+| 工具 | 写 | 说明 |
+| --- | --- | --- |
+| `analysis_dataset_list` | | 分页列出分析数据集，支持 `search` 与 `directoryId`（含子目录）筛选；列表不含 `definition` / `fields` |
+| `analysis_dataset_get` | | 按 ID 查看详情，返回 `definition` 定义、`fields` 字段缓存与持久化运行态信息 |
+| `analysis_dataset_create` | ✔ | 创建分析数据集；指标数据集需给出 `definition.metricQuery.metricCodes`，SQL 数据集必须绑定 `dataSourceId` 且为只读查询 |
+| `analysis_dataset_update` | ✔ | 按 ID **部分更新**，未提交字段沿用原值；修改定义后字段缓存由服务端清空待重建；`directoryId` 传空字符串移动到未分类 |
+| `analysis_dataset_delete` | ✔ | 按 ID 删除；被看板引用或已发布为数据服务时平台会拒绝 |
+
+典型链路：
+
+```text
+analysis_dataset_list    {search:"销售"}
+analysis_dataset_get     {id:"<datasetId>"}
+analysis_dataset_create  {name:"门店销售", type:"METRIC", directoryId:"<dirId>",
+                          definition:{metricQuery:{metricCodes:["sales_amount"],
+                          dimensions:[{dimensionModelCode:"dim_store", dimensionFieldNames:["city_name"]}]}}}
+analysis_dataset_update  {id:"<datasetId>", description:"口径调整"}
+analysis_dataset_delete  {id:"<datasetId>"}
+```
+
 ### 指标智能问数（metric 分组，只读）
 
 把平台内置问数助手用的 6 个只读 `AiTool` 原样暴露出来，由客户端模型完成「指标识别 → 维度拆解 → 业务限定 → 时间范围」推理，
@@ -325,6 +350,7 @@ mvn -pl datay-web verify -Dit.test='com.data.datafusion.mcp.**.*IT'
 | `DatayHarnessToolRegistryTest` | 注册、查找、重名拒绝、目录分组（含显式分组与按名前缀推导） |
 | `DatayHarnessExecutorTest` | 令牌/租户/写开关/权限校验、上下文绑定与清理、参数错误映射 |
 | `DatayHarnessMcpEndpointTest` | 真实 servlet 上的 `initialize → tools/list` 协议流程与 401 鉴权 |
-| `DatayHarnessMcpWiringTest` | 三套 MCP 端点共存无 bean 歧义；62 个工具全部注册且名称唯一；指标问数工具只读且逐字复用 `AiTool` 说明与 schema；**harness 的 `@Bean` 不得顶替 `AiTool` 组件**；写开关读取配置属性 |
+| `DatayHarnessMcpWiringTest` | 三套 MCP 端点共存无 bean 歧义；67 个工具全部注册且名称唯一；指标问数工具只读且逐字复用 `AiTool` 说明与 schema；**harness 的 `@Bean` 不得顶替 `AiTool` 组件**；写开关读取配置属性 |
 | `DataApiHarnessToolsTest` | 数据服务工具：列表/详情不泄露 `sqlText` 与 `apiConfig`、占位符参数提取、TABLE/SQL/DATASET 与 API 来源的读写分流、参数平铺合并、业务异常映射 |
 | `MetricAdminHarnessToolsTest` | 指标 CRUD：部分更新保留未提交字段、新建字段搬运、删除回执、SQL 预览草稿模式、读写标记与分组 |
+| `AnalysisDatasetHarnessToolsTest` | 分析数据集 CRUD：definition 对象/字符串兼容、部分更新保留未提交字段、修改定义清空字段缓存、目录清空语义、删除回执、读写标记与分组 |

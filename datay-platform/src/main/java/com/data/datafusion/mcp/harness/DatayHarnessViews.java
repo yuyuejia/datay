@@ -1,5 +1,6 @@
 package com.data.datafusion.mcp.harness;
 
+import com.data.datafusion.service.dto.AnalysisDatasetDTO;
 import com.data.datafusion.service.dto.DataApiDTO;
 import com.data.datafusion.service.dto.DataModelDTO;
 import com.data.datafusion.service.dto.DataSourceDTO;
@@ -96,6 +97,54 @@ public final class DatayHarnessViews {
         view.put("tableName", dto.getTableName());
         view.put("selectedColumns", dto.getSelectedColumns());
         view.put("updateTime", dto.getUpdateTime());
+        return view;
+    }
+
+    /**
+     * 分析数据集视图（列表与详情共用）。
+     *
+     * <p>不直接返回 definition / fields 原文，避免列表响应被大段 JSON 撑大；
+     * 需要查看定义时使用 {@code analysis_dataset_get}。
+     */
+    public static Map<String, Object> analysisDataset(AnalysisDatasetDTO dto) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("id", dto.getId());
+        view.put("name", dto.getName());
+        view.put("code", dto.getCode());
+        view.put("description", dto.getDescription());
+        view.put("type", dto.getType());
+        view.put("dataSourceId", dto.getDataSourceId());
+        view.put("directoryId", dto.getDirectoryId());
+        view.put("status", dto.getStatus());
+        view.put("persistEnabled", dto.getPersistEnabled());
+        view.put("persistTargetDataSourceId", dto.getPersistTargetDataSourceId());
+        view.put("persistTargetSchema", dto.getPersistTargetSchema());
+        view.put("persistTargetTable", dto.getPersistTargetTable());
+        view.put("persistWriteMode", dto.getPersistWriteMode());
+        view.put("persistCron", dto.getPersistCron());
+        view.put("persistStatus", dto.getPersistStatus());
+        view.put("publishedApiId", dto.getPublishedApiId());
+        view.put("publishedApiCode", dto.getPublishedApiCode());
+        view.put("publishedApiStatus", dto.getPublishedApiStatus());
+        view.put("createTime", dto.getCreateTime());
+        view.put("updateTime", dto.getUpdateTime());
+        return view;
+    }
+
+    /**
+     * 分析数据集详情视图：在列表字段基础上附带定义、字段缓存与持久化运行态信息。
+     */
+    public static Map<String, Object> analysisDatasetDetail(AnalysisDatasetDTO dto) {
+        Map<String, Object> view = analysisDataset(dto);
+        view.put("definition", dto.getDefinition());
+        view.put("fields", dto.getFields());
+        view.put("persistLastRunTime", dto.getPersistLastRunTime());
+        view.put("persistLastSuccessTime", dto.getPersistLastSuccessTime());
+        view.put("persistLastError", dto.getPersistLastError());
+        view.put("persistDefinitionHash", dto.getPersistDefinitionHash());
+        view.put("persistEtlTaskId", dto.getPersistEtlTaskId());
+        view.put("persistJobId", dto.getPersistJobId());
+        view.put("persistRowCount", dto.getPersistRowCount());
         return view;
     }
 
