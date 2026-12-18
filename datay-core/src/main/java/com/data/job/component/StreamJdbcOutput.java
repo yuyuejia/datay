@@ -74,6 +74,12 @@ public class StreamJdbcOutput extends FlowComponent {
 
     private final Map<String, TableMeta> tableMetaMap = new ConcurrentHashMap<>();
     private final Map<String, Boolean> tableExistsCache = new ConcurrentHashMap<>(); // 表存在性缓存
+    /**
+     * 按表粒度的元数据初始化锁：schema.table -> 锁对象。
+     * 不同表之间可并行初始化，同一张表仍互斥。锁对象不随 DDL 清理，避免并发等待期间
+     * 锁对象被替换导致互斥失效。
+     */
+    private final ConcurrentHashMap<String, Object> tableLocks = new ConcurrentHashMap<>();
 
     /**
      * 目标字段 -> 源字段映射缓存：schema.table -> (目标字段实际名 -> 源数据实际 key)。
@@ -313,10 +319,19 @@ public class StreamJdbcOutput extends FlowComponent {
         return this.datasource.getDbschema();
     }
 
-    private synchronized TableMeta getTableMeta(String table, String schema, FlowFile flowFile) {
+    private TableMeta getTableMeta(String table, String schema, FlowFile flowFile) {
         String tableKey = schema + "." + table;
         TableMeta targetTable = this.tableMetaMap.get(tableKey);
-        if (targetTable == null) {
+        if (targetTable != null) {
+            return targetTable;
+        }
+        Object lock = this.tableLocks.computeIfAbsent(tableKey, key -> new Object());
+        synchronized (lock) {
+            // 双重检查：同表并发进入时，先拿到锁的线程已完成初始化后直接复用
+            targetTable = this.tableMetaMap.get(tableKey);
+            if (targetTable != null) {
+                return targetTable;
+            }
             try (Connection targetConn = DBUtils.getConnection(datasource)) {
                 // 先从缓存中获取表存在性
                 Boolean tableExists = tableExistsCache.get(tableKey);
@@ -381,24 +396,23 @@ public class StreamJdbcOutput extends FlowComponent {
                 }
 
                 // 处理overwrite模式（非dropIfTableExists为true的情况）
-                if ("overwrite".equals(this.model) && !Boolean.TRUE.equals(this.dropIfTableExists)) {
+                // 本次新建（含 drop 后重建）的表本身为空，无需再执行清空操作。
+                if (tableExists && "overwrite".equals(this.model) && !Boolean.TRUE.equals(this.dropIfTableExists)) {
                     String qualified = qualifiedTableName(schema, table);
                     JdbcDataSourceProvider provider = jdbcProvider();
                     // 清表语句由数据源 Provider 决定：默认 TRUNCATE，不支持的数据源回退 DELETE。
                     // Hive 返回空字符串表示由专用写入器执行 INSERT OVERWRITE，这里跳过通用清表。
                     String clearSql = provider != null ? provider.clearTableSql(qualified) : "DELETE FROM " + qualified;
                     if (clearSql != null && !clearSql.isBlank()) {
-                        if (tableExists) {
-                            // 目标表原本已存在，清理属于破坏性操作。先完成字段映射、写入目标校验和
-                            // 写入 SQL 生成（例如 IoTDB 树模型要求时间列），避免错误配置清空原数据后
-                            // 才在写入阶段失败。
-                            validateOverwriteBeforeClear(
-                                targetConn,
-                                targetTable,
-                                flowFile,
-                                DBUtils.getDBType(this.datasource.getType(), this.datasource.getUrl())
-                            );
-                        }
+                        // 目标表原本已存在，清理属于破坏性操作。先完成字段映射、写入目标校验和
+                        // 写入 SQL 生成（例如 IoTDB 树模型要求时间列），避免错误配置清空原数据后
+                        // 才在写入阶段失败。
+                        validateOverwriteBeforeClear(
+                            targetConn,
+                            targetTable,
+                            flowFile,
+                            DBUtils.getDBType(this.datasource.getType(), this.datasource.getUrl())
+                        );
                         logInfo("清空表 " + schema + "." + table + "：" + clearSql);
                         DBUtils.execute(targetConn, clearSql);
                     }
@@ -409,9 +423,8 @@ public class StreamJdbcOutput extends FlowComponent {
             }
 
             this.tableMetaMap.put(tableKey, targetTable);
+            return targetTable;
         }
-
-        return targetTable;
     }
 
     /**
