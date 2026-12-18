@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -32,6 +34,9 @@ public class DataQualityRuleService {
     private final DataQualityRuleRepository ruleRepository;
 
     private final DataQualityRuleMapper ruleMapper;
+
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
 
     public DataQualityRuleService(DataQualityRuleRepository ruleRepository, DataQualityRuleMapper ruleMapper) {
         this.ruleRepository = ruleRepository;
@@ -74,6 +79,9 @@ public class DataQualityRuleService {
             rule.setTenantId(existing.getTenantId());
         }
         rule = ruleRepository.save(rule);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new DataQualityRuleUpdatedEvent(rule.getId()));
+        }
         return ruleMapper.toDto(rule);
     }
 

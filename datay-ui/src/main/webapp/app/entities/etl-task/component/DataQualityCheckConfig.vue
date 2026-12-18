@@ -108,6 +108,7 @@
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import DataQualityRuleService, { type IDataQualityRule } from '@/entities/data-quality-rule/data-quality-rule.service';
+import { parseRuleConfig, resolveRuleConfig } from '@/entities/data-quality-rule/quality-rule-config.util';
 import QualityRuleParams from '@/entities/data-quality-rule/QualityRuleParams.vue';
 
 const props = defineProps<{ node: any }>();
@@ -144,7 +145,7 @@ const resetForm = () => {
       ruleType: rule.ruleType,
       column: rule.column || '',
       columns: rule.columns || [],
-      config: rule.config || {},
+      config: resolveRuleConfig(rule, matchedRule),
       severity: rule.severity || 'ERROR',
       maxInvalidRows: rule.maxInvalidRows ?? 0,
       maxInvalidRatio: rule.maxInvalidRatio ?? 0,
@@ -194,15 +195,6 @@ const loadRules = async () => {
   }
 };
 
-const parseConfig = (value?: string) => {
-  if (!value) return {};
-  try {
-    return JSON.parse(value);
-  } catch {
-    return {};
-  }
-};
-
 const addRule = () => {
   formData.rules.push({
     ruleId: undefined,
@@ -231,7 +223,7 @@ const onRuleSelected = (rule: any) => {
   rule.ruleLevel = selected.ruleLevel;
   rule.ruleType = selected.ruleType;
   rule.severity = selected.severity || 'ERROR';
-  rule.config = parseConfig(selected.defaultConfig);
+  rule.config = parseRuleConfig(selected.defaultConfig);
   if (rule.ruleType === 'COMPOSITE_UNIQUE') {
     rule.columns = [];
   }

@@ -1,10 +1,18 @@
 package com.data.datafusion.service.etl;
 
+import cn.hutool.json.JSONArray;
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
+import com.data.datafusion.domain.DataQualityRule;
 import com.data.datafusion.security.TenantContext;
+import com.data.datafusion.service.DataQualityRuleService;
 import com.data.datafusion.service.FileStorageConfigService;
 import com.data.datafusion.service.FileStorageConfigService.FileStorageConfig;
 import com.data.job.ComponentDescriptor;
+import com.data.job.quality.QualityRuleType;
 import java.util.Map;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,8 +30,16 @@ public class DataQualityCheckNodeTranslator implements ETLNodeTranslator {
 
     private final FileStorageConfigService fileStorageConfigService;
 
+    private final DataQualityRuleService ruleService;
+
     public DataQualityCheckNodeTranslator(FileStorageConfigService fileStorageConfigService) {
+        this(fileStorageConfigService, null);
+    }
+
+    @Autowired
+    public DataQualityCheckNodeTranslator(FileStorageConfigService fileStorageConfigService, DataQualityRuleService ruleService) {
         this.fileStorageConfigService = fileStorageConfigService;
+        this.ruleService = ruleService;
     }
 
     @Override
@@ -53,6 +69,7 @@ public class DataQualityCheckNodeTranslator implements ETLNodeTranslator {
         for (String key : context.getConfig().keySet()) {
             unit.put(key, context.getConfig().get(key));
         }
+        refreshCustomSqlRules(unit);
 
         String nodeCode = context.getNode() != null && context.getNode().getCode() != null
             ? context.getNode().getCode()
@@ -82,6 +99,66 @@ public class DataQualityCheckNodeTranslator implements ETLNodeTranslator {
             unit.put("minioUrlStyle", "path");
         } else {
             unit.put("localBasePath", storage.localBasePath);
+        }
+    }
+
+    /**
+     * 自定义 SQL 以规则库当前定义为准，避免 ETL 任务保存后规则库更新 SQL 但运行仍执行旧快照。
+     */
+    private void refreshCustomSqlRules(Map<String, Object> unit) {
+        if (ruleService == null) {
+            return;
+        }
+        Object rawRules = unit.get("rules");
+        if (rawRules == null) {
+            return;
+        }
+        JSONArray rules;
+        try {
+            rules = JSONUtil.parseArray(JSONUtil.toJsonStr(rawRules));
+        } catch (Exception e) {
+            return;
+        }
+        boolean changed = false;
+        for (int i = 0; i < rules.size(); i++) {
+            JSONObject rule = rules.getJSONObject(i);
+            if (rule == null) {
+                continue;
+            }
+            String ruleId = rule.getStr("ruleId");
+            if (ruleId == null || ruleId.isBlank()) {
+                continue;
+            }
+            Optional<DataQualityRule> ruleOptional = ruleService.findEntity(ruleId);
+            if (ruleOptional.isEmpty()) {
+                continue;
+            }
+            DataQualityRule libraryRule = ruleOptional.get();
+            if (
+                !QualityRuleType.CUSTOM_SQL.getCode().equals(libraryRule.getRuleType()) ||
+                libraryRule.getDefaultConfig() == null ||
+                libraryRule.getDefaultConfig().isBlank()
+            ) {
+                continue;
+            }
+            try {
+                JSONObject defaults = JSONUtil.parseObj(libraryRule.getDefaultConfig());
+                if (!defaults.containsKey("sql")) {
+                    continue;
+                }
+                JSONObject config = rule.getJSONObject("config");
+                if (config == null) {
+                    config = new JSONObject();
+                    rule.set("config", config);
+                }
+                config.set("sql", defaults.get("sql"));
+                changed = true;
+            } catch (Exception ignored) {
+                // 规则默认参数格式非法时保留任务快照，由执行期编译器给出明确错误。
+            }
+        }
+        if (changed) {
+            unit.put("rules", rules);
         }
     }
 

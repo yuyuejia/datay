@@ -181,6 +181,57 @@ public class DataQualityTaskService {
         return toDto(task);
     }
 
+    /**
+     * 规则库更新后同步刷新引用该规则的质检任务快照与调度执行上下文，
+     * 避免已上线任务继续按旧规则（尤其是自定义 SQL）执行。
+     */
+    public void refreshTasksReferencingRule(String ruleId) {
+        if (ruleId == null || ruleId.isBlank()) {
+            return;
+        }
+        for (DataQualityTask task : taskRepository.findAll()) {
+            if (!referencesRule(task, ruleId)) {
+                continue;
+            }
+            try {
+                List<DataQualityRuleBindingDTO> rules = resolveRules(task);
+                task.setRuleConfigs(JSONUtil.toJsonStr(rules));
+                task.setUpdateTime(ZonedDateTime.now());
+                DataQualityTask refreshedTask = taskRepository.save(task);
+                if (refreshedTask.getJobId() != null) {
+                    jobService
+                        .findOneJob(refreshedTask.getJobId())
+                        .ifPresent(job -> {
+                            job.setJobContext(buildSavedJobContext(refreshedTask).toString());
+                            job.setUpdateTime(ZonedDateTime.now());
+                            jobService.save(job);
+                        });
+                }
+                LOG.info("质量规则更新后已刷新质检任务配置: ruleId={}, taskId={}", ruleId, refreshedTask.getId());
+            } catch (Exception e) {
+                LOG.warn("质量规则更新后刷新质检任务失败: ruleId={}, taskId={}, error={}", ruleId, task.getId(), e.getMessage());
+            }
+        }
+    }
+
+    private boolean referencesRule(DataQualityTask task, String ruleId) {
+        if (task.getRuleConfigs() == null || task.getRuleConfigs().isBlank()) {
+            return false;
+        }
+        try {
+            JSONArray array = JSONUtil.parseArray(task.getRuleConfigs());
+            for (int i = 0; i < array.size(); i++) {
+                JSONObject node = array.getJSONObject(i);
+                if (node != null && ruleId.equals(node.getStr("ruleId"))) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            LOG.warn("解析质检任务规则配置失败: taskId={}, error={}", task.getId(), e.getMessage());
+        }
+        return false;
+    }
+
     @Transactional(readOnly = true)
     public Page<DataQualityTaskDTO> findAll(Pageable pageable, String search) {
         return taskRepository.findAll(buildSearchSpecification(search), pageable).map(this::toDtoWithResult);
@@ -311,9 +362,7 @@ public class DataQualityTaskService {
         if (job == null) {
             job = saveJob(task);
         }
-        if (job.getJobContext() == null || job.getJobContext().isBlank()) {
-            job.setJobContext(buildSavedJobContext(task).toString());
-        }
+        job.setJobContext(buildSavedJobContext(task).toString());
         job.setCron(normalizedCron);
         job.setStatus(TaskConstants.TASK_STATUS_ONLINE);
         job.setUpdateTime(ZonedDateTime.now());
@@ -587,6 +636,11 @@ public class DataQualityTaskService {
             JSONObject defaults = JSONUtil.parseObj(rule.getDefaultConfig());
             Map<String, Object> merged = new LinkedHashMap<>(defaults);
             merged.putAll(binding.getConfig());
+            if (QualityRuleType.CUSTOM_SQL.getCode().equals(rule.getRuleType()) && defaults.containsKey("sql")) {
+                // 自定义 SQL 属于规则库中的规则定义，任务只保存绑定关系与阈值；
+                // 规则库更新 SQL 后必须覆盖任务中的旧快照，否则页面展示和实际执行都会使用旧 SQL。
+                merged.put("sql", defaults.get("sql"));
+            }
             binding.setConfig(merged);
         }
     }
@@ -682,7 +736,9 @@ public class DataQualityTaskService {
             for (int i = 0; i < array.size(); i++) {
                 JSONObject node = array.getJSONObject(i);
                 if (node != null) {
-                    rules.add(node.toBean(DataQualityRuleBindingDTO.class));
+                    DataQualityRuleBindingDTO binding = node.toBean(DataQualityRuleBindingDTO.class);
+                    applyRuleDefaults(binding);
+                    rules.add(binding);
                 }
             }
             dto.setRules(rules);

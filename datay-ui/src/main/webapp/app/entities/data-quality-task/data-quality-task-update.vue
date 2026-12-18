@@ -168,6 +168,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import DataQualityTaskService, { type IDataQualityRuleBinding, type IDataQualityTask } from './data-quality-task.service';
 import DataQualityRuleService, { type IDataQualityRule } from '@/entities/data-quality-rule/data-quality-rule.service';
+import { parseRuleConfig, resolveRuleConfig } from '@/entities/data-quality-rule/quality-rule-config.util';
 import QualityRuleParams from '@/entities/data-quality-rule/QualityRuleParams.vue';
 import DataSourceSelector from '@/components/DataSourceSelector.vue';
 import DataSourceTableSelector from '@/components/DataSourceTableSelector.vue';
@@ -202,15 +203,6 @@ const form = reactive<IDataQualityTask>({
   outputDir: 'data-quality',
   rules: [],
 });
-
-const parseConfig = (value?: string) => {
-  if (!value) return {};
-  try {
-    return JSON.parse(value);
-  } catch {
-    return {};
-  }
-};
 
 const loadRuleLibrary = async () => {
   const res = await ruleService.retrieve({ page: 0, size: 2000, sort: ['builtin,desc', 'ruleName,asc'], enabled: true });
@@ -273,7 +265,7 @@ const onRuleSelected = (rule: IDataQualityRuleBinding) => {
   rule.ruleLevel = selected.ruleLevel;
   rule.ruleType = selected.ruleType;
   rule.severity = selected.severity || 'ERROR';
-  rule.config = parseConfig(selected.defaultConfig);
+  rule.config = parseRuleConfig(selected.defaultConfig);
   if (selected.ruleType === 'COMPOSITE_UNIQUE') {
     rule.columns = [];
   } else {
@@ -345,7 +337,7 @@ onMounted(async () => {
         ruleCode: rule.ruleCode || matchedRule?.ruleCode,
         ruleName: rule.ruleName || matchedRule?.ruleName,
         columns: rule.columns || [],
-        config: rule.config || {},
+        config: resolveRuleConfig(rule, matchedRule),
       };
     });
   }
