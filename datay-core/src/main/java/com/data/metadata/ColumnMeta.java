@@ -30,6 +30,12 @@ public class ColumnMeta {
     /** 源库列扩展属性，如 MySQL 的 {@code DEFAULT_GENERATED on update CURRENT_TIMESTAMP(6)}。 */
     private String extra;
 
+    /** MySQL 字符列的字符集（information_schema.COLUMNS.CHARACTER_SET_NAME）。 */
+    private String characterSet;
+
+    /** MySQL 字符列的排序规则（information_schema.COLUMNS.COLLATION_NAME）。 */
+    private String collation;
+
     public void setPrimaryKey(boolean isPrimaryKey) {
         this.isPrimaryKey = isPrimaryKey;
     }
@@ -52,6 +58,22 @@ public class ColumnMeta {
 
     public void setExtra(String extra) {
         this.extra = extra;
+    }
+
+    public String getCharacterSet() {
+        return characterSet;
+    }
+
+    public void setCharacterSet(String characterSet) {
+        this.characterSet = characterSet;
+    }
+
+    public String getCollation() {
+        return collation;
+    }
+
+    public void setCollation(String collation) {
+        this.collation = collation;
     }
 
     public String getTypeDefinition() {

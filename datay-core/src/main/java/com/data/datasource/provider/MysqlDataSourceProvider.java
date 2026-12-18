@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * MySQL 数据源 Provider，复用 {@link JdbcDataSourceProvider} 的 JDBC 标准能力。
@@ -32,6 +33,9 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
 
     /** MySQL 可安全裸写的标识符字符集；含连字符等特殊字符时需要使用反引号引用。 */
     private static final String SAFE_IDENTIFIER_PATTERN = "[A-Za-z0-9_$]+";
+
+    /** MySQL 可生成的索引类型；COLUMNAR/SE_SPECIFIC 等列存专用索引不参与目标建表。 */
+    private static final Set<String> SUPPORTED_INDEX_TYPES = Set.of("BTREE", "FULLTEXT", "SPATIAL", "HASH", "RTREE");
 
     @Override
     protected DataSourceTypeDescriptor descriptor() {
@@ -135,8 +139,9 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
      * 从 information_schema.statistics 读取 MySQL 索引，保留前缀长度
      * （SUB_PART）与索引类型（FULLTEXT/SPATIAL），避免自动建表时丢失前缀
      * 导致 "Specified key was too long" 或索引类型退化。
+     * 同时跳过 COLUMNAR/SE_SPECIFIC 等无法在目标 MySQL 建表的专用索引。
      */
-    private static List<IndexMeta> readTableIndexes(Connection conn, String schema, String table) throws SQLException {
+    static List<IndexMeta> readTableIndexes(Connection conn, String schema, String table) throws SQLException {
         Map<String, IndexMeta> indexMap = new LinkedHashMap<>();
         String sql =
             "select INDEX_NAME, NON_UNIQUE, COLUMN_NAME, SUB_PART, INDEX_TYPE " +
@@ -150,14 +155,15 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
                 while (rs.next()) {
                     String indexName = rs.getString("INDEX_NAME");
                     String columnName = rs.getString("COLUMN_NAME");
-                    if (indexName == null || columnName == null) {
+                    String indexType = rs.getString("INDEX_TYPE");
+                    if (indexName == null || columnName == null || !isSupportedIndexType(indexType)) {
                         continue;
                     }
                     IndexMeta indexMeta = indexMap.get(indexName);
                     if (indexMeta == null) {
                         indexMeta = new IndexMeta(indexName);
                         indexMeta.setUnique(rs.getInt("NON_UNIQUE") == 0);
-                        indexMeta.setType(rs.getString("INDEX_TYPE"));
+                        indexMeta.setType(indexType);
                         indexMap.put(indexName, indexMeta);
                     }
                     int subPart = rs.getInt("SUB_PART");
@@ -168,6 +174,13 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
             return JdbcMetadata.getTableIndexes(conn, schema, null, table);
         }
         return new ArrayList<>(indexMap.values());
+    }
+
+    private static boolean isSupportedIndexType(String indexType) {
+        if (indexType == null || indexType.isBlank()) {
+            return false;
+        }
+        return SUPPORTED_INDEX_TYPES.contains(indexType.trim().toUpperCase(Locale.ROOT));
     }
 
     /**
