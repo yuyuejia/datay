@@ -148,8 +148,8 @@ public class DorisMaterializeOptions implements MaterializeOptionsProvider {
         extraProperties.setLabel("附加 PROPERTIES");
         extraProperties.setType("textarea");
         extraProperties.setGroup(GROUP_STORAGE);
-        extraProperties.setDescription("每行一个 key=value，会合并到建表 PROPERTIES 中。");
-        extraProperties.setPlaceholder("例如：\n\"disable_auto_compaction\" = \"false\"");
+        extraProperties.setDescription("每行一个 key=value，会合并到建表 PROPERTIES 中；key 支持字母、数字、下划线和点号（如 dynamic_partition.enable）。");
+        extraProperties.setPlaceholder("例如：\n\"disable_auto_compaction\" = \"false\"\n\"dynamic_partition.enable\" = \"true\"");
         options.add(extraProperties);
 
         return options;
