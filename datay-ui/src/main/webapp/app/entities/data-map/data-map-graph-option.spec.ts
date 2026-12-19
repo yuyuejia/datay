@@ -54,4 +54,20 @@ describe('data map graph option', () => {
     expect(option.series[0].layout).toBe('circular');
     expect(option.series[0].data[0].label.show).toBe(true);
   });
+
+  it('disables labels and arrow decorations for large graphs', () => {
+    const nodes: DataMapNode[] = Array.from({ length: 801 }, (_, index) => node({ id: `table:${index}` }));
+    const option = buildDataMapGraphOption({
+      nodes,
+      links: [],
+      categories: ['TABLE'],
+      layout: 'force',
+      showLabels: true,
+      focusMode: false,
+    });
+
+    expect(option.series[0].data[0].label.show).toBe(false);
+    expect(option.series[0].edgeSymbol).toEqual(['none', 'none']);
+    expect(option.series[0].animation).toBe(false);
+  });
 });

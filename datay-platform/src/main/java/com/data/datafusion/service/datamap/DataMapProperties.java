@@ -25,11 +25,11 @@ public class DataMapProperties {
     /** 单次检索默认返回条数。 */
     private int topK = 50;
 
-    /** 全量图最大节点数，超过后截断并提示。 */
-    private int maxFullNodes = 8000;
+    /** 全量图最大节点数，超过后截断并提示（默认值兼顾浏览器交互式渲染性能，可通过环境变量调整）。 */
+    private int maxFullNodes = 1500;
 
     /** 全量图最大边数，超过后截断并提示。 */
-    private int maxFullEdges = 30000;
+    private int maxFullEdges = 5000;
 
     /** 聚焦图最大节点数。 */
     private int maxSubgraphNodes = 500;

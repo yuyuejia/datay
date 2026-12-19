@@ -331,44 +331,89 @@ public class DuckDbDataMapStore implements DataMapStore {
 
     @Override
     public DataMapGraphDTO fullGraph(String tenantId, GraphQuery query) {
+        long started = System.nanoTime();
         ensureSchemaQuietly();
         String filter = buildNodeFilter(tenantId, query.types(), query.dataSourceId(), query.includeColumns(), true);
         List<Object> filterParams = filterParams(tenantId, query.types(), query.dataSourceId(), query.includeColumns());
-        long totalNodes = count("SELECT COUNT(*) FROM " + TABLE_NODE + filter, filterParams);
-        long totalEdges = count("SELECT COUNT(*) FROM " + TABLE_EDGE + " WHERE tenant_id = ?", List.of(tenantId));
+        int nodeLimit = Math.max(0, query.maxNodes());
+        int edgeLimit = Math.max(0, query.maxEdges());
+        try (Connection connection = connect()) {
+            // 一次请求复用同一个 DuckDB 连接，避免多次建连开销。
+            long totalNodes = queryCount(connection, "SELECT COUNT(*) FROM " + TABLE_NODE + filter, filterParams);
+            List<Object> totalEdgeParams = new ArrayList<>();
+            totalEdgeParams.add(tenantId);
+            totalEdgeParams.addAll(filterParams);
+            totalEdgeParams.addAll(filterParams);
+            long totalEdges = queryCount(
+                connection,
+                "SELECT COUNT(*) FROM " +
+                TABLE_EDGE +
+                " e WHERE e.tenant_id = ? AND e.source_id IN (SELECT node_id FROM " +
+                TABLE_NODE +
+                filter +
+                ") AND e.target_id IN (SELECT node_id FROM " +
+                TABLE_NODE +
+                filter +
+                ")",
+                totalEdgeParams
+            );
 
-        String nodeSql = "SELECT * FROM " + TABLE_NODE + filter + " ORDER BY degree DESC, updated_at DESC, name ASC LIMIT ?";
-        List<Object> nodeParams = new ArrayList<>(filterParams);
-        nodeParams.add(query.maxNodes() + 1);
-        List<DataMapNodeDTO> nodes = readNodes(nodeSql, nodeParams);
-        boolean nodeTruncated = nodes.size() > query.maxNodes();
-        if (nodeTruncated) {
-            nodes = new ArrayList<>(nodes.subList(0, query.maxNodes()));
-        }
-        Set<String> nodeIds = nodes.stream().map(DataMapNodeDTO::id).collect(Collectors.toCollection(LinkedHashSet::new));
+            String nodeSql =
+                "SELECT node_id, asset_type, name, code, description, qualified_name, data_source_id, data_source_name, " +
+                "schema_name, table_name, degree, status, updated_at FROM " +
+                TABLE_NODE +
+                filter +
+                " ORDER BY degree DESC, updated_at DESC, name ASC LIMIT ?";
+            List<Object> nodeParams = new ArrayList<>(filterParams);
+            nodeParams.add(nodeLimit + 1);
+            List<DataMapNodeDTO> nodes = readGraphNodes(connection, nodeSql, nodeParams);
+            boolean nodeTruncated = nodes.size() > nodeLimit;
+            if (nodeTruncated) {
+                nodes = new ArrayList<>(nodes.subList(0, nodeLimit));
+            }
 
-        List<Object> edgeParams = new ArrayList<>();
-        edgeParams.add(tenantId);
-        edgeParams.add(query.maxEdges() + 1);
-        List<DataMapEdgeDTO> allEdges = readEdges("SELECT * FROM " + TABLE_EDGE + " WHERE tenant_id = ? LIMIT ?", edgeParams);
-        boolean edgeTruncated = allEdges.size() > query.maxEdges();
-        if (edgeTruncated) {
-            allEdges = new ArrayList<>(allEdges.subList(0, query.maxEdges()));
+            // 边查询直接下推到 SQL，只取当前返回节点集合两端都在图内的关系，避免先截断全量边再过滤导致丢边。
+            String edgeSql =
+                "WITH selected_nodes AS (" +
+                "SELECT node_id FROM " +
+                TABLE_NODE +
+                filter +
+                " ORDER BY degree DESC, updated_at DESC, name ASC LIMIT ?" +
+                ") SELECT e.edge_id, e.source_id, e.target_id, e.relation, e.label, e.confidence FROM " +
+                TABLE_EDGE +
+                " e JOIN selected_nodes s ON s.node_id = e.source_id JOIN selected_nodes t ON t.node_id = e.target_id " +
+                "WHERE e.tenant_id = ? ORDER BY e.edge_id LIMIT ?";
+            List<Object> edgeParams = new ArrayList<>(filterParams);
+            edgeParams.add(nodeLimit);
+            edgeParams.add(tenantId);
+            edgeParams.add(edgeLimit + 1);
+            List<DataMapEdgeDTO> links = readEdges(connection, edgeSql, edgeParams);
+            boolean edgeTruncated = links.size() > edgeLimit;
+            if (edgeTruncated) {
+                links = new ArrayList<>(links.subList(0, edgeLimit));
+            }
+            List<String> categories = categories(nodes);
+            LOG.debug(
+                "全量数据地图图查询完成 tenant={}, nodes={}/{}, links={}/{}, elapsed={}ms",
+                tenantId,
+                nodes.size(),
+                totalNodes,
+                links.size(),
+                totalEdges,
+                (System.nanoTime() - started) / 1_000_000
+            );
+            return new DataMapGraphDTO(
+                "full",
+                nodes,
+                links,
+                categories,
+                totalNodes,
+                totalEdges,
+                nodeTruncated || edgeTruncated
+            );
+        } catch (SQLException e) {
+            throw new IllegalStateException("读取数据地图关系图失败: " + e.getMessage(), e);
         }
-        List<DataMapEdgeDTO> links = allEdges
-            .stream()
-            .filter(edge -> nodeIds.contains(edge.source()) && nodeIds.contains(edge.target()))
-            .toList();
-        List<String> categories = categories(nodes);
-        return new DataMapGraphDTO(
-            "full",
-            nodes,
-            links,
-            categories,
-            totalNodes,
-            totalEdges,
-            nodeTruncated || edgeTruncated
-        );
     }
 
     @Override
@@ -679,6 +724,19 @@ public class DuckDbDataMapStore implements DataMapStore {
         return result;
     }
 
+    private List<DataMapNodeDTO> readGraphNodes(Connection connection, String sql, List<Object> params) throws SQLException {
+        List<DataMapNodeDTO> result = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.add(mapGraphNode(rs));
+                }
+            }
+        }
+        return result;
+    }
+
     private List<DataMapEdgeDTO> readEdges(String sql, List<Object> params) {
         List<DataMapEdgeDTO> result = new ArrayList<>();
         try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(sql)) {
@@ -690,6 +748,19 @@ public class DuckDbDataMapStore implements DataMapStore {
             }
         } catch (Exception e) {
             throw new IllegalStateException("读取数据地图关系失败: " + e.getMessage(), e);
+        }
+        return result;
+    }
+
+    private List<DataMapEdgeDTO> readEdges(Connection connection, String sql, List<Object> params) throws SQLException {
+        List<DataMapEdgeDTO> result = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.add(mapEdge(rs));
+                }
+            }
         }
         return result;
     }
@@ -723,6 +794,38 @@ public class DuckDbDataMapStore implements DataMapStore {
             rs.getString("label"),
             rs.getString("confidence")
         );
+    }
+
+    /**
+     * 图视图不需要节点扩展元数据，跳过 meta_json 的 JSON 解析以降低大图查询耗时与响应体大小。
+     */
+    private DataMapNodeDTO mapGraphNode(ResultSet rs) throws SQLException {
+        return new DataMapNodeDTO(
+            rs.getString("node_id"),
+            rs.getString("asset_type"),
+            rs.getString("name"),
+            rs.getString("code"),
+            rs.getString("description"),
+            rs.getString("qualified_name"),
+            rs.getString("data_source_id"),
+            rs.getString("data_source_name"),
+            rs.getString("schema_name"),
+            rs.getString("table_name"),
+            rs.getInt("degree"),
+            rs.getString("status"),
+            rs.getString("updated_at"),
+            0,
+            Map.of()
+        );
+    }
+
+    private long queryCount(Connection connection, String sql, List<Object> params) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0;
+            }
+        }
     }
 
     private long count(String sql, List<Object> params) {

@@ -63,6 +63,9 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
     itemStyle: { color: DATA_MAP_TYPE_COLORS[type] || '#64748b' },
   }));
   const categoryIndex = new Map(context.categories.map((type, index) => [type, index]));
+  // 大图关闭标签、箭头和曲线等装饰性开销，优先保证交互流畅度。
+  const largeGraph = context.nodes.length > 800 || context.links.length > 3000;
+  const showLabels = (context.showLabels || context.focusMode) && !largeGraph;
 
   const data = context.nodes.map(node => {
     const size = TYPE_SIZE[node.type] || 18;
@@ -81,7 +84,7 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
         opacity: node.type === 'COLUMN' || node.type === 'MODEL_FIELD' ? 0.72 : 1,
       },
       label: {
-        show: context.showLabels || context.focusMode,
+        show: showLabels,
         position: 'right',
         fontSize: 11,
         color: '#475569',
@@ -102,8 +105,8 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
     relation: link.relation,
     lineStyle: {
       color: 'source',
-      curveness: 0.08,
-      opacity: 0.42,
+      curveness: largeGraph ? 0 : 0.08,
+      opacity: largeGraph ? 0.25 : 0.42,
       width: link.relation === 'CONTAINS' ? 0.8 : 1.2,
     },
     label: {
@@ -155,8 +158,8 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
         layout: context.layout,
         circular: { rotateLabel: true },
         force: {
-          repulsion: context.nodes.length > 3000 ? 140 : 80,
-          edgeLength: [55, 150],
+          repulsion: largeGraph ? 160 : 80,
+          edgeLength: largeGraph ? [70, 170] : [55, 150],
           gravity: 0.08,
           friction: 0.6,
           layoutAnimation: false,
@@ -170,8 +173,8 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
         categories,
         data,
         links,
-        edgeSymbol: ['none', 'arrow'],
-        edgeSymbolSize: 5,
+        edgeSymbol: largeGraph ? ['none', 'none'] : ['none', 'arrow'],
+        edgeSymbolSize: largeGraph ? 0 : 5,
         emphasis: {
           focus: 'adjacency',
           label: { show: true, fontSize: 12, color: '#0f172a' },

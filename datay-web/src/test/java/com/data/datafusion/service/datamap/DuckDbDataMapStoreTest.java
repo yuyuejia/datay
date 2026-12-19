@@ -59,12 +59,30 @@ class DuckDbDataMapStoreTest {
         );
         assertThat(fullGraph.nodes()).hasSize(4);
         assertThat(fullGraph.links()).hasSize(3);
+        assertThat(fullGraph.totalNodes()).isEqualTo(4);
+        assertThat(fullGraph.totalLinks()).isEqualTo(3);
+        // 图查询返回轻量节点，不解析 meta_json。
+        assertThat(fullGraph.nodes()).allSatisfy(node -> assertThat(node.meta()).isEmpty());
 
         DataMapGraphDTO withoutColumns = store.fullGraph(
             "1",
             new DataMapStore.GraphQuery(Set.of(), null, false, 100, 100)
         );
         assertThat(withoutColumns.nodes()).extracting(DataMapNodeDTO::type).doesNotContain(DataMapAssetTypes.COLUMN);
+        assertThat(withoutColumns.links()).hasSize(2);
+        assertThat(withoutColumns.totalLinks()).isEqualTo(2);
+
+        DataMapGraphDTO truncated = store.fullGraph(
+            "1",
+            new DataMapStore.GraphQuery(Set.of(), null, true, 2, 100)
+        );
+        assertThat(truncated.nodes()).hasSize(2);
+        assertThat(truncated.truncated()).isTrue();
+        Set<String> returnedIds = truncated.nodes().stream().map(DataMapNodeDTO::id).collect(java.util.stream.Collectors.toSet());
+        assertThat(truncated.links()).allSatisfy(edge -> {
+            assertThat(returnedIds).contains(edge.source());
+            assertThat(returnedIds).contains(edge.target());
+        });
 
         DataMapGraphDTO subgraph = store.subgraph("1", table.id(), "both", 1, Set.of(), 100, true);
         assertThat(subgraph.nodes()).extracting(DataMapNodeDTO::id).contains(source.id(), table.id(), column.id(), etl.id());

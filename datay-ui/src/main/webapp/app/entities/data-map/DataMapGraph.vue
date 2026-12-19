@@ -194,10 +194,10 @@ onMounted(() => {
   }
 });
 
+// 节点/边数组按引用整体替换，无需深度监听，避免大图数据每次变更触发全量遍历。
 watch(
   () => [props.nodes, props.links, props.categories, props.layout, props.showLabels, props.focusMode],
   () => render(),
-  { deep: true },
 );
 
 watch(
@@ -209,7 +209,6 @@ watch(
     await nextTick();
     centerNodeWithRetry(props.centerNodeId);
   },
-  { deep: true },
 );
 
 onBeforeUnmount(() => {

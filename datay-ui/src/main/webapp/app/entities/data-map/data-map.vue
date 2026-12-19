@@ -126,7 +126,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
 
@@ -157,7 +157,8 @@ const canReindex = computed(() =>
 );
 
 const overview = ref<DataMapOverview | null>(null);
-const graph = ref<DataMapGraphType>({
+// 图数据可能包含上千节点/边，使用浅响应式避免对整个对象图做深度代理。
+const graph = shallowRef<DataMapGraphType>({
   scope: 'full',
   nodes: [],
   links: [],
@@ -189,6 +190,7 @@ const rebuilding = ref(false);
 const detail = ref<DataMapAssetDetailType | null>(null);
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+let graphRequestSeq = 0;
 
 const typeLabel = (type: string) => typeLabels.value[type] || DATA_MAP_TYPE_LABELS[type] || type;
 const typeColor = (type: string) => DATA_MAP_TYPE_COLORS[type] || '#64748b';
@@ -232,8 +234,6 @@ const loadOverview = async () => {
     overview.value = await service.overview();
     if (overview.value.indexStatus?.status === 'RUNNING') {
       startPolling();
-    } else if (overview.value.indexStatus?.status === 'READY' && graph.value.nodes.length === 0) {
-      await loadGraph();
     }
   } catch (error: any) {
     ElMessage.error(error?.response?.data?.detail || error?.response?.data?.message || error?.message || '加载数据地图失败');
@@ -241,10 +241,11 @@ const loadOverview = async () => {
 };
 
 const loadGraph = async () => {
+  const seq = ++graphRequestSeq;
   graphLoading.value = true;
   graphError.value = '';
   try {
-    graph.value = await service.graph({
+    const result = await service.graph({
       scope: scope.value,
       rootId: scope.value === 'subgraph' ? rootId.value : undefined,
       direction: 'both',
@@ -253,10 +254,20 @@ const loadGraph = async () => {
       dataSourceId: dataSourceId.value || undefined,
       includeColumns: includeColumns.value,
     });
+    // 只接受最新一次请求的结果，避免快速切换筛选/聚焦时旧响应覆盖新图。
+    if (seq !== graphRequestSeq) {
+      return;
+    }
+    graph.value = result;
   } catch (error: any) {
+    if (seq !== graphRequestSeq) {
+      return;
+    }
     graphError.value = error?.response?.data?.detail || error?.response?.data?.message || error?.message || '关系图加载失败';
   } finally {
-    graphLoading.value = false;
+    if (seq === graphRequestSeq) {
+      graphLoading.value = false;
+    }
   }
 };
 
@@ -428,14 +439,21 @@ onMounted(async () => {
       detailLoading.value = false;
     }
   }
-  await loadGraph();
+  // 索引构建中或尚未构建时由轮询结束后统一加载，避免首屏重复请求和无效请求。
+  const status = overview.value?.indexStatus?.status;
+  if (status && status !== 'RUNNING' && status !== 'EMPTY') {
+    await loadGraph();
+  }
   if (selectedNodeId.value) {
     await nextTick();
     graphRef.value?.focusNode?.(selectedNodeId.value);
   }
 });
 
-onBeforeUnmount(stopPolling);
+onBeforeUnmount(() => {
+  graphRequestSeq++;
+  stopPolling();
+});
 </script>
 
 <style scoped>
