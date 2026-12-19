@@ -55,7 +55,8 @@ public class DorisConverter implements TypeConverter {
      */
     public static final String OPTION_PARTITION_BY = "doris.partitionBy";
 
-    private static final Pattern PROPERTY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_]+");
+    /** Doris 属性 key 支持点号分段（如 dynamic_partition.enable、function_column.sequence_col）。 */
+    private static final Pattern PROPERTY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)*");
 
     enum DorisType {
         // 数值类型
@@ -544,7 +545,7 @@ public class DorisConverter implements TypeConverter {
             String key = unquotePropertyToken(trimmed.substring(0, separator).trim());
             String value = unquotePropertyToken(trimmed.substring(separator + 1).trim());
             if (!PROPERTY_KEY_PATTERN.matcher(key).matches()) {
-                throw new IllegalArgumentException("附加 PROPERTIES 的 key 只能包含字母、数字和下划线：" + key);
+                throw new IllegalArgumentException("附加 PROPERTIES 的 key 只能包含字母、数字、下划线和点号：" + key);
             }
             properties.put(key, value);
         }

@@ -263,6 +263,26 @@ class DorisConverterTest {
     }
 
     @Test
+    void extraPropertiesSupportDottedKeys() {
+        TableMeta table = new TableMeta("t");
+        ColumnMeta id = new ColumnMeta("id", "BIGINT");
+        id.setPrimaryKey(true);
+        table.addColumn(id);
+        table.putOption(
+            DorisConverter.OPTION_EXTRA_PROPERTIES,
+            "dynamic_partition.enable = true\n" +
+            "\"dynamic_partition.time_unit\" = \"DAY\"\n" +
+            "function_column.sequence_col = update_time"
+        );
+
+        String ddl = converter.generateTableDDL(table);
+
+        assertTrue(ddl.contains("\"dynamic_partition.enable\" = \"true\""), ddl);
+        assertTrue(ddl.contains("\"dynamic_partition.time_unit\" = \"DAY\""), ddl);
+        assertTrue(ddl.contains("\"function_column.sequence_col\" = \"update_time\""), ddl);
+    }
+
+    @Test
     void rejectsInvalidTableModel() {
         TableMeta table = new TableMeta("t");
         table.addColumn(new ColumnMeta("id", "BIGINT"));
