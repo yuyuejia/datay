@@ -99,6 +99,48 @@ class DuckDBRegisterTest {
 
             assertEquals(2, queryLong(jobCode, "SELECT count(*) FROM src_mysql.test." + table));
         } finally {
+            // MySQL scanner 查询会持有元数据锁，需先关闭 DuckDB 引擎再清理远端表。
+            if (jobCode != null) {
+                DuckDBEngine.close(jobCode);
+                deleteQuietly(new File(DuckDBEngine.getDBFile(jobCode)));
+                deleteQuietly(new File(DuckDBEngine.getDBFile(jobCode) + ".wal"));
+                jobCode = null;
+            }
+            executeJdbc(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD, "DROP TABLE IF EXISTS test." + table);
+        }
+    }
+
+    @Test
+    void attachesMySqlUsingDefaultPortWhenUrlOmitsPortAndStandalonePortIsStale() throws Exception {
+        assumeTrue(canConnect(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD), "本地 MySQL 不可用，跳过");
+        String table = "reg_mysql_default_port_" + uniqueSuffix();
+        executeJdbc(
+            MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD,
+            "CREATE TABLE test." + table + " (id INT)",
+            "INSERT INTO test." + table + " VALUES (1), (2), (3)");
+        try {
+            jobCode = uniqueCode("duckdb-register-mysql-default-port");
+            String urlWithoutPort = "jdbc:mysql://127.0.0.1/test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
+            DatasourceInfo datasource = new DatasourceInfo();
+            datasource.setType("MYSQL");
+            datasource.setUrl(urlWithoutPort);
+            datasource.setUsername(MYSQL_USER);
+            datasource.setPassword(MYSQL_PASSWORD);
+            datasource.setDbschema("test");
+            datasource.setHostname("stale-mysql-host.invalid");
+            datasource.setPort("9999");
+            DuckDBRegister register = newRegister(jobCode, datasource, "src_mysql_default_port");
+            register.execute((FlowFile) null);
+
+            assertEquals(3, queryLong(jobCode, "SELECT count(*) FROM src_mysql_default_port.test." + table));
+        } finally {
+            // MySQL scanner 查询会持有元数据锁，需先关闭 DuckDB 引擎再清理远端表。
+            if (jobCode != null) {
+                DuckDBEngine.close(jobCode);
+                deleteQuietly(new File(DuckDBEngine.getDBFile(jobCode)));
+                deleteQuietly(new File(DuckDBEngine.getDBFile(jobCode) + ".wal"));
+                jobCode = null;
+            }
             executeJdbc(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD, "DROP TABLE IF EXISTS test." + table);
         }
     }
@@ -119,6 +161,13 @@ class DuckDBRegisterTest {
 
             assertEquals(4, queryLong(jobCode, "SELECT count(*) FROM src_pg.public." + table));
         } finally {
+            // Postgres scanner 查询会持有元数据锁，需先关闭 DuckDB 引擎再清理远端表。
+            if (jobCode != null) {
+                DuckDBEngine.close(jobCode);
+                deleteQuietly(new File(DuckDBEngine.getDBFile(jobCode)));
+                deleteQuietly(new File(DuckDBEngine.getDBFile(jobCode) + ".wal"));
+                jobCode = null;
+            }
             executeJdbc(PG_URL, PG_USER, PG_PASSWORD, "DROP TABLE IF EXISTS public." + table);
         }
     }
@@ -133,6 +182,21 @@ class DuckDBRegisterTest {
         jobCode = uniqueCode("duckdb-register-sqlite");
         DuckDBRegister register = newRegister(
             jobCode, "jdbc:sqlite:" + sqlite, null, null, null, "src_sqlite");
+        register.execute((FlowFile) null);
+
+        assertEquals(2, queryLong(jobCode, "SELECT count(*) FROM src_sqlite.t"));
+    }
+
+    @Test
+    void attachesSqliteFileFromUrlEvenWhenSchemaContainsStalePath() throws Exception {
+        Path sqlite = Files.createTempFile("register-sqlite-url-first-", ".db");
+        Files.deleteIfExists(sqlite);
+        tempFiles.add(sqlite);
+        assumeTrue(createSqliteFixture(sqlite), "DuckDB sqlite 扩展不可用，跳过");
+
+        jobCode = uniqueCode("duckdb-register-sqlite-url-first");
+        DuckDBRegister register = newRegister(
+            jobCode, "jdbc:sqlite:" + sqlite, null, null, "/tmp/stale-sqlite-file.db", "src_sqlite");
         register.execute((FlowFile) null);
 
         assertEquals(2, queryLong(jobCode, "SELECT count(*) FROM src_sqlite.t"));
@@ -179,15 +243,18 @@ class DuckDBRegisterTest {
     private DuckDBRegister newRegister(
         String code, String url, String username, String password, String dbschema, String alias,
         Map<String, String> extraParams) {
-        ExecutionContext context = new ExecutionContext();
-        context.setJobInstanceCode(code);
-
         DatasourceInfo datasource = new DatasourceInfo();
         datasource.setUrl(url);
         datasource.setUsername(username);
         datasource.setPassword(password);
         datasource.setDbschema(dbschema);
         datasource.setExtraParams(extraParams);
+        return newRegister(code, datasource, alias);
+    }
+
+    private DuckDBRegister newRegister(String code, DatasourceInfo datasource, String alias) {
+        ExecutionContext context = new ExecutionContext();
+        context.setJobInstanceCode(code);
 
         DuckDBRegister register = new DuckDBRegister();
         register.setContext(context);

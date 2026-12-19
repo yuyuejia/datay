@@ -4,7 +4,9 @@ import {
   appendExtraParamsToUrl,
   buildSimpleUrl,
   isNetworkType,
+  parseConnectionModeUrl,
   parseExtraParamsFromUrl,
+  parseQuackUrl,
   parseSimpleUrl,
   renderUrlTemplate,
 } from './db-url.util';
@@ -295,6 +297,27 @@ describe('db-url.util', () => {
 
     it('returns null for tns alias url', () => {
       expect(parseSimpleUrl('ORACLE', 'jdbc:oracle:thin:@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)))')).toBeNull();
+    });
+  });
+
+  describe('parseQuackUrl', () => {
+    it('parses quack host and optional port', () => {
+      expect(parseQuackUrl('quack:localhost:9494')).toEqual({ hostname: 'localhost', port: '9494', database: '' });
+      expect(parseQuackUrl('quack://remote.example')).toEqual({ hostname: 'remote.example', port: '', database: '' });
+      expect(parseQuackUrl('jdbc:duckdb:/tmp/a.duckdb')).toBeNull();
+    });
+
+    it('dispatches by connection mode', () => {
+      expect(parseConnectionModeUrl('DUCKDB', 'quack:remote:9494', 'quack')).toEqual({
+        hostname: 'remote',
+        port: '9494',
+        database: '',
+      });
+      expect(parseConnectionModeUrl('POLARIS', 'polaris://polaris.example.com:8181/catalog', 'polaris')).toEqual({
+        hostname: 'polaris.example.com',
+        port: '8181',
+        database: 'catalog',
+      });
     });
   });
 

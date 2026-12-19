@@ -457,25 +457,17 @@ public class PolarisDataSourceProvider extends DuckDbDataSourceProvider {
             .append(escape(secret))
             .append("'");
         String endpoint = extra(extraParams, "s3.endpoint");
-        String useSsl = extra(extraParams, "s3.use_ssl");
+        String useSslExtra = extra(extraParams, "s3.use_ssl");
+        Boolean useSsl = null;
         if (endpoint != null) {
-            // DuckDB 的 S3 ENDPOINT 只接受 host[:port]，协议由 USE_SSL 控制
-            String normalized = endpoint.trim();
-            if (normalized.regionMatches(true, 0, "https://", 0, 8)) {
-                normalized = normalized.substring(8);
-                if (useSsl == null) {
-                    useSsl = "true";
-                }
-            } else if (normalized.regionMatches(true, 0, "http://", 0, 7)) {
-                normalized = normalized.substring(7);
-                if (useSsl == null) {
-                    useSsl = "false";
-                }
-            }
-            while (normalized.endsWith("/")) {
-                normalized = normalized.substring(0, normalized.length() - 1);
-            }
-            sql.append(", ENDPOINT '").append(escape(normalized)).append("'");
+            // DuckDB 的 S3 ENDPOINT 只接受 host[:port]，协议由 USE_SSL 控制；
+            // endpoint 自带的 http/https 协议优先，避免与 s3.use_ssl 默认 false 冲突。
+            com.data.metadata.util.S3EndpointUtils.NormalizedEndpoint normalized =
+                com.data.metadata.util.S3EndpointUtils.normalize(endpoint, useSslExtra);
+            useSsl = normalized.useSsl();
+            sql.append(", ENDPOINT '").append(escape(normalized.endpoint())).append("'");
+        } else if (useSslExtra != null) {
+            useSsl = com.data.metadata.util.S3EndpointUtils.normalize(null, useSslExtra).useSsl();
         }
         String region = extra(extraParams, "s3.region");
         if (region != null) {
@@ -486,7 +478,7 @@ public class PolarisDataSourceProvider extends DuckDbDataSourceProvider {
             sql.append(", URL_STYLE '").append(escape(urlStyle)).append("'");
         }
         if (useSsl != null) {
-            sql.append(", USE_SSL ").append(Boolean.parseBoolean(useSsl));
+            sql.append(", USE_SSL ").append(useSsl);
         }
         sql.append(')');
         try (Statement stmt = conn.createStatement()) {

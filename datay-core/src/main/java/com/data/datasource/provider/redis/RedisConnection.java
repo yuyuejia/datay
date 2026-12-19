@@ -660,7 +660,11 @@ public class RedisConnection implements DataSourceConnection {
         if (host == null) {
             throw new IllegalArgumentException("Redis 数据源缺少主机地址（hostname 或 url）");
         }
-        int port = uriPort != null ? uriPort : parsePort(trimToNull(info.getPort()), 6379);
+        // 自定义 URL 存在时以 URL 为完整地址来源：URL 省略端口按 Redis 默认 6379，
+        // 不再使用可能来自旧记录/切换类型前残留的独立端口字段。
+        int port = rawUrl != null
+            ? (uriPort != null ? uriPort : 6379)
+            : parsePort(trimToNull(info.getPort()), 6379);
         String username = trimToNull(info.getUsername());
         if (username == null) {
             username = uriUser;
@@ -680,11 +684,12 @@ public class RedisConnection implements DataSourceConnection {
     }
 
     private static int resolveDatabase(String schema, Integer uriDatabase) {
-        Integer schemaDatabase = parseDatabase(schema);
-        if (schemaDatabase != null) {
-            return schemaDatabase;
+        // URL 中显式声明的 DB 索引优先；URL 未带路径时再沿用独立的 Schema/DB 配置。
+        if (uriDatabase != null) {
+            return uriDatabase;
         }
-        return uriDatabase == null ? 0 : uriDatabase;
+        Integer schemaDatabase = parseDatabase(schema);
+        return schemaDatabase == null ? 0 : schemaDatabase;
     }
 
     private static Integer parseDatabase(String value) {

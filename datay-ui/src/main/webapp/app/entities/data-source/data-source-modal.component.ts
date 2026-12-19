@@ -21,8 +21,8 @@ import {
   type UrlMode,
   appendExtraParamsToUrl,
   buildSimpleUrl,
+  parseConnectionModeUrl,
   parseExtraParamsFromUrl,
-  parseSimpleUrl,
   renderUrlTemplate,
 } from './db-url.util';
 import { useDateFormat } from '@/shared/composables';
@@ -73,6 +73,9 @@ export default defineComponent({
     const urlMode = ref<UrlMode>('simple');
     // 自定义模式下用户填写的 URL，切换模式时用于保存与恢复
     const customUrl = ref('');
+    // 连接字段是否被用户主动编辑过；用于区分“加载已有自定义 URL”与“用户重新填写地址”
+    const connectionFieldsEdited = ref(false);
+    let lastSelectedType: string | null = null;
     const oracleIdentifierType = ref<OracleIdentifierType>('service');
     const driverStatus: Ref<any> = ref(null);
     const isUploadingDriver = ref(false);
@@ -332,12 +335,24 @@ export default defineComponent({
     const applyUrlModeFromUrl = () => {
       const cfg = formConfig.value;
       urlMode.value = dataSource.value.connectionMode === 'simple' ? 'simple' : 'custom';
-      if (urlMode.value === 'simple' && cfg.network) {
-        const fields = parseSimpleUrl(dataSource.value.type, dataSource.value.url);
+      connectionFieldsEdited.value = false;
+      lastSelectedType = dataSource.value.type ?? null;
+      inferConnectionModeFromUrl(dataSource.value.url);
+      const modeDef = selectedConnectionModeDef.value;
+      const shouldParseUrlFields =
+        (urlMode.value === 'simple' && cfg.network) || !!modeDef?.network || formConfig.value.connectionModes.length > 0;
+      if (shouldParseUrlFields) {
+        const fields = parseConnectionModeUrl(dataSource.value.type, dataSource.value.url, selectedConnectionMode.value);
         if (fields) {
           dataSource.value.hostname = fields.hostname;
           dataSource.value.port = fields.port;
-          dataSource.value.database = dataSource.value.database || fields.database;
+          if (formConfig.value.connectionModes.length > 0) {
+            if (fields.database) {
+              dataSource.value.database = fields.database;
+            }
+          } else {
+            dataSource.value.database = dataSource.value.database || fields.database;
+          }
           if (!dataSource.value.schemaName && fields.schema) {
             dataSource.value.schemaName = fields.schema;
           }
@@ -351,7 +366,6 @@ export default defineComponent({
       if (Object.keys(parsedExtraParams).length > 0) {
         dataSource.value.extraParams = { ...(dataSource.value.extraParams || {}), ...parsedExtraParams };
       }
-      inferConnectionModeFromUrl(dataSource.value.url);
     };
 
     const initModal = async () => {
@@ -363,6 +377,8 @@ export default defineComponent({
       filePath.value = '';
       urlMode.value = 'simple';
       customUrl.value = '';
+      connectionFieldsEdited.value = false;
+      lastSelectedType = null;
       oracleIdentifierType.value = 'service';
       driverStatus.value = null;
       if (props.mode === 'edit' && props.dataSourceId) {
@@ -412,11 +428,25 @@ export default defineComponent({
     };
 
     const selectDbType = (dbType: DbType) => {
+      if (lastSelectedType && lastSelectedType !== dbType.name) {
+        // 切换数据源类型后清空旧类型的连接字段，避免旧端口/库名参与新类型连接。
+        dataSource.value.url = '';
+        dataSource.value.hostname = '';
+        dataSource.value.port = '';
+        dataSource.value.database = '';
+        dataSource.value.schemaName = '';
+        dataSource.value.extraParams = null;
+        extraParamRows.value = [];
+        customUrl.value = '';
+        filePath.value = '';
+      }
+      lastSelectedType = dbType.name;
       dataSource.value.type = dbType.name;
       const cfg = resolveDbFormConfig(dbType);
       selectedConnectionMode.value = cfg.defaultConnectionMode ?? cfg.connectionModes[0]?.value ?? '';
       urlMode.value = cfg.network ? 'simple' : 'custom';
       customUrl.value = '';
+      connectionFieldsEdited.value = false;
       oracleIdentifierType.value = cfg.identifierTypes[0]?.value ?? 'service';
       if (dbType.defaultPort && !dataSource.value.port) {
         dataSource.value.port = dbType.defaultPort;
@@ -430,8 +460,22 @@ export default defineComponent({
     };
 
     const onConnectionModeChange = (mode: string) => {
+      const previousMode = selectedConnectionMode.value;
       selectedConnectionMode.value = mode;
       const modeDef = formConfig.value.connectionModes.find(m => m.value === mode);
+      connectionFieldsEdited.value = false;
+      if (previousMode && previousMode !== mode) {
+        // 切换连接方式后清理不属于新方式的旧地址字段。
+        dataSource.value.url = '';
+        dataSource.value.hostname = '';
+        dataSource.value.port = '';
+        dataSource.value.database = '';
+        dataSource.value.schemaName = '';
+        dataSource.value.extraParams = null;
+        if (modeDef?.network) {
+          filePath.value = '';
+        }
+      }
       if (modeDef?.defaultPort && !dataSource.value.port) {
         dataSource.value.port = modeDef.defaultPort;
       }
@@ -446,10 +490,23 @@ export default defineComponent({
     const onTypeChange = () => {
       const dbType = selectedDbType.value;
       if (!dbType) return;
+      if (lastSelectedType && lastSelectedType !== dbType.name) {
+        dataSource.value.url = '';
+        dataSource.value.hostname = '';
+        dataSource.value.port = '';
+        dataSource.value.database = '';
+        dataSource.value.schemaName = '';
+        dataSource.value.extraParams = null;
+        extraParamRows.value = [];
+        customUrl.value = '';
+        filePath.value = '';
+      }
+      lastSelectedType = dbType.name;
       const cfg = formConfig.value;
       selectedConnectionMode.value = cfg.defaultConnectionMode ?? cfg.connectionModes[0]?.value ?? '';
       urlMode.value = cfg.network ? 'simple' : 'custom';
       customUrl.value = '';
+      connectionFieldsEdited.value = false;
       oracleIdentifierType.value = cfg.identifierTypes[0]?.value ?? 'service';
       if (dbType.defaultPort && !dataSource.value.port) {
         dataSource.value.port = dbType.defaultPort;
@@ -463,6 +520,7 @@ export default defineComponent({
 
     const onUrlModeChange = (mode: UrlMode) => {
       urlMode.value = mode;
+      connectionFieldsEdited.value = false;
       if (mode === 'simple') {
         // 切换前 url 仍是自定义值，先保存，避免生成简易 URL 时丢失
         if (dataSource.value.url && dataSource.value.url.trim()) {
@@ -498,12 +556,19 @@ export default defineComponent({
       return values;
     };
 
-    const updateUrl = () => {
+    const updateUrl = (event?: Event) => {
+      if (event instanceof Event) {
+        connectionFieldsEdited.value = true;
+      }
       const dbType = selectedDbType.value;
       if (!dbType) return;
 
       const modeDef = selectedConnectionModeDef.value;
       if (modeDef?.urlTemplate) {
+        // 自定义模式下加载已有地址且用户未修改连接字段时，保留原始 URL，避免被旧字段/模板重建。
+        if (urlMode.value === 'custom' && !connectionFieldsEdited.value && dataSource.value.url?.trim()) {
+          return;
+        }
         if (modeDef.network && !dataSource.value.hostname) {
           dataSource.value.url = '';
           return;
@@ -560,10 +625,12 @@ export default defineComponent({
       const cfg = formConfig.value;
       dataSource.value.connectionMode = urlMode.value;
       if (urlMode.value === 'custom') {
-        const parsed = parseSimpleUrl(dataSource.value.type, dataSource.value.url);
+        const parsed = parseConnectionModeUrl(dataSource.value.type, dataSource.value.url, selectedConnectionMode.value);
         if (parsed) {
           dataSource.value.hostname = parsed.hostname;
           dataSource.value.port = parsed.port;
+          // URL 中显式 DB / Warehouse 同步回字段；Redis 的 DB 索引由后端按
+          // “URL path > 独立 Schema”的优先级解析。
           if (parsed.database) {
             dataSource.value.database = parsed.database;
           }

@@ -834,7 +834,7 @@ export const dbTypes: DbType[] = shallowReactive<DbType[]>([
     credentialsOptional: true,
     schemaEnabled: true,
     databaseEnabled: false,
-    clearDatabaseOnSave: true,
+    // 默认 Schema 承载 Bucket / Database，保存时不能清空
     extraParamsTemplate: [
       { key: 'influx.org', label: 'Org (2.x)', required: false, description: 'InfluxDB 2.x 组织名，填写后自动按 2.x（Flux）连接' },
       {
@@ -862,7 +862,7 @@ export const dbTypes: DbType[] = shallowReactive<DbType[]>([
     credentialsOptional: true,
     schemaEnabled: true,
     databaseEnabled: false,
-    clearDatabaseOnSave: true,
+    // 默认 Schema 承载 Milvus Database，保存时不能清空
     extraParamsTemplate: [
       {
         key: 'milvus.token',

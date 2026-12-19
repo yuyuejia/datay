@@ -62,7 +62,9 @@ public class MongoDBInput extends FlowComponent {
             throw new IllegalArgumentException("MongoDBInput 未配置集合名");
         }
         String coll = collection.trim();
-        String db = database != null && !database.trim().isEmpty() ? database.trim() : datasource.getDbschema();
+        // 未显式配置操作库时保持为空，由 MongoConnection 按 URL 默认库 > 数据源 Schema 的顺序解析，
+        // 避免数据源中的旧 Schema 覆盖 URL 中指定的默认库。
+        String db = database != null && !database.trim().isEmpty() ? database.trim() : null;
 
         try (DataSourceConnection connection = DataSourceProviderFactory.connect(this.datasource)) {
             if (!(connection instanceof MongoConnection mongo)) {

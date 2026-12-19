@@ -141,8 +141,12 @@ public class DuckDBRegister extends FlowComponent {
     //    );
     private String buildSecretSql(String datasourceType) {
         DatasourceInfo connInfo = DBUtils.parseConnectionUrl(datasource);
+        boolean parsedHostFromUrl = firstNonBlank(datasource.getUrl()) != null && firstNonBlank(connInfo.getHostname()) != null;
         String host = firstNonBlank(connInfo.getHostname(), datasource.getHostname());
-        String port = firstNonBlank(connInfo.getPort(), datasource.getPort());
+        // URL 已声明主机时以其端口为准；URL 省略端口时不要混入旧 port 字段，交给 DuckDB 使用协议默认端口。
+        String port = parsedHostFromUrl
+            ? firstNonBlank(connInfo.getPort())
+            : firstNonBlank(connInfo.getPort(), datasource.getPort());
         String database = firstNonBlank(connInfo.getDbschema(), datasource.getDbschema());
         String username = firstNonBlank(connInfo.getUsername(), datasource.getUsername());
         String password = firstNonBlank(connInfo.getPassword(), datasource.getPassword());
@@ -189,11 +193,15 @@ public class DuckDBRegister extends FlowComponent {
         String secret = extraParams.get("s3.secret");
         String endpoint = extraParams.get("s3.endpoint");
         String urlStyle = extraParams.get("s3.url_style");
-        String useSsl = extraParams.get("s3.use_ssl");
+        String useSslValue = extraParams.get("s3.use_ssl");
 
-        if (keyId == null || secret == null || endpoint == null || urlStyle == null || useSsl == null) {
+        if (keyId == null || secret == null || endpoint == null) {
             throw new IllegalArgumentException("DuckLake数据源配置中S3配置不完整");
         }
+        com.data.metadata.util.S3EndpointUtils.NormalizedEndpoint normalized =
+            com.data.metadata.util.S3EndpointUtils.normalize(endpoint, useSslValue);
+        boolean useSsl = Boolean.TRUE.equals(normalized.useSsl());
+        String style = urlStyle == null || urlStyle.isBlank() ? "path" : urlStyle.trim();
 
         return String.format(
                 """
@@ -203,13 +211,13 @@ public class DuckDBRegister extends FlowComponent {
                               SECRET '%s',
                               ENDPOINT '%s',
                               url_style '%s',
-                              USE_SSL '%s'
+                              USE_SSL %s
                           );""",
                 sqlLiteralContent(keyId),
                 sqlLiteralContent(secret),
-                sqlLiteralContent(endpoint),
-                sqlLiteralContent(urlStyle),
-                sqlLiteralContent(useSsl)
+                sqlLiteralContent(normalized.endpoint()),
+                sqlLiteralContent(style),
+                useSsl
         );
     }
 
@@ -322,10 +330,11 @@ public class DuckDBRegister extends FlowComponent {
      * 解析 SQLite 数据库文件路径。
      */
     private String sqliteFilePath(DatasourceInfo connInfo) {
-        String path = firstNonBlank(connInfo.getDbschema(), datasource.getDbschema());
-        if (path == null) {
-            String url = datasource.getUrl();
-            int index = url.toLowerCase().indexOf("jdbc:sqlite:");
+        // URL 中显式声明的文件路径优先，避免历史 schema/dbschema 残留指向旧文件。
+        String path = null;
+        String url = datasource.getUrl();
+        if (url != null) {
+            int index = url.toLowerCase(java.util.Locale.ROOT).indexOf("jdbc:sqlite:");
             if (index >= 0) {
                 path = url.substring(index + "jdbc:sqlite:".length());
                 int queryIndex = path.indexOf('?');
@@ -334,6 +343,7 @@ public class DuckDBRegister extends FlowComponent {
                 }
             }
         }
+        path = firstNonBlank(path, connInfo == null ? null : connInfo.getDbschema(), datasource.getDbschema());
         if (path == null) {
             throw new IllegalArgumentException(
                 "SQLite 类型需要指定数据库文件路径，例如 jdbc:sqlite:/path/to/database.db");

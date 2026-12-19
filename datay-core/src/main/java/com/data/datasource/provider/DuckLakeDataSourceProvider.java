@@ -193,16 +193,20 @@ public class DuckLakeDataSourceProvider extends DuckDbDataSourceProvider {
                     String secret = extraParams.get("s3.secret");
                     String endpoint = extraParams.get("s3.endpoint");
                     String urlStyle = extraParams.get("s3.url_style");
-                    String useSsl = extraParams.get("s3.use_ssl");
+                    String useSslValue = extraParams.get("s3.use_ssl");
 
-                    if (keyId != null && secret != null && endpoint != null && urlStyle != null && useSsl != null) {
+                    if (keyId != null && secret != null && endpoint != null) {
+                        com.data.metadata.util.S3EndpointUtils.NormalizedEndpoint normalized =
+                            com.data.metadata.util.S3EndpointUtils.normalize(endpoint, useSslValue);
+                        boolean useSsl = Boolean.TRUE.equals(normalized.useSsl());
+                        String style = urlStyle == null || urlStyle.isBlank() ? "path" : urlStyle.trim();
                         stmt = conn.createStatement();
                         String s3Secret = String.format(
-                            "CREATE OR REPLACE SECRET (TYPE s3, KEY_ID '%s', SECRET '%s', ENDPOINT '%s', url_style '%s', USE_SSL '%s');",
+                            "CREATE OR REPLACE SECRET (TYPE s3, KEY_ID '%s', SECRET '%s', ENDPOINT '%s', url_style '%s', USE_SSL %s);",
                             keyId,
                             secret,
-                            endpoint,
-                            urlStyle,
+                            normalized.endpoint(),
+                            style,
                             useSsl
                         );
                         stmt.execute(s3Secret);

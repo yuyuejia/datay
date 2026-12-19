@@ -69,6 +69,17 @@ public class SqlTask extends AbstractTask {
         datasourceInfo.setPassword(connectionConfig.getString("password"));
         datasourceInfo.setDriver(connectionConfig.getString("driver"));
         datasourceInfo.setDbschema(connectionConfig.getString("dbschema"));
+        JSONObject extraParamsConfig = connectionConfig.getJSONObject("extraParams");
+        if (extraParamsConfig != null && !extraParamsConfig.isEmpty()) {
+            java.util.Map<String, String> extraParams = new java.util.LinkedHashMap<>();
+            for (String key : extraParamsConfig.keySet()) {
+                Object value = extraParamsConfig.get(key);
+                if (key != null && value != null) {
+                    extraParams.put(key, String.valueOf(value));
+                }
+            }
+            datasourceInfo.setExtraParams(extraParams);
+        }
 
         String script = sql.trim();
         if (!script.endsWith(";")) {

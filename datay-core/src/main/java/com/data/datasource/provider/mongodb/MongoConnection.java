@@ -72,14 +72,11 @@ public class MongoConnection implements DataSourceConnection {
             .builder()
             .applyConnectionString(connectionString);
 
-        String database = connectionString.getDatabase() != null ? connectionString.getDatabase() : info.getDbschema();
+        String database = resolveDefaultDatabase(connectionString, info.getDbschema());
         this.defaultDatabase = database == null ? "" : database;
 
         if (info.getUsername() != null && !info.getUsername().isBlank()) {
-            String authSource = extra.get("authSource");
-            if (authSource == null || authSource.isBlank()) {
-                authSource = !defaultDatabase.isBlank() ? defaultDatabase : "admin";
-            }
+            String authSource = resolveAuthSource(extra, uri, defaultDatabase);
             builder.credential(
                 MongoCredential.createCredential(info.getUsername(), authSource, toChars(info.getPassword()))
             );
@@ -102,6 +99,67 @@ public class MongoConnection implements DataSourceConnection {
     /** 连接默认数据库（来自 URL 或 dbschema），可能为空。 */
     public String defaultDatabase() {
         return defaultDatabase;
+    }
+
+    static String resolveDefaultDatabase(ConnectionString connectionString, String dbschema) {
+        String uriDatabase = connectionString == null ? null : trimToNull(connectionString.getDatabase());
+        if (uriDatabase != null) {
+            return uriDatabase;
+        }
+        return trimToNull(dbschema);
+    }
+
+    /**
+     * 认证库优先级：显式 extraParams.authSource > URL 查询参数 authSource > 连接默认库 > admin。
+     */
+    static String resolveAuthSource(Map<String, String> extra, String uri, String defaultDatabase) {
+        String authSource = trimToNull(extra == null ? null : extra.get("authSource"));
+        if (authSource != null) {
+            return authSource;
+        }
+        authSource = trimToNull(extractUriOption(uri, "authSource"));
+        if (authSource != null) {
+            return authSource;
+        }
+        String database = trimToNull(defaultDatabase);
+        return database != null ? database : "admin";
+    }
+
+    static String extractUriOption(String uri, String optionName) {
+        if (uri == null || optionName == null) {
+            return null;
+        }
+        int queryIndex = uri.indexOf('?');
+        if (queryIndex < 0 || queryIndex == uri.length() - 1) {
+            return null;
+        }
+        for (String part : uri.substring(queryIndex + 1).split("&")) {
+            int separator = part.indexOf('=');
+            if (separator <= 0) {
+                continue;
+            }
+            String key = decodeUriComponent(part.substring(0, separator).trim());
+            if (key.equalsIgnoreCase(optionName)) {
+                return decodeUriComponent(part.substring(separator + 1).trim());
+            }
+        }
+        return null;
+    }
+
+    private static String decodeUriComponent(String value) {
+        try {
+            return java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return value;
+        }
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     // ------------------------------------------------------------------ CDC 复用能力

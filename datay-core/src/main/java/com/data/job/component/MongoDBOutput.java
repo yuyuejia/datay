@@ -63,7 +63,8 @@ public class MongoDBOutput extends FlowComponent {
         }
 
         String collection = resolveCollection(flowFile);
-        String db = database != null && !database.trim().isEmpty() ? database.trim() : datasource.getDbschema();
+        // 未显式配置操作库时交由 MongoConnection 解析，URL 中指定的默认库优先于数据源旧 Schema。
+        String db = database != null && !database.trim().isEmpty() ? database.trim() : null;
 
         List<Map<String, Object>> documents = new ArrayList<>(records.size());
         for (Object o : records) {

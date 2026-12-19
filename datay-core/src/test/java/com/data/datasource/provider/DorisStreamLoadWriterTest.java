@@ -202,6 +202,20 @@ class DorisStreamLoadWriterTest {
     }
 
     @Test
+    void urlHostAndPortOverrideStaleStandaloneFields() throws Exception {
+        datasource.setExtraParams(null);
+        datasource.setHostname("stale-host.invalid");
+        datasource.setPort("9999");
+
+        JSONArray rows = new JSONArray();
+        rows.add(row(1L, "a", 1));
+
+        DorisStreamLoadWriter.INSTANCE.write(datasource, table, null, rows, "INSERT", null, null);
+
+        assertEquals(1, requests.size(), "应使用 URL 中的 host/port 推导 FE 地址，而不是残留的独立字段");
+    }
+
+    @Test
     void fallsBackToDerivedFeEndpointWhenNotConfigured() throws Exception {
         datasource.setExtraParams(null);
 

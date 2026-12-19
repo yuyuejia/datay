@@ -415,16 +415,14 @@ public final class DorisStreamLoadWriter {
             return trimTrailingSlash(endpoint.trim());
         }
 
-        String host = datasource.getHostname();
-        String port = datasource.getPort();
-        if (host == null || host.isBlank() || port == null || port.isBlank()) {
-            DatasourceInfo parsed = DBUtils.parseConnectionUrl(datasource);
-            if (host == null || host.isBlank()) {
-                host = parsed.getHostname();
-            }
-            if (port == null || port.isBlank()) {
-                port = parsed.getPort();
-            }
+        // JDBC URL 中显式声明的 host/port 优先；只有 URL 未提供对应字段时才回退独立字段，
+        // 避免旧 hostname/port 覆盖自定义 URL。URL 显式省略端口时不再混入旧端口。
+        DatasourceInfo parsed = DBUtils.parseConnectionUrl(datasource);
+        String urlHost = trimToNull(parsed.getHostname());
+        String host = urlHost != null ? urlHost : trimToNull(datasource.getHostname());
+        String port = urlHost != null ? trimToNull(parsed.getPort()) : trimToNull(datasource.getPort());
+        if (port == null && urlHost == null) {
+            port = trimToNull(parsed.getPort());
         }
 
         int httpPort = 8030;
@@ -443,6 +441,7 @@ public final class DorisStreamLoadWriter {
                 "Doris 数据源缺少主机信息，无法推导 Stream Load 地址，请配置 extraParams.fe_endpoint"
             );
         }
+        host = host.trim();
         String derived = "http://" + host + ":" + httpPort;
         if (log != null) {
             log.warn(
@@ -451,6 +450,14 @@ public final class DorisStreamLoadWriter {
             );
         }
         return derived;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private String trimTrailingSlash(String value) {

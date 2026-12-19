@@ -97,6 +97,26 @@ export function buildSimpleUrl(type: string, fields: SimpleUrlFields, version?: 
 /**
  * 尝试从 JDBC URL 中解析出简易模式字段，无法识别时返回 null。
  */
+/**
+ * 解析 Quack 远程连接地址（quack:host:port 或 quack://host:port）。
+ */
+export function parseQuackUrl(url?: string | null): SimpleUrlFields | null {
+  if (!url) return null;
+  const match = /^quack:(?:\/\/)?([^:/?#]+)(?::(\d+))?/i.exec(url.trim());
+  if (!match) return null;
+  return { hostname: match[1], port: match[2] ?? '', database: '' };
+}
+
+/**
+ * 按数据源类型/连接模式解析地址字段。
+ */
+export function parseConnectionModeUrl(type: string, url?: string | null, mode?: string): SimpleUrlFields | null {
+  if (mode === 'quack' || (type ?? '').toUpperCase() === 'DUCKDB') {
+    return parseQuackUrl(url);
+  }
+  return parseSimpleUrl(type, url);
+}
+
 export function parseSimpleUrl(type: string, url?: string | null): SimpleUrlFields | null {
   if (!url || !isNetworkType(type)) return null;
 
