@@ -60,6 +60,15 @@ describe('Tab Store', () => {
     expect(store.cachedViews).toEqual([]);
   });
 
+  it('should clear nested cached components without removing the tab', () => {
+    const store = useTabStore();
+    store.addTab(tab());
+    store.cacheComponent('DataSource', 'DataSourceQuery');
+    store.clearCachedComponents('DataSource');
+    expect(store.cachedViews).toEqual(['DataSource']);
+    expect(store.tabs[0].cachedComponents).toEqual([]);
+  });
+
   it('should cache pages without an owning tab and clear them on reset', () => {
     const store = useTabStore();
     store.cacheView('OrphanPage');

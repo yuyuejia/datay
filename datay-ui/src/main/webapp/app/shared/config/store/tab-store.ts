@@ -62,6 +62,12 @@ export const useTabStore = defineStore('tabs', {
         this.extraCachedViews.push(componentName);
       }
     },
+    clearCachedComponents(tabName: string) {
+      const tab = this.tabs.find(item => item.name === tabName);
+      if (tab) {
+        tab.cachedComponents = [];
+      }
+    },
     updateFullPath(name: string, fullPath: string) {
       const tab = this.tabs.find(item => item.name === name);
       if (tab) {
