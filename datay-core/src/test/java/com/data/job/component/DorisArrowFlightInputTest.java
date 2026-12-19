@@ -42,6 +42,22 @@ class DorisArrowFlightInputTest extends ComponentTestBase {
     }
 
     @Test
+    void prefersHostFromUrlOverStaleStandaloneHostname() {
+        component.getDatasource().setHostname("stale-doris-host");
+        assertEquals("doris-fe", component.resolveArrowFlightHost());
+
+        component.setArrowFlightHost("explicit-flight-host");
+        assertEquals("explicit-flight-host", component.resolveArrowFlightHost());
+    }
+
+    @Test
+    void fallsBackToStandaloneHostnameWhenUrlHasNoHost() {
+        component.getDatasource().setUrl(null);
+        component.getDatasource().setHostname("fallback-host");
+        assertEquals("fallback-host", component.resolveArrowFlightHost());
+    }
+
+    @Test
     void appendsDebugLimitByDefault() {
         context.setDebugMode(true);
 

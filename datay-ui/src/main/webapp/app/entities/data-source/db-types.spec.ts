@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { DB_TYPE_CATEGORY, dbTypeCategories, dbTypes, filterDbTypes, mergeDataSourceTypeDescriptors } from './db-types';
+import {
+  DB_TYPE_CATEGORY,
+  dbTypeCategories,
+  dbTypes,
+  filterDbTypes,
+  mergeDataSourceTypeDescriptors,
+  resolveDbFormConfig,
+} from './db-types';
 
 describe('db-types categories', () => {
   it('exposes the requested category filters', () => {
@@ -41,6 +48,13 @@ describe('db-types categories', () => {
     expect(milvus!.schemaEnabled).toBe(true);
     expect(milvus!.databaseEnabled).toBe(false);
     expect(milvus!.tags).toEqual([DB_TYPE_CATEGORY.VECTOR]);
+  });
+
+  it('keeps schema/bucket configuration on save for InfluxDB and Milvus', () => {
+    const influxdb = dbTypes.find(type => type.name === 'INFLUXDB');
+    const milvus = dbTypes.find(type => type.name === 'MILVUS');
+    expect(resolveDbFormConfig(influxdb!).clearDatabaseOnSave).toBe(false);
+    expect(resolveDbFormConfig(milvus!).clearDatabaseOnSave).toBe(false);
   });
 
   it('filters lightweight databases', () => {

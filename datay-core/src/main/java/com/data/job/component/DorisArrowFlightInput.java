@@ -491,18 +491,23 @@ public class DorisArrowFlightInput extends FlowComponent {
         );
     }
 
-    private String resolveArrowFlightHost() {
+    String resolveArrowFlightHost() {
         if (arrowFlightHost != null && !arrowFlightHost.trim().isEmpty()) {
             return arrowFlightHost.trim();
+        }
+        // 数据源 URL 中显式声明的 host 优先，避免遗留 hostname 字段覆盖自定义 URL。
+        try {
+            String parsedHost = DBUtils.parseConnectionUrl(sourceId).getHostname();
+            if (parsedHost != null && !parsedHost.trim().isEmpty()) {
+                return parsedHost.trim();
+            }
+        } catch (Exception ignored) {
+            // 解析失败时继续回退到独立 hostname 字段
         }
         if (sourceId.getHostname() != null && !sourceId.getHostname().trim().isEmpty()) {
             return sourceId.getHostname().trim();
         }
-        try {
-            return DBUtils.parseConnectionUrl(sourceId).getHostname();
-        } catch (Exception ignored) {
-            return null;
-        }
+        return null;
     }
 
     private int resolveArrowFlightPort() {

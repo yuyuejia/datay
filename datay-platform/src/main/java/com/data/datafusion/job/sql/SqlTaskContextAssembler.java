@@ -61,16 +61,7 @@ public final class SqlTaskContextAssembler {
                 .findOne(dataSourceId)
                 .orElseThrow(() -> new IllegalStateException("SQL 任务绑定的数据源不存在: " + dataSourceId));
 
-            JSONObject connection = new JSONObject();
-            connection.put("type", dataSource.getType());
-            connection.put("url", dataSource.getUrl());
-            connection.put("hostname", dataSource.getHostname());
-            connection.put("port", dataSource.getPort());
-            connection.put("username", dataSource.getUsername());
-            connection.put("password", dataSource.getPassword());
-            String schema = config.getString("schema");
-            connection.put("dbschema", schema != null && !schema.isEmpty() ? schema : dataSource.getSchemaName());
-            connection.put("driver", DBUtils.getDriverClassName(dataSource.getUrl()));
+            JSONObject connection = buildConnectionContext(dataSource, config.getString("schema"));
             config.put("dataSource", connection);
             return config.toJSONString();
         } catch (IllegalStateException e) {
@@ -83,5 +74,33 @@ public final class SqlTaskContextAssembler {
                 TenantContext.clear();
             }
         }
+    }
+
+    /**
+     * 组装写入 jobContext 的数据源连接信息。
+     *
+     * <p>除基础连接字段外必须保留 {@code extraParams}，否则通用 JDBC 的
+     * {@code jdbc.driverClass}/{@code jdbc.driverJar}/{@code jdbc.testQuery} 等扩展参数会在
+     * SQL 任务执行时丢失。</p>
+     */
+    static JSONObject buildConnectionContext(DataSourceDTO dataSource, String schema) {
+        JSONObject connection = new JSONObject();
+        connection.put("type", dataSource.getType());
+        connection.put("url", dataSource.getUrl());
+        connection.put("hostname", dataSource.getHostname());
+        connection.put("port", dataSource.getPort());
+        connection.put("username", dataSource.getUsername());
+        connection.put("password", dataSource.getPassword());
+        connection.put("dbschema", schema != null && !schema.isEmpty() ? schema : dataSource.getSchemaName());
+        String extraDriverClass = null;
+        if (dataSource.getExtraParams() != null) {
+            Object value = dataSource.getExtraParams().get("jdbc.driverClass");
+            if (value != null && !value.toString().isBlank()) {
+                extraDriverClass = value.toString().trim();
+            }
+            connection.put("extraParams", dataSource.getExtraParams());
+        }
+        connection.put("driver", extraDriverClass != null ? extraDriverClass : DBUtils.getDriverClassName(dataSource.getUrl()));
+        return connection;
     }
 }
