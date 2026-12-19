@@ -48,7 +48,8 @@ DataY 由「一个引擎 + 一个平台」组成，两者既能单独使用，�
 | 数据建模 | 星型 / 雪花维度建模，时间 / 层级 / 普通维度，事实表关联 | [维度建模](guide/modeling.md) |
 | 数据开发 | 拖拽画布编排 ETL，SQL / Shell / DAG 多类型任务 | [任务设计与开发](guide/development.md) |
 | 任务调度 | Quartz Cron 调度、依赖调度、master/worker 分离部署 | [任务调度与实例](guide/scheduler.md) |
-| 数据应用 | 智能问数、公共指标查询面板 | [智能问数](guide/askdata.md) |
+| 数据应用 | 分析看板、智能问数、公共指标查询面板 | [分析看板](guide/analysis-dashboard.md) · [智能问数](guide/askdata.md) |
+| 数据服务 | 将表 / SQL / 数据集 / 已有 API 发布为带鉴权的 HTTP 接口，并接入 MCP | [数据服务](guide/data-service.md) |
 
 ### 平台功能模块
 
@@ -62,7 +63,10 @@ DataY 由「一个引擎 + 一个平台」组成，两者既能单独使用，�
 | 任务依赖 | 配置任务间的父子依赖关系，实现依赖调度 | [任务调度与实例](guide/scheduler.md) |
 | 维度建模 | 普通 / 层级 / 时间维度，事实表关联维度 | [维度建模](guide/modeling.md) |
 | 指标管理 | 原子指标、衍生指标、公共指标查询 | [指标管理](guide/metric.md) |
+| 分析看板 | 数据集驱动的标准报表与大屏，支持筛选、联动、AI 助手与嵌入 | [分析看板](guide/analysis-dashboard.md) |
 | 智能问数 | 自然语言问数，无需编写 SQL | [智能问数](guide/askdata.md) |
+| 数据服务 | 把表 / SQL / 数据集 / 已有 API 发布为 HTTP 接口 | [数据服务](guide/data-service.md) |
+| MCP Harness | 让 AI Agent 通过 MCP 管理平台对象与指标问数 | [MCP Harness](guide/mcp-harness.md) |
 | 数据权限 | 按角色限制指标维度成员范围与数据集行级数据 | [数据权限](guide/data-permission.md) |
 
 ---

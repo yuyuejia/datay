@@ -65,9 +65,9 @@ class DataApiDocumentServiceTest {
         DataApiDocumentDTO document = service.buildDocument(api, "");
 
         assertThat(document.parameters()).extracting(DataApiDocumentDTO.Parameter::name)
-            .containsExactly("customerId", "status");
+            .containsExactly("customerId", "status", "pageNum", "pageSize");
         assertThat(document.parameters()).allMatch(parameter -> !parameter.required());
-        assertThat(document.responseNote()).contains("10000");
+        assertThat(document.responseNote()).contains("分页查询结果行数组").contains("1000").contains("10000");
     }
 
     @Test

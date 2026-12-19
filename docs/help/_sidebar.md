@@ -18,7 +18,10 @@
   - [告警中心](guide/alert-center.md)
   - [维度建模](guide/modeling.md)
   - [指标管理](guide/metric.md)
+  - [分析看板](guide/analysis-dashboard.md)
   - [智能问数](guide/askdata.md)
+  - [数据服务（API 服务）](guide/data-service.md)
+  - [MCP Harness](guide/mcp-harness.md)
   - [数据权限](guide/data-permission.md)
 
 - **场景案例**

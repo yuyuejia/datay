@@ -68,6 +68,9 @@ public class DataApiHarnessTools {
         "数据集来源：SQL 数据集需要传入 SQL 中声明的全部 ${param} 参数；指标数据集可选 start / end 覆盖时间范围；" +
         "另支持 pageNum / pageSize 分页。";
 
+    private static final String SQL_PARAMETER_HINT =
+        "SQL 来源：参数来自语句中的 ${param} 占位符，未传时按 SQL NULL 绑定；另支持 pageNum / pageSize 分页，默认每页 1000，最大 10000。";
+
     /** 前置处理脚本里通过 params.xxx / params['xxx'] 读取的调用参数。 */
     private static final Pattern SCRIPT_PARAMETER_PATTERN = Pattern.compile(
         "\\bparams\\s*(?:\\.\\s*([A-Za-z_$][A-Za-z0-9_$]*)|\\[\\s*['\"]([^'\"]+)['\"]\\s*\\])"
@@ -126,6 +129,7 @@ public class DataApiHarnessTools {
                 view.put("parameters", requiredParameters(dto));
                 if (DataApi.SOURCE_TYPE_SQL.equals(dto.getSourceType())) {
                     view.put("sqlText", dto.getSqlText());
+                    view.put("parameterHint", SQL_PARAMETER_HINT);
                 } else if (DataApi.SOURCE_TYPE_DATASET.equals(dto.getSourceType())) {
                     view.putAll(datasetSourceSummary(dto));
                 } else if (DataApi.SOURCE_TYPE_API.equals(dto.getSourceType())) {
@@ -144,7 +148,7 @@ public class DataApiHarnessTools {
             "dataapi_query",
             GROUP,
             "调用 TABLE / SQL / DATASET 来源的数据服务取数（只读）。参数通过 params 传入，键为服务定义中的参数名；" +
-            "表来源可用与字段同名的参数做等值过滤；数据集来源支持 SQL 参数、指标时间范围与 pageNum / pageSize 分页。" +
+            "表来源可用与字段同名的参数做等值过滤；SQL 与数据集来源支持 pageNum / pageSize 分页。" +
             "API 来源的服务请改用 dataapi_call。",
             object(
                 properties(

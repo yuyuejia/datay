@@ -223,7 +223,8 @@ describe('Component Tests', () => {
         await comp.$nextTick();
 
         expect(comp.debugVisible).toBe(true);
-        expect(comp.debugParams.map(param => param.name)).toContain('id');
+        expect(comp.debugParams.map(param => param.name)).toEqual(['id', 'pageNum', 'pageSize']);
+        expect(comp.debugParams.find(param => param.name === 'pageSize')?.value).toBe('1000');
 
         comp.debugParams = [{ name: 'id', value: '1' }];
         await comp.sendDebug();
@@ -288,7 +289,7 @@ describe('Component Tests', () => {
         expect(names).not.toContain('token');
       });
 
-      it('Should only prefill pagination for table source', async () => {
+      it('Should prefill pagination for table source', async () => {
         const wrapper = shallowMount(DataApiUpdate, { global: mountOptions });
         comp = wrapper.vm;
         comp.dataApi = {

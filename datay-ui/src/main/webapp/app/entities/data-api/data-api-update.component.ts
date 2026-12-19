@@ -820,7 +820,7 @@ export default defineComponent({
         return '1';
       }
       if (name === 'pageSize') {
-        if (this.dataApi.sourceType === this.SOURCE_TYPE_DATASET) {
+        if (this.dataApi.sourceType === this.SOURCE_TYPE_DATASET || this.dataApi.sourceType === this.SOURCE_TYPE_SQL) {
           return '1000';
         }
         if (this.dataApi.sourceType === this.SOURCE_TYPE_TABLE) {
@@ -842,6 +842,7 @@ export default defineComponent({
         names.push('pageNum', 'pageSize');
       } else if (api.sourceType === this.SOURCE_TYPE_SQL) {
         names.push(...extractPlaceholderNames(api.sqlText));
+        names.push('pageNum', 'pageSize');
       } else if (api.sourceType === this.SOURCE_TYPE_DATASET) {
         const dataset = this.selectedDataset;
         const definition = DatasetService.parseDefinition(dataset);

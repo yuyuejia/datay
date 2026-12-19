@@ -111,7 +111,7 @@ public class DataApiDocumentService {
         List<DataApiDocumentDTO.Parameter> parameters = new ArrayList<>(parts.parameters());
         if (DataApi.SOURCE_TYPE_TABLE.equals(sourceType(api))) {
             appendPagination(parameters, "20", "1000");
-        } else if (DataApi.SOURCE_TYPE_DATASET.equals(sourceType(api))) {
+        } else if (DataApi.SOURCE_TYPE_DATASET.equals(sourceType(api)) || DataApi.SOURCE_TYPE_SQL.equals(sourceType(api))) {
             appendPagination(parameters, "1000", "10000");
         }
         DataApiDocumentDTO document = new DataApiDocumentDTO(
@@ -305,7 +305,7 @@ public class DataApiDocumentService {
         return new DocumentParts(
             parameters,
             List.of(),
-            "`data` 为只读查询结果行数组，`columns` 为实际返回字段名；自定义 SQL 单次最多返回 10000 行。"
+            "`data` 为分页查询结果行数组，`columns` 为实际返回字段名；`pageSize` 默认 1000，最大 10000。"
         );
     }
 
@@ -595,7 +595,7 @@ public class DataApiDocumentService {
             response.put("pageNum", 1);
         }
         if (hasParameter(document, "pageSize")) {
-            response.put("pageSize", 20);
+            response.put("pageSize", exampleInt(document, "pageSize", 20));
         }
         try {
             return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(response);
@@ -767,6 +767,24 @@ public class DataApiDocumentService {
 
     private static boolean hasParameter(DataApiDocumentDTO document, String name) {
         return document.parameters().stream().anyMatch(parameter -> name.equals(parameter.name()));
+    }
+
+    private static int exampleInt(DataApiDocumentDTO document, String name, int defaultValue) {
+        return document
+            .parameters()
+            .stream()
+            .filter(parameter -> name.equals(parameter.name()))
+            .map(parameter -> parameter.example())
+            .filter(StringUtils::hasText)
+            .map(value -> {
+                try {
+                    return Integer.parseInt(value.trim());
+                } catch (NumberFormatException e) {
+                    return defaultValue;
+                }
+            })
+            .findFirst()
+            .orElse(defaultValue);
     }
 
     private static DataApiDocumentDTO.Field toField(ColumnMeta column) {

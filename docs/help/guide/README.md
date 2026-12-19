@@ -14,20 +14,24 @@
 | 维度建模 | 定义维度 / 事实表与关联关系，构建星型模型 | [维度建模](guide/modeling.md) |
 | 指标管理 | 定义原子指标、衍生指标，统一业务口径 | [指标管理](guide/metric.md) |
 | 智能问数 | 用自然语言直接取数，无需编写 SQL | [智能问数](guide/askdata.md) |
+| 分析看板 | 用数据集、图表、筛选器搭建标准报表与大屏 | [分析看板](guide/analysis-dashboard.md) |
+| 数据服务 | 把表 / SQL / 数据集 / 已有 API 发布成带鉴权的 HTTP 接口 | [数据服务](guide/data-service.md) |
+| MCP Harness | 让 AI Agent 通过 MCP 管理平台对象、调用数据服务与指标问数 | [MCP Harness](guide/mcp-harness.md) |
 | 数据权限 | 按角色限制维度成员范围和数据集行级范围 | [数据权限](guide/data-permission.md) |
 
 ## 典型操作流程
 
 ```
-① 注册数据源 ─▶ ② 数据集成 / 同步 ─▶ ③ 维度建模 ─▶ ④ 指标管理 ─▶ ⑤ 智能问数 / 查询
-   datasource       integration        modeling       metric          askdata
+① 注册数据源 ─▶ ② 数据集成 / 同步 ─▶ ③ 维度建模 ─▶ ④ 指标管理 ─▶ ⑤ 数据应用
+   datasource       integration        modeling       metric          askdata / dashboard / data-service
 ```
 
 1. **数据源管理**：先把源库、目标库都注册进来，并测试连通。
 2. **数据集成与同步**：选择数据源，编排任务把数据同步进数仓物理表。
 3. **维度建模**：在数仓之上定义维度与事实模型，赋予业务语义。
 4. **指标管理**：基于事实表定义指标口径，供报表与问数统一使用。
-5. **数据应用**：用智能问数或公共指标查询面板取数。
+5. **数据应用**：用智能问数或公共指标查询面板取数，用分析看板做报表 / 大屏，或发布数据服务供第三方调用。
+6. **自动化接入**：通过 MCP Harness 让 AI Agent 操作平台对象与指标问数。
 
 > 数据权限是横切能力：完成指标和数据集配置后，可在 **右上角用户菜单 → 数据权限** 中按角色限制可见范围。详见 [数据权限](guide/data-permission.md)。
 
@@ -36,3 +40,4 @@
 - [快速开始](quickstart/README.md)：平台部署与首次登录
 - [场景案例](cases/README.md)：完整链路的实战教程
 - [ETL 组件介绍](components/README.md)：画布节点的配置参数
+- [DataY Harness 完整工具清单](https://github.com/yuyuejia/datay/blob/main/datay-web/docs/datay-mcp-harness.md)：MCP 工具、参数与安全模型

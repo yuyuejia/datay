@@ -485,11 +485,11 @@ export default defineComponent({
       if (row.sourceType === 'SQL') {
         return [
           '# Header 鉴权',
-          `curl "${url}?param=value" \\`,
+          `curl "${url}?param=value&pageNum=1&pageSize=1000" \\`,
           '  -H "Authorization: Bearer mcp_xxx"',
           '',
           '# Query 鉴权',
-          `curl "${url}?param=value&access_token=mcp_xxx"`,
+          `curl "${url}?param=value&pageNum=1&pageSize=1000&access_token=mcp_xxx"`,
         ].join('\n');
       }
       if (row.sourceType === DATA_API_SOURCE_TYPE_DATASET) {

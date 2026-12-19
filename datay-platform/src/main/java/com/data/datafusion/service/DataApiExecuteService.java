@@ -63,7 +63,7 @@ import org.springframework.stereotype.Service;
  * 数据服务对外调用入口。
  *
  * <p>复用用户的 {@code mcp_token} 鉴权：令牌所属用户默认租户下配置的“数据服务”才会被解析和执行。
- * 表来源类型支持按列等值过滤与分页；SQL 来源类型把 {@code ${param}} 占位符替换为预编译参数后只读执行
+ * 表来源类型支持按列等值过滤与分页；SQL 来源类型把 {@code ${param}} 占位符替换为预编译参数后只读分页执行
  * （未传的参数按 SQL {@code NULL} 绑定）；分析数据集来源复用数据集查询链路，并继承 Token 用户的行级数据权限。</p>
  */
 @Service
@@ -79,6 +79,8 @@ public class DataApiExecuteService {
     private static final int DEFAULT_PAGE_SIZE = 20;
 
     private static final int MAX_PAGE_SIZE = 1000;
+
+    private static final int DEFAULT_SQL_PAGE_SIZE = 1000;
 
     private static final int MAX_SQL_ROWS = 10000;
 
@@ -157,7 +159,8 @@ public class DataApiExecuteService {
      * @param token  用户令牌，形如 {@code mcp_<userId>_<random>}。
      * @param code   服务编码。
      * @param params 调用参数（键为参数名，值为参数值）。表模式中与表字段同名的参数将做等值过滤，
-     *               并识别 {@code pageNum}/{@code pageSize} 分页参数；SQL 模式中用于绑定 SQL 里的占位符；
+     *               并识别 {@code pageNum}/{@code pageSize} 分页参数；SQL 模式中用于绑定 SQL 里的占位符，
+     *               并支持 {@code pageNum}/{@code pageSize} 分页；
      *               数据集模式中用于绑定数据集 SQL 参数或覆盖指标时间范围。
      * @return 统一返回体 {@code {code, message, data, columns, total, pageNum, pageSize}}。
      */
@@ -486,11 +489,12 @@ public class DataApiExecuteService {
      * <p>SQL 中的 {@code ${param}} 占位符会被替换为 JDBC 预编译参数；调用方未传该参数，
      * 或传入空值时，按 SQL {@code NULL} 绑定，而不是报错，便于 {@code param IS NULL}、
      * {@code COALESCE(param, ...)} 等写法在缺参时继续执行。</p>
+     *
+     * <p>默认按 {@code pageNum}/{@code pageSize} 分页执行，SQL 会被包裹一层子查询后追加分页条件，
+     * 同时查询总行数并随响应返回。</p>
      */
     private Map<String, Object> invokeFromSql(DataApiDTO api, DatasourceInfo datasourceInfo, Map<String, Object> params) {
         String originalSql = api.getSqlText();
-//        assertReadOnlySql(originalSql);
-
         List<String> placeholderNames = new ArrayList<>();
         StringBuilder parsedSql = new StringBuilder();
         Matcher matcher = PLACEHOLDER_PATTERN.matcher(originalSql);
@@ -514,20 +518,67 @@ public class DataApiExecuteService {
             }
         }
 
-        String sql = parsedSql.toString();
+        int pageNum = parsePositiveInt(toStringValue(params.get("pageNum")), 1);
+        int pageSize = Math.min(
+            Math.max(parsePositiveInt(toStringValue(params.get("pageSize")), DEFAULT_SQL_PAGE_SIZE), 1),
+            MAX_SQL_ROWS
+        );
+        long maxOffset = Integer.MAX_VALUE - pageSize;
+        if ((long) (pageNum - 1) * pageSize > maxOffset) {
+            pageNum = (int) (maxOffset / pageSize) + 1;
+        }
+        int offset = (pageNum - 1) * pageSize;
+
+        String sql = stripTrailingSemicolon(parsedSql.toString());
         try (Connection connection = DBUtils.getConnection(datasourceInfo)) {
+            String dbType = resolveDbType(datasourceInfo);
+
+            long total = 0;
+            try (
+                PreparedStatement countStmt = connection.prepareStatement("SELECT COUNT(*) FROM (" + sql + ") __datay_count");
+            ) {
+                bindParameters(countStmt, bindValues);
+                try (ResultSet rs = countStmt.executeQuery()) {
+                    if (rs.next()) {
+                        total = rs.getLong(1);
+                    }
+                }
+            }
+
+            String baseSelect = "SELECT * FROM (" + sql + ") __datay_page";
+            String pageSql = buildPagedSelect(dbType, baseSelect, pageSize, offset);
+            List<Object> pageParams = new ArrayList<>(bindValues);
+            if (isOracle(dbType)) {
+                pageParams.add((long) pageNum * pageSize);
+                pageParams.add((long) offset);
+            } else {
+                pageParams.add(pageSize);
+                pageParams.add(offset);
+            }
+
             Map<String, Object> readResult;
-            try (PreparedStatement stmt = connection.prepareStatement(sql)) {
-                bindParameters(stmt, bindValues);
+            try (PreparedStatement stmt = connection.prepareStatement(pageSql)) {
+                bindParameters(stmt, pageParams);
                 try (ResultSet rs = stmt.executeQuery()) {
                     readResult = readResultSet(rs, MAX_SQL_ROWS);
                 }
             }
-            return buildSuccess(readResult, ((List<?>) readResult.get("rows")).size(), 1, 0);
+            return buildSuccess(readResult, total, pageNum, pageSize);
         } catch (SQLException e) {
             LOG.error("Failed to execute sql data api {}: {}", api.getCode(), sql, e);
             throw new DataApiAccessException(500, "服务执行失败：" + e.getMessage());
         }
+    }
+
+    private static String stripTrailingSemicolon(String sql) {
+        if (sql == null) {
+            return "";
+        }
+        String result = sql.trim();
+        while (result.endsWith(";")) {
+            result = result.substring(0, result.length() - 1).trim();
+        }
+        return result;
     }
 
     // --------------------------------------------------------------- dataset

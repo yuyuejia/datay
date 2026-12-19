@@ -226,7 +226,7 @@
               <th>SQL 参数</th>
               <td>
                 SQL 中形如 <code>$&#123;param&#125;</code> 的占位符会在调用时按同名参数绑定，未传参数时按 SQL NULL
-                处理；服务仅支持只读查询。
+                处理；<code>pageNum</code>（默认 1）、<code>pageSize</code>（默认 1000，最大 10000）用于分页；服务仅支持只读查询。
               </td>
             </tr>
             <tr v-else-if="docApi.sourceType === 'DATASET'">
