@@ -90,10 +90,21 @@ export default defineComponent({
       return tabs.value.find(tab => tab.name === found.name);
     };
 
+    /**
+     * 回到列表/根页面时清空该页签下嵌套页面的 keep-alive 缓存，
+     * 避免再次进入新建/编辑页时复用上一次的组件实例和表单状态。
+     */
+    const clearNestedCacheOnListRoute = (tabName: string) => {
+      if (route.meta?.listPage === true) {
+        tabStore.clearCachedComponents(tabName);
+      }
+    };
+
     const syncActiveTab = () => {
       const routeTab = tabFromRoute();
       if (routeTab) {
         tabStore.addTab(routeTab);
+        clearNestedCacheOnListRoute(routeTab.name);
         activeName.value = routeTab.name;
         return;
       }
@@ -102,6 +113,7 @@ export default defineComponent({
       const current = toTabItem(routeName, route.fullPath);
       if (current) {
         tabStore.addTab(current);
+        clearNestedCacheOnListRoute(routeName);
         activeName.value = routeName;
         return;
       }
@@ -112,6 +124,7 @@ export default defineComponent({
         if (routeName && routeName !== componentName) {
           tabStore.cacheComponent(owner.name, routeName);
         }
+        clearNestedCacheOnListRoute(owner.name);
         tabStore.updateFullPath(owner.name, route.fullPath);
         activeName.value = owner.name;
       } else {
