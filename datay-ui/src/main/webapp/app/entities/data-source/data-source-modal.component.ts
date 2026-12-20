@@ -556,8 +556,10 @@ export default defineComponent({
       return values;
     };
 
-    const updateUrl = (event?: Event) => {
-      if (event instanceof Event) {
+    const updateUrl = (event?: Event | string) => {
+      // el-input 的 @input 事件参数是字符串，而不是 DOM Event；只要用户编辑了连接字段就要标记，
+      // 否则自定义模式下会把新填写的文件路径/主机等 URL 重建逻辑提前返回。
+      if (event !== undefined) {
         connectionFieldsEdited.value = true;
       }
       const dbType = selectedDbType.value;
