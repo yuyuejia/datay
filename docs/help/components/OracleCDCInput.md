@@ -67,6 +67,7 @@ GRANT SELECT ON SYS.V_$TRANSACTION TO <采集账号>;
 | `tableNamePattern` | String | ❌ | 表名过滤正则（兼容旧配置），仅在未配置 `tables` 时生效，为空表示采集 schema 下所有表，不区分大小写 | `"CDC_.*"` |
 | `startScn` | Long | ❌ | 指定起始 SCN，为空表示从上次保存位点或当前 SCN 开始 | `2149300` |
 | `pollIntervalMs` | Long | ❌ | 日志挖掘轮询间隔（毫秒），默认 `1000` | `500` |
+| `maxWindowScnSpan` | Long | ❌ | 单个普通挖掘窗口允许的最大 SCN 跨度，超过时自动分批，默认 `5000000`（约 5 分钟 redo，具体取决于 SCN 增长速率）；`0` 表示不限制。长事务回放为保证事务完整不分批 | `5000000` |
 | `snapshot` | Boolean | ❌ | 首次运行（无断点）时先读取历史全量数据，再启动增量同步，默认 `false` | `true` |
 | `snapshotFetchSize` | Integer | ❌ | 快照分批大小，默认 `10000` | `5000` |
 | `reconnectMaxAttempts` | Integer | ❌ | 连续重连失败的最大次数，超过后任务失败，默认 `5`；`0` 表示不重连 | `5` |
@@ -174,11 +175,12 @@ GRANT SELECT ON SYS.V_$TRANSACTION TO <采集账号>;
 ## 连接异常与重连
 
 - **初始连接失败**或**日志挖掘过程中断**时，组件按 `reconnectIntervalMs` 的间隔自动重连；
-  重连后从已提交的最大 SCN 继续挖掘。
+  重连后从安全低水位（当前窗口起点、待回放长事务起点、活动事务起点中的最小值）继续挖掘。
 - 连续失败次数超过 `reconnectMaxAttempts`（默认 `5`）后，组件抛出连接异常，ETL 任务状态
   变为 `FAILED`，不会出现「连接已断开但任务显示成功」的情况。
 - 连接失败不受 `ignoreError` 影响，始终向上抛出；手动停止任务属于正常停止，不会触发重连。
-- 单次连接稳定运行超过 10 秒后，下一次断线会重新累计连续失败次数。
+- 只有本次连接期间成功完成过挖掘窗口（推进过位点或确认过空窗口），下一次断线才会重新累计连续失败次数；
+  连接建立后持续在同一窗口上查询超时不会反复重置计数。
 
 > 任务级重试（Job 的 `retryCount`）与组件级重连是两层机制：组件重连耗尽后任务先变为
 > `FAILED`，是否再次整体重试仍由任务的重试配置决定。
@@ -243,6 +245,14 @@ GRANT SELECT ON SYS.V_$TRANSACTION TO <采集账号>;
   为空且 `db_recovery_file_dest` 未配置，归档进程会进入 Stuck archiver（alert log 出现
   `insufficient local LADs`），在线日志未归档，LogMiner 会报缺少日志；恢复归档目标后执行
   `ALTER SYSTEM ARCHIVE LOG CURRENT`。
+
+**问题：日志出现 `Socket read timed out`（`oracle.jdbc.ReadTimeout`）**
+- 该参数是单次 socket 读操作的等待上限，不是任务总时长；超时说明某次 `V$LOGMNR_CONTENTS`
+  查询长时间没有返回任何数据，通常是大窗口、长事务回放或源库/归档日志 I/O 过慢。
+- 普通窗口会按 `maxWindowScnSpan` 自动分批；长事务回放为保证事务完整不会拆分，如回放跨度很大，
+  需结合源库大事务处理，或适当增大数据源 URL 中的 `oracle.jdbc.ReadTimeout`。
+- 如果日志中 `第 1/5 次重连` 反复出现，说明同一窗口持续失败，应优先排查窗口过大、大事务、
+  归档日志读取或网络，而不是只调大超时时间。
 
 **问题：`ORA-01341 LogMiner out-of-memory`**
 - 单个大事务超过 LogMiner 内存上限。组件会直接失败并提示。

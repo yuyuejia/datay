@@ -72,6 +72,8 @@ public class OracleCDCInput extends FlowComponent {
     private Integer reconnectMaxAttempts = OracleLogMinerCollector.DEFAULT_RECONNECT_MAX_ATTEMPTS;
     /** 两次重连之间的等待时间（毫秒）；默认 3000。 */
     private Long reconnectIntervalMs = OracleLogMinerCollector.DEFAULT_RECONNECT_INTERVAL_MS;
+    /** 单个普通挖掘窗口允许的最大 SCN 跨度；0 表示不限制。 */
+    private Long maxWindowScnSpan = OracleLogMinerCollector.DEFAULT_MAX_WINDOW_SCN_SPAN;
 
     private final BlockingQueue<BinlogEvent> queue = new ArrayBlockingQueue<>(1000);
 
@@ -199,6 +201,9 @@ public class OracleCDCInput extends FlowComponent {
             }
             if (reconnectIntervalMs != null) {
                 collector.setReconnectIntervalMs(reconnectIntervalMs);
+            }
+            if (maxWindowScnSpan != null) {
+                collector.setMaxWindowScnSpan(maxWindowScnSpan);
             }
             started = true;
             logInfo("启动 Oracle CDC 采集，schema=" + schema + "，表范围=" + describeTableScope());
@@ -469,6 +474,10 @@ public class OracleCDCInput extends FlowComponent {
 
     public void setReconnectIntervalMs(Long reconnectIntervalMs) {
         this.reconnectIntervalMs = reconnectIntervalMs;
+    }
+
+    public void setMaxWindowScnSpan(Long maxWindowScnSpan) {
+        this.maxWindowScnSpan = maxWindowScnSpan;
     }
 
     public boolean isStarted() {
