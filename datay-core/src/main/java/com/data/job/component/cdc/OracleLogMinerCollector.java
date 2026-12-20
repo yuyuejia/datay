@@ -56,9 +56,12 @@ public class OracleLogMinerCollector {
     public static final long DEFAULT_RECONNECT_INTERVAL_MS = 3000L;
 
     /**
-     * 连接稳定判定阈值：连接存活达到该时长后，下一次断线会重新累计重连次数。
+     * 单个挖掘窗口允许的最大 SCN 跨度，默认约 5 分钟 redo（Oracle SCN 增长速率随负载变化）。
+     *
+     * <p>窗口超过该上限时按批次推进，避免一次查询在超大 SCN 区间上扫描/排序过久，
+     * 最终触发 {@code oracle.jdbc.ReadTimeout}。长事务回放不能拆分事务，不受该上限约束。</p>
      */
-    private static final long STABLE_CONNECTION_MILLIS = 10_000L;
+    public static final long DEFAULT_MAX_WINDOW_SCN_SPAN = 5_000_000L;
 
     /**
      * 安全重叠窗口最小值（毫秒），实际取 max(该值, 两个轮询周期)，上限 60 秒。
@@ -74,6 +77,9 @@ public class OracleLogMinerCollector {
     /** 归档日志切换瞬间可能短暂报 ORA-01291，最多重试次数；超过后按不可恢复错误失败。 */
     private static final int MISSING_LOG_RETRY_MAX = 3;
     private static final long MISSING_LOG_RETRY_INTERVAL_MS = 1000L;
+
+    /** LogMiner 查询每次从服务端取回的行数，避免一次性拉取过大的结果集。 */
+    private static final int MINING_FETCH_SIZE = 1000;
 
     private static final String[] UNSUPPORTED_TYPE_KEYWORDS = { "LOB", "BFILE", "LONG", "ROWID", "XMLTYPE" };
 
@@ -142,8 +148,17 @@ public class OracleLogMinerCollector {
     /** 是否收到停止请求；用于区分「手动停止」和「连接异常」。 */
     private volatile boolean stopped = false;
 
-    /** 最近一次成功建立挖掘会话的时间；0 表示当前这轮连接未成功建立。 */
-    private volatile long connectedAt = 0L;
+    /**
+     * 本次连接建立后是否成功完成过挖掘窗口。
+     *
+     * <p>重连计数只在实际推进过数据后清零：连接建立后每次都在同一大窗口上查询超时，
+     * 或连接存活很久但始终无法完成任何窗口，都不算连接已恢复，否则
+     * {@code reconnectMaxAttempts} 会被持续重置而无限重试。</p>
+     */
+    private boolean madeProgressSinceConnect = false;
+
+    /** 单个挖掘窗口允许的最大 SCN 跨度；0 表示不限制。 */
+    private volatile long maxWindowScnSpan = DEFAULT_MAX_WINDOW_SCN_SPAN;
 
     /** 连续重连失败的最大次数，超过后任务失败。 */
     private volatile int reconnectMaxAttempts = DEFAULT_RECONNECT_MAX_ATTEMPTS;
@@ -256,7 +271,7 @@ public class OracleLogMinerCollector {
         int failedAttempts = 0;
         while (!stopped && !Thread.currentThread().isInterrupted()) {
             running = true;
-            connectedAt = 0L;
+            madeProgressSinceConnect = false;
             try {
                 runOnce();
             } catch (Exception e) {
@@ -297,11 +312,9 @@ public class OracleLogMinerCollector {
                 break;
             }
 
-            long connectedFor = connectedAt > 0 ? System.currentTimeMillis() - connectedAt : 0L;
-            if (connectedAt > 0 && connectedFor >= STABLE_CONNECTION_MILLIS) {
-                failedAttempts = 0;
-            }
-            failedAttempts++;
+            // 只有本次连接真正完成过窗口（推进过数据或确认过空窗口）才重置失败计数；
+            // 仅凭连接存活时长会把「连接成功但同一大窗口反复查询超时」误判为已恢复。
+            failedAttempts = nextFailedAttempts(failedAttempts, madeProgressSinceConnect);
 
             if (failedAttempts > reconnectMaxAttempts) {
                 running = false;
@@ -361,13 +374,13 @@ public class OracleLogMinerCollector {
             minMiningStartScn = begin;
             initializeLastCommittedScn();
             ensureLogCoverage(miningConnection, nextStartScn);
-            connectedAt = System.currentTimeMillis();
             log.info(
-                "Oracle LogMiner 已启动，schema={}，表范围={}，起始 SCN={}，轮询间隔={}ms",
+                "Oracle LogMiner 已启动，schema={}，表范围={}，起始 SCN={}，轮询间隔={}ms，单窗口上限={}SCN",
                 schemaName,
                 targetTables,
                 begin,
-                pollIntervalMs
+                pollIntervalMs,
+                maxWindowScnSpan
             );
 
             pollLoop();
@@ -443,14 +456,38 @@ public class OracleLogMinerCollector {
                 continue;
             }
 
-            long windowEnd = endScn;
+            // 长事务回放必须把事务起点到提交点放在同一个 LogMiner 会话里，否则早期 DML 会被
+            // STARTSCN 过滤掉并丢数据；普通窗口才按 SCN 跨度分批，避免超大窗口查询超时。
+            boolean longTransactionReplay = pendingReplayFromScn != null && pendingReplayFromScn > 0;
+            long windowEnd = resolveWindowEnd(windowStart, endScn, maxWindowScnSpan, longTransactionReplay);
+            boolean windowCapped = windowEnd < endScn;
+            if (windowCapped) {
+                log.debug(
+                    "单窗口 SCN 跨度超过上限 {}，本轮批次区间 [{}, {}]，当前 SCN={}",
+                    maxWindowScnSpan,
+                    windowStart,
+                    windowEnd,
+                    endScn
+                );
+            } else if (longTransactionReplay && maxWindowScnSpan > 0 && endScn - windowStart + 1 > maxWindowScnSpan) {
+                log.info(
+                    "长事务回放 SCN 区间 [{}, {}] 超过单窗口上限 {}，为保证事务完整本轮不分批",
+                    windowStart,
+                    windowEnd,
+                    maxWindowScnSpan
+                );
+            }
             MiningWindowResult windowResult = null;
             currentWindowStartScn = windowStart;
             try {
                 log.debug("挖掘 SCN 区间 [{} , {}]", windowStart, windowEnd);
-                startLogMiner(miningConnection, windowStart, windowEnd);
                 try {
-                    windowResult = mineWindow(miningConnection, windowStart);
+                    startLogMiner(miningConnection, windowStart, windowEnd);
+                } catch (SQLException e) {
+                    throw withWindowContext(e, windowStart, windowEnd);
+                }
+                try {
+                    windowResult = mineWindow(miningConnection, windowStart, windowEnd);
                 } finally {
                     endLogMiner(miningConnection);
                 }
@@ -465,6 +502,7 @@ public class OracleLogMinerCollector {
                     }
                 }
                 missingLogRetries = 0;
+                madeProgressSinceConnect = true;
             } catch (Exception e) {
                 // CdcMiningException 已经是不可恢复错误（归档日志多副本/缺失、LogMiner 内存不足等），
                 // 直接向上抛出，避免外层把它当作瞬时错误每秒重试造成日志刷屏。
@@ -526,8 +564,13 @@ public class OracleLogMinerCollector {
                 pendingReplayFromScn = null;
             }
 
-            // 正常窗口前进；长事务的活动状态单独用于持久化低水位，不再每轮重复扫描长事务区间。
-            nextStartScn = windowEnd + 1;
+            // 普通窗口前进；分批窗口保留一部分重叠以覆盖跨批次的短事务，
+            // 更长的事务仍由 V$TRANSACTION 活动事务跟踪在提交后重放。
+            if (windowCapped) {
+                nextStartScn = nextWindowStartAfterCappedWindow(windowEnd, minMiningStartScn, maxWindowScnSpan);
+            } else {
+                nextStartScn = windowEnd + 1;
+            }
             persistCheckpoint(windowEndCheckpointScn(windowStart, currentActive));
             currentWindowStartScn = 0L;
             sleep();
@@ -578,7 +621,9 @@ public class OracleLogMinerCollector {
                 start != null &&
                 start > 0 &&
                 start >= minMiningStartScn &&
-                start < nextStartScn &&
+                // 使用 <=：重连时窗口起点可能正好被回退到该事务的 START_SCN，
+                // 事务在断线期间结束的情况下也要触发完整回放，避免窗口分批把事务拆开。
+                start <= nextStartScn &&
                 !currentActive.contains(start) &&
                 (pendingReplayFromScn == null || start < pendingReplayFromScn)
             ) {
@@ -597,15 +642,21 @@ public class OracleLogMinerCollector {
      * 目标端通过 INSERT/UPSERT 保证重复应用幂等。</p>
      *
      * @param windowStart 本窗口的低水位（包含），用于恢复时回退挖掘起点
+     * @param windowEnd   本窗口的高水位（包含），仅用于失败日志定位
      */
-    private MiningWindowResult mineWindow(Connection conn, long windowStart) throws SQLException {
+    private MiningWindowResult mineWindow(Connection conn, long windowStart, long windowEnd) throws SQLException {
         MiningWindowResult result = new MiningWindowResult();
         for (CdcSnapshotReader.TableRef ref : targetTables) {
             TableMeta tableMeta = resolveTableMeta(ref.getSchema(), ref.getTable());
             if (tableMeta == null || tableMeta.columns().isEmpty()) {
                 continue;
             }
-            long tableMax = mineTable(conn, tableMeta, windowStart);
+            long tableMax;
+            try {
+                tableMax = mineTable(conn, tableMeta, windowStart);
+            } catch (SQLException e) {
+                throw withTableContext(e, ref.getSchema(), ref.getTable(), windowStart, windowEnd);
+            }
             result.maxCommit = Math.max(result.maxCommit, tableMax);
             if (tableMax > 0) {
                 result.maxCommitByTable.put(ref.getSchema() + "." + ref.getTable(), tableMax);
@@ -650,15 +701,18 @@ public class OracleLogMinerCollector {
         select
             .append(") AND NVL(CSF,0) = 0")
             // 恢复时从低水位重挖，通过每表高水位跳过已经处理过的事务
-            .append(" AND NVL(COMMIT_SCN, SCN) > ?")
-            // 按提交 SCN 排序，保证同一事务连续下发，高水位单调推进
-            .append(" ORDER BY NVL(COMMIT_SCN, SCN), SCN, RS_ID");
+            .append(" AND NVL(COMMIT_SCN, SCN) > ?");
+        // COMMITTED_DATA_ONLY 会按事务提交顺序分组返回整个事务，不需要在服务端对
+        // V$LOGMNR_CONTENTS 做 ORDER BY；阻塞排序会推迟首行返回，大窗口下容易触发
+        // oracle.jdbc.ReadTimeout。直接按 LogMiner 的提交顺序流式读取即可。
 
         long maxCommit = 0L;
         try (PreparedStatement ps = conn.prepareStatement(select.toString())) {
             ps.setString(1, schema);
             ps.setString(2, table);
             ps.setLong(3, tableHighWatermark);
+            // 分批从服务端取回结果，避免一次拉取过大的结果集导致长时间停顿。
+            ps.setFetchSize(MINING_FETCH_SIZE);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String operation = rs.getString("OPERATION");
@@ -1431,6 +1485,86 @@ public class OracleLogMinerCollector {
         return false;
     }
 
+    /**
+     * 计算本轮实际挖掘窗口的结束 SCN。
+     *
+     * <p>普通窗口超过上限时截断为一个批次；长事务回放必须包含事务起点到提交点，
+     * 不能按 SCN 拆分，因此保持完整窗口。</p>
+     */
+    static long resolveWindowEnd(
+        long windowStart,
+        long currentScn,
+        long maxWindowScnSpan,
+        boolean longTransactionReplay
+    ) {
+        if (longTransactionReplay || maxWindowScnSpan <= 0 || windowStart > currentScn) {
+            return currentScn;
+        }
+        if (currentScn - windowStart + 1 <= maxWindowScnSpan) {
+            return currentScn;
+        }
+        return windowStart + maxWindowScnSpan - 1;
+    }
+
+    /**
+     * 分批窗口处理成功后计算下一次窗口起点。
+     *
+     * <p>保留一半窗口跨度作为重叠，覆盖跨越批次边界的短事务；持续时间更长的事务
+     * 由 V$TRANSACTION 活动事务跟踪在提交后重放。</p>
+     */
+    static long nextWindowStartAfterCappedWindow(long windowEnd, long minMiningStartScn, long maxWindowScnSpan) {
+        long overlap = Math.max(1L, maxWindowScnSpan / 2);
+        return Math.max(minMiningStartScn, windowEnd - overlap + 1);
+    }
+
+    /**
+     * 计算一次连接失败后的连续失败次数。
+     *
+     * <p>只有本次连接期间真正完成过窗口（有推进）时才清零重试计数；仅在连接存活
+     * 一段时间后断线并不代表已经恢复，否则每个“连接成功后查询超时”的循环都会
+     * 重置计数，导致永远不会达到 {@code reconnectMaxAttempts}。</p>
+     */
+    static int nextFailedAttempts(int failedAttempts, boolean madeProgress) {
+        return (madeProgress ? 0 : failedAttempts) + 1;
+    }
+
+    /**
+     * 为表级查询异常补充表名和窗口上下文，同时保留原始 SQLState/错误码及 cause 链，
+     * 使重连判定和错误分类仍能识别原始 Oracle 错误。
+     */
+    static SQLException withTableContext(
+        SQLException error,
+        String schema,
+        String table,
+        long windowStart,
+        long windowEnd
+    ) {
+        return withContext(
+            error,
+            "挖掘表 " + schema + "." + table + " 失败（SCN 区间 [" + windowStart + ", " + windowEnd + "]）："
+        );
+    }
+
+    /**
+     * 为挖掘会话级异常补充 SCN 窗口上下文。
+     */
+    static SQLException withWindowContext(SQLException error, long windowStart, long windowEnd) {
+        return withContext(error, "挖掘 SCN 区间 [" + windowStart + ", " + windowEnd + "] 失败：");
+    }
+
+    private static SQLException withContext(SQLException error, String prefix) {
+        SQLException contextual = new SQLException(
+            prefix + error.getMessage(),
+            error.getSQLState(),
+            error.getErrorCode(),
+            error
+        );
+        if (error.getNextException() != null) {
+            contextual.setNextException(error.getNextException());
+        }
+        return contextual;
+    }
+
     public void setStartScn(Long startScn) {
         this.startScn = startScn;
     }
@@ -1517,6 +1651,19 @@ public class OracleLogMinerCollector {
 
     public long getReconnectIntervalMs() {
         return reconnectIntervalMs;
+    }
+
+    /**
+     * 设置单个普通挖掘窗口允许的最大 SCN 跨度；0 表示不限制。
+     *
+     * <p>超限窗口会被拆成多个批次；长事务回放（必须覆盖事务整个生命周期）不分批。</p>
+     */
+    public void setMaxWindowScnSpan(long maxWindowScnSpan) {
+        this.maxWindowScnSpan = maxWindowScnSpan <= 0 ? 0 : Math.max(2L, maxWindowScnSpan);
+    }
+
+    public long getMaxWindowScnSpan() {
+        return maxWindowScnSpan;
     }
 
     public boolean isCollectDdl() {
