@@ -242,6 +242,23 @@ describe('Component Tests', () => {
         expect(submitted.port).toEqual('9494');
       });
 
+      it('Should rebuild DuckDB file url when the file path input emits a string', async () => {
+        const wrapper = shallowMount(DataSourceUpdate, { global: mountOptions });
+        comp = wrapper.vm;
+        comp.dataSource = {
+          type: 'DUCKDB',
+          connectionMode: 'custom',
+          url: 'jdbc:duckdb:',
+        };
+        comp.onTypeChange();
+
+        comp.filePath = './data/ecommerce_e2e_dw.duckdb';
+        // Element Plus el-input 的 input 事件参数是字符串，不是 DOM Event。
+        comp.updateUrl('./data/ecommerce_e2e_dw.duckdb');
+
+        expect(comp.dataSource.url).toEqual('jdbc:duckdb:./data/ecommerce_e2e_dw.duckdb');
+      });
+
       it('Should preserve custom Polaris url when editing and testing', async () => {
         dataSourceServiceStub.find.resolves({
           id: '1',
