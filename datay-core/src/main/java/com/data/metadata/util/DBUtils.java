@@ -2366,12 +2366,39 @@ public class DBUtils {
     public static boolean tableExists(Connection conn, String catalog, String schema, String table) {
         try {
             DatabaseMetaData meta = conn.getMetaData();
-            try (ResultSet rs = meta.getTables(catalog, schema, table, null)) {
-                return rs.next();
+            try (
+                ResultSet rs = meta.getTables(
+                    catalog,
+                    escapeSearchPattern(meta, schema),
+                    escapeSearchPattern(meta, table),
+                    null
+                )
+            ) {
+                while (rs.next()) {
+                    String found = rs.getString("TABLE_NAME");
+                    if (found != null && found.equalsIgnoreCase(table)) {
+                        return true;
+                    }
+                }
+                return false;
             }
         } catch (SQLException e) {
             throw new RuntimeException("表存在性检查失败", e);
         }
+    }
+
+    private static String escapeSearchPattern(DatabaseMetaData meta, String value) throws SQLException {
+        if (value == null) {
+            return null;
+        }
+        String escape = meta.getSearchStringEscape();
+        if (escape == null || escape.isEmpty()) {
+            return value;
+        }
+        return value
+            .replace(escape, escape + escape)
+            .replace("_", escape + "_")
+            .replace("%", escape + "%");
     }
 
     // 判断表是否存在

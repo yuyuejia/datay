@@ -14,6 +14,7 @@ import com.data.metadata.DatabaseConverter;
 import com.data.metadata.TableMeta;
 import com.data.metadata.TypeConverter;
 import com.data.metadata.util.ConnectionPoolManager;
+import com.data.metadata.util.DBUtils;
 import com.data.metadata.util.DriverStore;
 import java.io.File;
 import java.sql.Connection;
@@ -688,14 +689,11 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     }
 
     /**
-     * 以指定 catalog/schema 组合判断表是否存在。
+     * 以指定 catalog/schema 组合判断表是否存在，统一复用 {@link DBUtils#tableExists(Connection, String, String, String)}
+     * 的精确匹配实现。
      */
     protected static boolean tableExists(Connection conn, String catalog, String schema, String table) {
-        try (ResultSet rs = conn.getMetaData().getTables(catalog, schema, table, null)) {
-            return rs.next();
-        } catch (SQLException e) {
-            throw new RuntimeException("表存在性检查失败", e);
-        }
+        return DBUtils.tableExists(conn, catalog, schema, table);
     }
 
     /**
