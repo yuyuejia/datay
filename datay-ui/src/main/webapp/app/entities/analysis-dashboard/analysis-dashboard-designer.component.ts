@@ -2224,7 +2224,15 @@ export default defineComponent({
         }
         encode.columns = unique.map(field => {
           const existing = encode.columns?.find(column => column.field === field);
-          return existing ?? { field, label: field };
+          if (!existing) {
+            return { field };
+          }
+          if (existing.label === field) {
+            const rest = { ...existing };
+            delete rest.label;
+            return rest;
+          }
+          return existing;
         });
       },
     });
