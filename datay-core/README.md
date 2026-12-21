@@ -142,6 +142,7 @@ public class Example {
 - [StreamSqlUnit](docs/component/StreamSqlUnit.md) : 流式SQL处理,使用DuckDB对流式数据进行SQL处理
 - [SqlTask](docs/component/SqlTask.md) : 执行对应数据库的SQL任务
 - [JavaScriptComponent](docs/component/JavaScriptComponent.md) : Java脚本组件,支持在任务中执行自定义逻辑
+- [JsScriptComponent](docs/component/JsScriptComponent.md) : JS脚本组件,支持在受限沙箱中执行自定义 JavaScript 处理逻辑
 - [LlmComponent](docs/component/LlmComponent.md) : 按行调用 OpenAI 兼容大模型接口
 - [DecisionComponent](docs/component/DecisionComponent.md) : 按行调用 Ollama 决策模型接口（/v1/systemone）
 - [EvaluateJsonPath](docs/component/EvaluateJsonPath.md) : 按 JSONPath 提取 JSON 数据，数组逐行求值、对象直接求值
