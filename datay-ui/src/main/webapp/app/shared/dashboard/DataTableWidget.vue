@@ -57,14 +57,15 @@ const serverPage = ref(1);
 const serverLoading = ref(false);
 const pageSize = computed(() => props.widget.encode?.pageSize ?? 0);
 
-const labelFor = (field: string): string => props.result?.columnLabels?.[field] || field;
+const descriptionFor = (field: string): string | undefined => props.result?.columnLabels?.[field];
+const labelFor = (field: string): string => descriptionFor(field) || field;
 
 const tableColumns = computed<TableColumn[]>(() => {
   const configured = props.widget.encode?.columns ?? [];
   if (configured.length > 0) {
     return configured.map(column => ({
       field: column.field,
-      label: column.label || labelFor(column.field),
+      label: descriptionFor(column.field) || column.label || column.field,
       width: column.width,
       format: column.format,
     }));
