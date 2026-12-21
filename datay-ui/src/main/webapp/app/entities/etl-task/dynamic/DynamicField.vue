@@ -19,6 +19,16 @@
     @update:model-value="emitValue"
   />
 
+  <el-alert
+    v-else-if="fieldType === 'INFO'"
+    :title="field.label"
+    :description="field.help"
+    type="info"
+    :closable="false"
+    show-icon
+    class="dynamic-info-field"
+  />
+
   <SqlEditor
     v-else-if="isSqlField"
     :model-value="modelValue ?? ''"

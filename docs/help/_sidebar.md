@@ -62,6 +62,7 @@
   - [StreamSqlUnit 流式 SQL](components/StreamSqlUnit.md)
   - [DataTransform 转换](components/DataTransform.md)
   - [DataFormatConvert 格式转换](components/DataFormatConvert.md)
+  - [SplitRecord 记录拆分](components/SplitRecord.md)
   - [GlobalVariable 全局变量](components/GlobalVariable.md)
   - [DataQualityCheck 数据质量检核](components/DataQualityCheck.md)
   - [JDBCLookup 跨库关联](components/JDBCLookup.md)

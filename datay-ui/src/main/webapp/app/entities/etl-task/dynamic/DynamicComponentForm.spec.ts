@@ -203,6 +203,52 @@ describe('DynamicComponentForm', () => {
     expect(saved.schema).toBe('default');
   });
 
+  it('INFO 字段仅展示说明且保存配置时不写入', async () => {
+    const infoFields: IETLComponentField[] = [
+      {
+        key: 'textFormatInfo',
+        label: 'TEXT 格式说明',
+        type: 'INFO',
+        group: '基础配置',
+        order: 5,
+        help: 'TEXT / CSV 数据按行拆分',
+      },
+      {
+        key: 'recordSeparator',
+        label: '记录分隔符',
+        type: 'INPUT',
+        group: '基础配置',
+        order: 20,
+        defaultValue: '\\n',
+      },
+    ];
+    const wrapper = mount(DynamicComponentForm, {
+      props: {
+        node: {
+          data: {
+            config: { textFormatInfo: 'legacy', recordSeparator: '~' },
+          },
+        },
+        fields: infoFields,
+      },
+      global: {
+        stubs: {
+          DynamicField: DynamicFieldStub,
+        },
+      },
+    });
+    await nextTick();
+
+    expect(wrapper.findAllComponents(DynamicFieldStub)).toHaveLength(2);
+    expect(wrapper.findAll('.el-form-item')).toHaveLength(1);
+
+    await (wrapper.vm as any).saveConfig();
+
+    const saved = wrapper.emitted('save')?.[0]?.[0] as Record<string, any>;
+    expect(saved.recordSeparator).toBe('~');
+    expect('textFormatInfo' in saved).toBe(false);
+  });
+
   it('同一数据源仅变更 Schema 时也清空下游表', async () => {
     const wrapper = createWrapper();
     await nextTick();

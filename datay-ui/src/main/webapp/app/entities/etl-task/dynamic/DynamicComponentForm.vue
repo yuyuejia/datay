@@ -4,7 +4,42 @@
       <el-collapse v-if="group.advanced" class="dynamic-group-collapse">
         <el-collapse-item :title="group.name" :name="group.name">
           <template v-for="field in group.fields" :key="field.key">
-            <el-form-item v-if="isVisible(field)" :label="field.label" :required="field.required">
+            <template v-if="isVisible(field)">
+              <DynamicField
+                v-if="isInfoField(field)"
+                :field="field"
+                :model-value="values[field.key]"
+                :form-values="values"
+                :component="component"
+                @change="payload => handleFieldChange(field, payload)"
+              />
+              <el-form-item v-else :label="field.label" :required="field.required">
+                <DynamicField
+                  :field="field"
+                  :model-value="values[field.key]"
+                  :form-values="values"
+                  :component="component"
+                  @change="payload => handleFieldChange(field, payload)"
+                />
+                <small v-if="field.help" class="form-text text-muted">{{ field.help }}</small>
+              </el-form-item>
+            </template>
+          </template>
+        </el-collapse-item>
+      </el-collapse>
+      <template v-else>
+        <div v-if="group.name !== '基础配置'" class="dynamic-group-title">{{ group.name }}</div>
+        <template v-for="field in group.fields" :key="field.key">
+          <template v-if="isVisible(field)">
+            <DynamicField
+              v-if="isInfoField(field)"
+              :field="field"
+              :model-value="values[field.key]"
+              :form-values="values"
+              :component="component"
+              @change="payload => handleFieldChange(field, payload)"
+            />
+            <el-form-item v-else :label="field.label" :required="field.required">
               <DynamicField
                 :field="field"
                 :model-value="values[field.key]"
@@ -15,21 +50,6 @@
               <small v-if="field.help" class="form-text text-muted">{{ field.help }}</small>
             </el-form-item>
           </template>
-        </el-collapse-item>
-      </el-collapse>
-      <template v-else>
-        <div v-if="group.name !== '基础配置'" class="dynamic-group-title">{{ group.name }}</div>
-        <template v-for="field in group.fields" :key="field.key">
-          <el-form-item v-if="isVisible(field)" :label="field.label" :required="field.required">
-            <DynamicField
-              :field="field"
-              :model-value="values[field.key]"
-              :form-values="values"
-              :component="component"
-              @change="payload => handleFieldChange(field, payload)"
-            />
-            <small v-if="field.help" class="form-text text-muted">{{ field.help }}</small>
-          </el-form-item>
         </template>
       </template>
     </template>
@@ -159,6 +179,8 @@ const initializeValues = () => {
 
 initializeValues();
 
+const isInfoField = (field: IETLComponentField): boolean => (field.type || 'INPUT').toUpperCase() === 'INFO';
+
 const isVisible = (field: IETLComponentField): boolean => {
   if (!field.dependsOn) {
     return true;
@@ -218,7 +240,7 @@ const isEmptyValue = (value: any): boolean => {
 
 const validate = (): boolean => {
   for (const field of props.fields || []) {
-    if (!isVisible(field)) {
+    if (!isVisible(field) || isInfoField(field)) {
       continue;
     }
     const value = values[field.key];
@@ -299,6 +321,10 @@ const saveConfig = async () => {
   }
   const config: Record<string, any> = { ...(props.node?.data?.config || {}) };
   for (const field of props.fields || []) {
+    if (isInfoField(field)) {
+      delete config[field.key];
+      continue;
+    }
     config[field.key] = serializeValue(field, values[field.key]);
   }
   // 辅助字段（例如数据源选择器回写的 schema）也一并保存

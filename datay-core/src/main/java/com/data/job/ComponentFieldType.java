@@ -49,6 +49,9 @@ public enum ComponentFieldType {
     /** 文件选择。 */
     FILE,
 
+    /** 仅用于展示格式/使用说明，不保存配置值。 */
+    INFO,
+
     /** 自定义前端字段组件，通过 {@link ComponentField#customComponent()} 指定组件名。 */
     CUSTOM
 }

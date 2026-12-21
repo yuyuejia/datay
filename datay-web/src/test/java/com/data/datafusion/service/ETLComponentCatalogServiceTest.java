@@ -36,6 +36,29 @@ class ETLComponentCatalogServiceTest {
         assertTrue(formatConvert.getFields().stream().anyMatch(field -> "sourceField".equals(field.getKey())));
         assertTrue(formatConvert.getFields().stream().anyMatch(field -> "recordSeparator".equals(field.getKey())));
         assertTrue(formatConvert.getFields().stream().anyMatch(field -> "hasHeader".equals(field.getKey())));
+
+        ETLComponentDTO splitRecord = find(service.listCatalog(), "SplitRecord");
+        assertNotNull(splitRecord.getFields());
+        assertTrue(splitRecord.getFields().stream().anyMatch(field -> "recordSeparator".equals(field.getKey())));
+        assertTrue(splitRecord.getFields().stream().anyMatch(field -> "trim".equals(field.getKey())));
+        assertTrue(splitRecord.getFields().stream().anyMatch(field -> "skipEmpty".equals(field.getKey())));
+        assertTrue(splitRecord.getFields().stream().anyMatch(field -> "batchSize".equals(field.getKey())));
+        assertTrue(splitRecord.getFields().stream().anyMatch(field -> "hasHeader".equals(field.getKey())));
+        assertTrue(
+            splitRecord.getFields().stream().anyMatch(
+                field -> "textFormatInfo".equals(field.getKey()) && "INFO".equals(field.getType())
+            )
+        );
+        assertTrue(
+            splitRecord.getFields().stream().anyMatch(
+                field -> "jsonArrayFormatInfo".equals(field.getKey()) && "INFO".equals(field.getType())
+            )
+        );
+        List<String> splitFieldKeys = splitRecord.getFields().stream().map(field -> field.getKey()).toList();
+        assertEquals(
+            List.of("textFormatInfo", "recordSeparator", "trim", "skipEmpty", "batchSize", "hasHeader", "jsonArrayFormatInfo"),
+            splitFieldKeys
+        );
     }
 
     @Test

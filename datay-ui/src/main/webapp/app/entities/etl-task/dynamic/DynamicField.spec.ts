@@ -62,4 +62,22 @@ describe('DynamicField', () => {
     expect(wrapper.findComponent(SqlEditor).exists()).toBe(false);
     expect(wrapper.find('el-input-stub').exists()).toBe(true);
   });
+
+  it('INFO 字段展示格式说明且不渲染输入控件', () => {
+    const wrapper = createWrapper(
+      {
+        key: 'textFormatInfo',
+        label: 'TEXT 格式说明',
+        type: 'INFO',
+        help: 'TEXT / CSV 数据按行拆分，每行输出一个 FlowFile。',
+      },
+      '',
+    );
+
+    const alert = wrapper.findComponent({ name: 'ElAlert' });
+    expect(alert.exists()).toBe(true);
+    expect(alert.props('title')).toBe('TEXT 格式说明');
+    expect(alert.props('description')).toBe('TEXT / CSV 数据按行拆分，每行输出一个 FlowFile。');
+    expect(wrapper.find('el-input-stub').exists()).toBe(false);
+  });
 });
