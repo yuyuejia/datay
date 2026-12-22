@@ -397,8 +397,9 @@ public class DuckDBConverter implements TypeConverter {
 
         String tableName = qualifiedTableName(tableMeta);
 
-        // 无主键，或目标为 Quack 远程 catalog（不支持 INSERT OR REPLACE）时回退到普通INSERT
-        if (primaryKeyColumns.isEmpty() || "quack".equalsIgnoreCase(tableMeta.getCatalog())) {
+        // 无主键时退化为普通 INSERT。Quack 远程表的 DML 会有 StreamJdbcOutput 通过
+        // quack.query() 交给远端执行，远端 DuckDB 支持 INSERT OR REPLACE。
+        if (primaryKeyColumns.isEmpty()) {
             return String.format("INSERT INTO %s (%s) VALUES (%s)", tableName, columns, placeholders);
         }
 

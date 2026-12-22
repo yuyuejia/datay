@@ -14,10 +14,18 @@ import com.data.metadata.TableMeta;
 import com.data.metadata.TypeConverter;
 import com.data.metadata.util.DBUtils;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -49,6 +57,11 @@ public class StreamJdbcOutput extends FlowComponent {
      * 仅凭上游主键即可按 {@code ON (t.pk = s.pk)} 匹配已有行。
      */
     private static final Set<String> MERGE_UPSERT_DB_TYPES = Set.of("ORACLE", "SQLSERVER", "DM");
+
+    /** Quack 远端写入按多行 VALUES 合并提交，避免逐行 RPC 开销，同时限制单条 SQL 大小。 */
+    private static final int QUACK_WRITE_BATCH_SIZE = 500;
+
+    private static final DateTimeFormatter SQL_DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private List<Map<String, Object>> header_map; // 字段映射配置
 
@@ -613,6 +626,10 @@ public class StreamJdbcOutput extends FlowComponent {
         // 只写入源端确实提供的字段：目标表独有的字段不参与 DML，
         // 由数据库应用字段默认值，避免被显式写成 NULL。
         TableMeta writeTable = resolveWriteTable(targetTable, columnMapping, eventType);
+        if (DBUtils.isQuackConnection(targetConn)) {
+            migrateDataWithQuack(targetConn, targetTable, writeTable, flowFile, targetDbType, eventType, columnMapping);
+            return;
+        }
         // GBase 8s 的 MERGE 不支持 TEXT/BYTE/BLOB 参数：有 LOB 列时退化为逐行 UPDATE + INSERT
         if (
             "UPDATE".equals(eventType) &&
@@ -665,6 +682,309 @@ public class StreamJdbcOutput extends FlowComponent {
             if (deleteStmt != null) {
                 deleteStmt.close();
             }
+        }
+    }
+
+    /**
+     * Quack 远程 catalog 写入。
+     *
+     * <p>Quack 本地挂载的 catalog 只支持读查询，直接通过 JDBC 执行
+     * {@code UPDATE} / {@code DELETE} / {@code INSERT OR REPLACE} 会分别报
+     * “Can only delete from base table”、“Can only update base table”或
+     * “GetStorageInfo not implemented yet”。因此这里按目标表方言生成参数化 DML，
+     * 绑定值后渲染为字面量 SQL，再通过 {@code quack.query()} 交给远端服务执行。</p>
+     *
+     * <p>与普通 JDBC 写入保持相同的语义：多个连续 INSERT / UPDATE 合并为多行
+     * {@code VALUES} 提交；UPDATE 修改主键时先按 {@code __before} 删除旧主键，再写入新行。</p>
+     */
+    private void migrateDataWithQuack(Connection targetConn, TableMeta targetTable, TableMeta writeTable,
+                                      FlowFile flowFile, String targetDbType, String eventType,
+                                      Map<String, String> columnMapping) throws SQLException {
+        JSONArray records = flowFile.getJsonArray();
+        if ("DELETE".equals(eventType)) {
+            String deleteSQL = DatabaseConverter.generateWriteSQL(targetDbType, targetTable, "delete");
+            for (Object item : records) {
+                JSONObject record = (JSONObject) item;
+                List<Object> values = collectDeleteParameters(targetTable, record, columnMapping);
+                DBUtils.executeQuack(targetConn, renderSqlWithParameters(deleteSQL, values));
+            }
+            logInfo("已成功写入 " + records.size() + " 条记录到表 " + targetTable.getTable() + "，写入模式：" + eventType);
+            return;
+        }
+
+        String writeSQL = DatabaseConverter.generateWriteSQL(targetDbType, writeTable, eventType);
+        int valuesStart = findInsertValuesStart(writeSQL);
+        if (valuesStart < 0) {
+            throw new SQLException("无法解析 Quack 写入 SQL 的 VALUES 子句: " + writeSQL);
+        }
+        boolean updateEvent = "UPDATE".equals(eventType);
+        String deleteSQL = updateEvent
+            ? DatabaseConverter.generateWriteSQL(targetDbType, targetTable, "delete")
+            : null;
+        StringBuilder batch = new StringBuilder();
+        int batchRows = 0;
+        try {
+            for (Object item : records) {
+                JSONObject record = (JSONObject) item;
+                if (updateEvent && primaryKeyChanged(targetTable, record, columnMapping)) {
+                    flushQuackBatch(targetConn, batch, batchRows);
+                    batchRows = 0;
+                    List<Object> beforeValues = collectDeleteParameters(
+                        targetTable,
+                        record.getJSONObject("__before"),
+                        columnMapping
+                    );
+                    DBUtils.executeQuack(targetConn, renderSqlWithParameters(deleteSQL, beforeValues));
+                }
+
+                List<Object> values = collectInsertUpdateParameters(writeTable, record, columnMapping);
+                if (batchRows == 0) {
+                    batch.append(writeSQL, 0, valuesStart);
+                } else {
+                    batch.append(", ");
+                }
+                appendSqlValueTuple(batch, values);
+                batchRows++;
+                if (batchRows >= QUACK_WRITE_BATCH_SIZE) {
+                    flushQuackBatch(targetConn, batch, batchRows);
+                    batchRows = 0;
+                }
+            }
+            flushQuackBatch(targetConn, batch, batchRows);
+        } finally {
+            batch.setLength(0);
+        }
+        logInfo("已成功写入 " + records.size() + " 条记录到表 " + targetTable.getTable() + "，写入模式：" + eventType);
+    }
+
+    private void flushQuackBatch(Connection targetConn, StringBuilder batch, int batchRows) throws SQLException {
+        if (batchRows <= 0) {
+            return;
+        }
+        try {
+            DBUtils.executeQuack(targetConn, batch.toString());
+        } finally {
+            batch.setLength(0);
+        }
+    }
+
+    /**
+     * 定位 {@code INSERT ... VALUES (} 中 VALUES 后第一个左括号，供多行 VALUES 拼接复用前缀。
+     */
+    private static int findInsertValuesStart(String sql) {
+        int valuesIndex = sql.toUpperCase(Locale.ROOT).indexOf(" VALUES ");
+        if (valuesIndex < 0) {
+            return -1;
+        }
+        return sql.indexOf('(', valuesIndex + " VALUES ".length());
+    }
+
+    private void appendSqlValueTuple(StringBuilder sql, List<Object> values) throws SQLException {
+        sql.append('(');
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) {
+                sql.append(", ");
+            }
+            sql.append(formatSqlLiteral(values.get(i)));
+        }
+        sql.append(')');
+    }
+
+    private List<Object> collectDeleteParameters(TableMeta tableMeta, JSONObject record,
+                                                 Map<String, String> columnMapping) {
+        List<ColumnMeta> keys = getPrimaryKeyColumns(tableMeta);
+        if (keys.isEmpty()) {
+            keys = tableMeta.columns();
+        }
+        List<Object> values = new ArrayList<>(keys.size());
+        DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
+        for (ColumnMeta column : keys) {
+            Object value = getMappedValue(lookup, column, columnMapping);
+            values.add(normalizeQuackParameter(column, value));
+        }
+        return values;
+    }
+
+    private List<Object> collectInsertUpdateParameters(TableMeta tableMeta, JSONObject record,
+                                                       Map<String, String> columnMapping) {
+        List<Object> values = new ArrayList<>(tableMeta.columns().size());
+        DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
+        for (ColumnMeta column : tableMeta.columns()) {
+            Object value = getMappedValue(lookup, column, columnMapping);
+            values.add(normalizeQuackParameter(column, value));
+        }
+        return values;
+    }
+
+    /**
+     * 与 DuckDB 默认参数绑定保持一致：先处理可空 ENUM 空串，再按目标列类型归一化参数值。
+     */
+    private Object normalizeQuackParameter(ColumnMeta column, Object value) {
+        Object normalized = normalizeParameterValue(column, value);
+        return column == null ? normalized : DBUtils.normalizeParameter(column.getType(), normalized);
+    }
+
+    /**
+     * 将参数化 SQL 渲染为可直接交给 quack.query() 的字面量 SQL。
+     * 只替换字符串和引用标识符之外的 {@code ?}，并对字符串中的单引号做标准 SQL 转义。
+     */
+    static String renderSqlWithParameters(String sql, List<Object> values) throws SQLException {
+        StringBuilder rendered = new StringBuilder(sql.length() + 64);
+        int parameterIndex = 0;
+        boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
+        for (int i = 0; i < sql.length(); i++) {
+            char ch = sql.charAt(i);
+            if (inSingleQuote) {
+                rendered.append(ch);
+                if (ch == '\'') {
+                    if (i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
+                        rendered.append(sql.charAt(++i));
+                    } else {
+                        inSingleQuote = false;
+                    }
+                }
+                continue;
+            }
+            if (inDoubleQuote) {
+                rendered.append(ch);
+                if (ch == '"') {
+                    if (i + 1 < sql.length() && sql.charAt(i + 1) == '"') {
+                        rendered.append(sql.charAt(++i));
+                    } else {
+                        inDoubleQuote = false;
+                    }
+                }
+                continue;
+            }
+            if (ch == '\'') {
+                inSingleQuote = true;
+                rendered.append(ch);
+            } else if (ch == '"') {
+                inDoubleQuote = true;
+                rendered.append(ch);
+            } else if (ch == '?') {
+                if (parameterIndex >= values.size()) {
+                    throw new SQLException("SQL 占位符数量多于参数数量");
+                }
+                rendered.append(formatSqlLiteral(values.get(parameterIndex++)));
+            } else {
+                rendered.append(ch);
+            }
+        }
+        if (parameterIndex != values.size()) {
+            throw new SQLException(
+                "SQL 占位符数量与参数数量不一致: 占位符=" + parameterIndex + ", 参数=" + values.size()
+            );
+        }
+        return rendered.toString();
+    }
+
+    /**
+     * 将 JDBC 参数值渲染为 DuckDB/Quack 支持的 SQL 字面量。
+     */
+    static String formatSqlLiteral(Object value) throws SQLException {
+        if (value == null) {
+            return "NULL";
+        }
+        if (value instanceof String || value instanceof Character || value instanceof CharSequence) {
+            return "'" + value.toString().replace("'", "''") + "'";
+        }
+        if (value instanceof Boolean) {
+            return ((Boolean) value) ? "TRUE" : "FALSE";
+        }
+        if (value instanceof BigDecimal) {
+            return ((BigDecimal) value).toPlainString();
+        }
+        if (value instanceof BigInteger) {
+            return value.toString();
+        }
+        if (value instanceof Number) {
+            if (value instanceof Double || value instanceof Float) {
+                double number = ((Number) value).doubleValue();
+                if (Double.isNaN(number)) {
+                    return "CAST('NaN' AS DOUBLE)";
+                }
+                if (Double.isInfinite(number)) {
+                    return number > 0 ? "CAST('Infinity' AS DOUBLE)" : "CAST('-Infinity' AS DOUBLE)";
+                }
+            }
+            return value.toString();
+        }
+        if (value instanceof byte[]) {
+            byte[] bytes = (byte[]) value;
+            char[] hexChars = "0123456789ABCDEF".toCharArray();
+            StringBuilder hex = new StringBuilder(bytes.length * 2);
+            for (byte b : bytes) {
+                int unsigned = b & 0xFF;
+                hex.append(hexChars[unsigned >>> 4]).append(hexChars[unsigned & 0x0F]);
+            }
+            return "from_hex('" + hex + "')";
+        }
+        if (value instanceof LocalDateTime) {
+            return "TIMESTAMP '" + formatLocalDateTime((LocalDateTime) value) + "'";
+        }
+        if (value instanceof java.sql.Timestamp) {
+            return "TIMESTAMP '" + formatLocalDateTime(((java.sql.Timestamp) value).toLocalDateTime()) + "'";
+        }
+        if (value instanceof OffsetDateTime) {
+            OffsetDateTime offsetDateTime = (OffsetDateTime) value;
+            return "TIMESTAMPTZ '" + formatLocalDateTime(offsetDateTime.toLocalDateTime()) +
+                offsetDateTime.getOffset().getId() + "'";
+        }
+        if (value instanceof ZonedDateTime) {
+            ZonedDateTime zonedDateTime = (ZonedDateTime) value;
+            return "TIMESTAMPTZ '" + formatLocalDateTime(zonedDateTime.toLocalDateTime()) +
+                zonedDateTime.getOffset().getId() + "'";
+        }
+        if (value instanceof LocalDate) {
+            return "DATE '" + value + "'";
+        }
+        if (value instanceof java.sql.Date) {
+            return "DATE '" + ((java.sql.Date) value).toLocalDate() + "'";
+        }
+        if (value instanceof LocalTime) {
+            return "TIME '" + formatLocalTime((LocalTime) value) + "'";
+        }
+        if (value instanceof java.sql.Time) {
+            return "TIME '" + formatLocalTime(((java.sql.Time) value).toLocalTime()) + "'";
+        }
+        if (value instanceof java.util.Date) {
+            LocalDateTime dateTime = new java.sql.Timestamp(((java.util.Date) value).getTime()).toLocalDateTime();
+            return "TIMESTAMP '" + formatLocalDateTime(dateTime) + "'";
+        }
+        if (value instanceof java.sql.Blob) {
+            java.sql.Blob blob = (java.sql.Blob) value;
+            return formatSqlLiteral(blob.getBytes(1, (int) blob.length()));
+        }
+        // 兜底按字符串处理，避免自定义类型直接 toString 后拼出非法 SQL
+        return "'" + value.toString().replace("'", "''") + "'";
+    }
+
+    private static String formatLocalDateTime(LocalDateTime value) {
+        StringBuilder text = new StringBuilder(value.format(SQL_DATE_TIME_FORMATTER));
+        appendFraction(text, value.getNano());
+        return text.toString();
+    }
+
+    private static String formatLocalTime(LocalTime value) {
+        StringBuilder text = new StringBuilder(value.format(DateTimeFormatter.ofPattern("HH:mm:ss")));
+        appendFraction(text, value.getNano());
+        return text.toString();
+    }
+
+    private static void appendFraction(StringBuilder text, int nano) {
+        if (nano == 0) {
+            return;
+        }
+        char[] digits = String.format(Locale.ROOT, "%09d", nano).toCharArray();
+        int end = digits.length;
+        while (end > 0 && digits[end - 1] == '0') {
+            end--;
+        }
+        text.append('.');
+        for (int i = 0; i < end; i++) {
+            text.append(digits[i]);
         }
     }
 
@@ -1082,10 +1402,49 @@ public class StreamJdbcOutput extends FlowComponent {
 
     /**
      * 按目标库方言绑定单个参数，具体差异下沉到数据源方言实现。
+     * <p>绑定前先处理源库非严格模式可能产生的非法 ENUM 空串值。</p>
      */
     private void setParameter(PreparedStatement stmt, int index, ColumnMeta column, Object value, String targetDbType)
         throws SQLException {
-        DatabaseConverter.bindParameter(targetDbType, stmt, index, column, value);
+        DatabaseConverter.bindParameter(targetDbType, stmt, index, column, normalizeParameterValue(column, value));
+    }
+
+    /**
+     * 归一化写入参数值，兼容源库非严格模式下的非法 ENUM 空串。
+     *
+     * <p>MySQL 等源库在非严格模式（{@code sql_mode=''}）下允许向 ENUM 列写入不在枚举列表中的值，
+     * MySQL 会把它保存为特殊的空字符串 {@code ''}。目标库开启严格模式时，直接写入空串会触发
+     * {@code Data truncated for column}。当目标字段为可空 ENUM 且源值为空字符串时，将其转换为
+     * {@code NULL} 后再绑定，既兼容源库语义，也避免同步任务因单条非法枚举值中断。</p>
+     */
+    static Object normalizeParameterValue(ColumnMeta column, Object value) {
+        if (column == null || !column.isNullable() || !isEnumColumn(column)) {
+            return value;
+        }
+        if (value instanceof String && ((String) value).isEmpty()) {
+            return null;
+        }
+        return value;
+    }
+
+    /**
+     * 判断目标字段是否为 ENUM 类型。
+     * <p>部分驱动在 {@code TYPE_NAME} 中直接返回 {@code ENUM}，MySQL 元数据补充后的
+     * {@code typeDefinition} 则为完整的 {@code enum('a','b')} 定义，两者都需要识别。</p>
+     */
+    private static boolean isEnumColumn(ColumnMeta column) {
+        if (isEnumTypeName(column.getType())) {
+            return true;
+        }
+        return isEnumTypeName(column.getTypeDefinition());
+    }
+
+    private static boolean isEnumTypeName(String typeName) {
+        if (typeName == null) {
+            return false;
+        }
+        String upper = typeName.trim().toUpperCase(Locale.ROOT);
+        return "ENUM".equals(upper) || upper.startsWith("ENUM(") || upper.startsWith("ENUM ");
     }
 
     /**
