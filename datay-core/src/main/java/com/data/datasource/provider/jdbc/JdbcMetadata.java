@@ -118,8 +118,12 @@ public final class JdbcMetadata {
             // 主键不是读取表结构的必要条件，忽略后继续读取字段。
         }
 
-        try (ResultSet rs = metaData.getColumns(catalog, schema, table, null)) {
+        String tablePattern = escapePattern(metaData, table);
+        try (ResultSet rs = metaData.getColumns(catalog, schema, tablePattern, null)) {
             while (rs.next()) {
+                if (!matchesTable(rs, table)) {
+                    continue;
+                }
                 String name = rs.getString("COLUMN_NAME");
                 String type = rs.getString("TYPE_NAME");
                 int size = rs.getInt("COLUMN_SIZE");
@@ -218,14 +222,64 @@ public final class JdbcMetadata {
     }
 
     /**
+     * 转义 JDBC 元数据检索模式中的通配符。
+     *
+     * <p>{@link DatabaseMetaData#getColumns}、{@link DatabaseMetaData#getTables} 等方法的表名参数是
+     * LIKE 模式，{@code _} 和 {@code %} 会被驱动当作通配符。例如查询 {@code t_relevant_rg_pkg} 时，
+     * MySQL 会同时返回 {@code t_relevant_rg2pkg} 的字段，合并后自动建表会出现
+     * {@code Duplicate column name 'id'}。这里按驱动声明的转义符转义表名，确保按精确表名检索。</p>
+     */
+    static String escapePattern(DatabaseMetaData metaData, String name) throws SQLException {
+        if (name == null || name.isEmpty() || metaData == null) {
+            return name;
+        }
+        String escape;
+        try {
+            escape = metaData.getSearchStringEscape();
+        } catch (SQLException | RuntimeException e) {
+            escape = null;
+        }
+        if (escape == null || escape.isEmpty()) {
+            // 驱动未声明转义符时无法转义模式，后续仍会按结果中的 TABLE_NAME 做精确过滤
+            return name;
+        }
+        if (name.contains(escape)) {
+            name = name.replace(escape, escape + escape);
+        }
+        return name.replace("_", escape + "_").replace("%", escape + "%");
+    }
+
+    /**
+     * 校验 JDBC 元数据结果行是否属于目标表，避免驱动忽略转义符时把名称相似的表混入。
+     */
+    private static boolean matchesTable(ResultSet rs, String table) throws SQLException {
+        if (table == null) {
+            return true;
+        }
+        String actualTable = rs.getString("TABLE_NAME");
+        return actualTable == null || actualTable.equalsIgnoreCase(table);
+    }
+
+    /**
      * 读取表注释。
      */
     public static String getTableComment(Connection conn, String catalog, String schema, String table) {
-        try (ResultSet rs = conn.getMetaData().getTables(catalog, schema, table, new String[] { "TABLE", "VIEW", "FOREIGN TABLE" })) {
-            while (rs.next()) {
-                String tableName = rs.getString("TABLE_NAME");
-                if (tableName != null && tableName.equalsIgnoreCase(table)) {
-                    return rs.getString("REMARKS");
+        try {
+            DatabaseMetaData metaData = conn.getMetaData();
+            String tablePattern = escapePattern(metaData, table);
+            try (
+                ResultSet rs = metaData.getTables(
+                    catalog,
+                    schema,
+                    tablePattern,
+                    new String[] { "TABLE", "VIEW", "FOREIGN TABLE" }
+                )
+            ) {
+                while (rs.next()) {
+                    String tableName = rs.getString("TABLE_NAME");
+                    if (tableName != null && tableName.equalsIgnoreCase(table)) {
+                        return rs.getString("REMARKS");
+                    }
                 }
             }
         } catch (SQLException | RuntimeException e) {
