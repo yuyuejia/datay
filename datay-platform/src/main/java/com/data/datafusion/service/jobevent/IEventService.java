@@ -9,7 +9,7 @@ public interface IEventService {
 
     void pushJobStatusEvent(JobStatusEvent jobStatusEvent);
 
-    JobStatusEvent takeJobStatusEvent();
+    JobStatusEvent takeJobStatusEvent() throws InterruptedException;
 
     void addJob(Job job);
 

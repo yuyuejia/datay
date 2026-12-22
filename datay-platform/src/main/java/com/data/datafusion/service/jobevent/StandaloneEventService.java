@@ -83,12 +83,8 @@ public class StandaloneEventService implements IEventService {
     }
 
     @Override
-    public JobStatusEvent takeJobStatusEvent() {
-        try {
-            return jobStatusQueue.take();
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
-        }
+    public JobStatusEvent takeJobStatusEvent() throws InterruptedException {
+        return jobStatusQueue.take();
     }
 
     @Override
