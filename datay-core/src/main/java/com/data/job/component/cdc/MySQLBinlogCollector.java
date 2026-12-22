@@ -23,8 +23,12 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.Serializable;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -116,6 +120,11 @@ public class MySQLBinlogCollector {
         "(?is)^\\s*(?:create|alter|drop)\\s+(?:database|schema)\\b"
     );
 
+    /** 从 JDBC URL 提取 Connector/J 连接时区参数（serverTimezone 为 connectionTimeZone 的别名）。 */
+    private static final Pattern JDBC_URL_TIMEZONE_PATTERN = Pattern.compile(
+        "(?i)(?:^|[?&])(?:connectionTimeZone|serverTimezone)=([^&]+)"
+    );
+
     /** DDL 目标解析结果；{@code schema} 为空表示语句未限定库名，应回退到 {@code USE} 指定的默认库。 */
     private static final class DdlTarget {
 
@@ -162,6 +171,9 @@ public class MySQLBinlogCollector {
 
     // 伪装成从库的唯一标识，默认 1000，可配置
     private long serverId = DEFAULT_SERVER_ID;
+
+    /** Binlog TIMESTAMP 是 UTC 瞬时值，转墙上时间时使用的连接时区（延迟解析并缓存）。 */
+    private volatile ZoneId sourceTimeZone;
 
     public MySQLBinlogCollector(String host, int port, String username, String password, BinlogEventHandler eventHandler) {
         this.host = host;
@@ -502,11 +514,14 @@ public class MySQLBinlogCollector {
      * 将 Binlog 中的 ENUM 下标 / SET 位图转换为源库展示值。
      */
     private Object decodeColumnValue(ColumnMeta column, Object value) {
-        if (value == null || column == null || column.getTypeDefinition() == null) {
+        if (value == null || column == null) {
             return value;
         }
-        String definition = column.getTypeDefinition().trim();
+        String definition = column.getTypeDefinition() == null ? "" : column.getTypeDefinition().trim();
         String upper = definition.toUpperCase();
+        if (upper.isEmpty() && column.getType() != null) {
+            upper = column.getType().trim().toUpperCase();
+        }
         try {
             // BIT(1) 统一转为 0/1，避免 DuckDB 等目标收到 BitSet/Boolean 后绑定失败
             if (upper.startsWith("BIT") && column.getLength() <= 1 && value != null) {
@@ -516,6 +531,12 @@ public class MySQLBinlogCollector {
                 if (value instanceof java.util.BitSet bits) {
                     return bits.get(0) ? 1 : 0;
                 }
+            }
+            // Binlog 的 TIMESTAMP 是无时区瞬时值，连接器返回 java.sql.Timestamp；
+            // 直接按 JVM 默认时区展开会在容器 UTC、源库 +08:00 时整体偏移 8 小时。
+            // 按 JDBC URL 声明的连接时区还原为源库墙上时间，与全量/查询读取保持一致。
+            if (value instanceof java.sql.Timestamp timestamp && upper.startsWith("TIMESTAMP")) {
+                return LocalDateTime.ofInstant(timestamp.toInstant(), resolveSourceTimeZone());
             }
             // 固定长度 BINARY(n)：Binlog 会去掉尾部 0x00，按列长度补回，保持与源库一致
             if (value instanceof byte[] && ("BINARY".equalsIgnoreCase(column.getType()) || upper.startsWith("BINARY("))) {
@@ -555,6 +576,36 @@ public class MySQLBinlogCollector {
             log.debug("解析 {} 列值失败: {}", column.getName(), e.getMessage());
         }
         return value;
+    }
+
+    /**
+     * 解析 JDBC URL 的连接时区；未配置或驱动使用 LOCAL 时回退到 JVM 默认时区。
+     */
+    private ZoneId resolveSourceTimeZone() {
+        ZoneId zone = sourceTimeZone;
+        if (zone != null) {
+            return zone;
+        }
+        ZoneId resolved = null;
+        String url = datasourceInfo == null ? null : datasourceInfo.getUrl();
+        if (url != null) {
+            Matcher matcher = JDBC_URL_TIMEZONE_PATTERN.matcher(url);
+            if (matcher.find()) {
+                String raw = URLDecoder.decode(matcher.group(1), StandardCharsets.UTF_8).trim();
+                if (!raw.isEmpty() && !"LOCAL".equalsIgnoreCase(raw) && !"SERVER".equalsIgnoreCase(raw)) {
+                    try {
+                        resolved = ZoneId.of(raw);
+                    } catch (Exception ignored) {
+                        // 无法识别的时区标识回退 JVM 默认时区
+                    }
+                }
+            }
+        }
+        if (resolved == null) {
+            resolved = ZoneId.systemDefault();
+        }
+        sourceTimeZone = resolved;
+        return resolved;
     }
 
     /**
