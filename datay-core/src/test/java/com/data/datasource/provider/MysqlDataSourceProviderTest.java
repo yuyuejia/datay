@@ -13,6 +13,9 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLFeatureNotSupportedException;
+import java.sql.Types;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -67,6 +70,57 @@ class MysqlDataSourceProviderTest {
         assertNull(provider.normalizeReadValue(year, null));
         // 非 YEAR 列保持不变
         assertEquals("2024", provider.normalizeReadValue(new ColumnMeta("c", "VARCHAR"), "2024"));
+    }
+
+    @Test
+    void readsTimestampAndDatetimeAsLocalDateTime() throws Exception {
+        MysqlDataSourceProvider provider = new MysqlDataSourceProvider();
+        LocalDateTime timestamp = LocalDateTime.of(2024, 3, 15, 12, 34, 56);
+        LocalDateTime datetime = LocalDateTime.of(2024, 3, 15, 8, 0, 0);
+
+        assertEquals(
+            timestamp,
+            provider.readSourceValue(localDateTimeResultSet(timestamp), 1, Types.TIMESTAMP, "TIMESTAMP", null)
+        );
+        assertEquals(
+            datetime,
+            provider.readSourceValue(localDateTimeResultSet(datetime), 1, Types.TIMESTAMP, "DATETIME", null)
+        );
+        assertEquals(
+            timestamp,
+            provider.readQueryValue(localDateTimeResultSet(timestamp), 1, Types.TIMESTAMP, "TIMESTAMP")
+        );
+        assertEquals(
+            "2024-03-15 08:00:00",
+            provider.readSourceValue(fallbackResultSet("2024-03-15 08:00:00"), 1, Types.DATE, "DATE", null)
+        );
+    }
+
+    @Test
+    void fallsBackWhenDriverDoesNotSupportLocalDateTime() throws Exception {
+        MysqlDataSourceProvider provider = new MysqlDataSourceProvider();
+        ResultSet unsupported = (ResultSet) Proxy.newProxyInstance(
+            getClass().getClassLoader(),
+            new Class<?>[] { ResultSet.class },
+            (proxy, method, args) -> {
+                if ("getObject".equals(method.getName()) && args != null && args.length == 2) {
+                    throw new SQLFeatureNotSupportedException("unsupported");
+                }
+                if ("getObject".equals(method.getName())) {
+                    return "2024-03-15 12:34:56.0";
+                }
+                throw new UnsupportedOperationException(method.getName());
+            }
+        );
+
+        assertEquals(
+            "2024-03-15 12:34:56.0",
+            provider.readSourceValue(unsupported, 1, Types.TIMESTAMP, "TIMESTAMP", null)
+        );
+        assertEquals(
+            "2024-03-15 12:34:56.0",
+            provider.readQueryValue(unsupported, 1, Types.TIMESTAMP, "TIMESTAMP")
+        );
     }
 
     @Test
@@ -127,6 +181,34 @@ class MysqlDataSourceProviderTest {
                     return metaData;
                 }
                 return defaultValue(method.getReturnType());
+            }
+        );
+    }
+
+    private static ResultSet localDateTimeResultSet(LocalDateTime value) {
+        return (ResultSet) Proxy.newProxyInstance(
+            MysqlDataSourceProviderTest.class.getClassLoader(),
+            new Class<?>[] { ResultSet.class },
+            (proxy, method, args) -> {
+                if ("getObject".equals(method.getName()) && args != null && args.length == 2) {
+                    if (LocalDateTime.class.equals(args[1])) {
+                        return value;
+                    }
+                }
+                throw new UnsupportedOperationException(method.getName());
+            }
+        );
+    }
+
+    private static ResultSet fallbackResultSet(Object value) {
+        return (ResultSet) Proxy.newProxyInstance(
+            MysqlDataSourceProviderTest.class.getClassLoader(),
+            new Class<?>[] { ResultSet.class },
+            (proxy, method, args) -> {
+                if ("getObject".equals(method.getName()) && args != null && args.length == 1) {
+                    return value;
+                }
+                throw new UnsupportedOperationException(method.getName());
             }
         );
     }

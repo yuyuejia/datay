@@ -13,6 +13,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -71,6 +73,64 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
     @Override
     public Object normalizeReadValue(ColumnMeta column, Object value) {
         return CONVERTER.normalizeSourceValue(column, value);
+    }
+
+    /**
+     * MySQL 的 {@code DATETIME} 无时区，{@code TIMESTAMP} 是有时区语义的瞬时值。
+     * Connector/J 对 {@code TIMESTAMP} 调用 {@link ResultSet#getObject(int)} 返回
+     * {@link java.sql.Timestamp}，其 {@code toLocalDateTime()} 按 JVM 默认时区展开：
+     * 当 JVM 时区与 JDBC URL 的 {@code serverTimezone}/{@code connectionTimeZone} 不一致时，
+     * 同步后会整体偏移（如服务器 +08:00、容器 JVM UTC 时 12:34 变 04:34）。
+     * 这里统一读取为 {@link LocalDateTime}，由驱动按连接时区还原源库墙上时间，
+     * 与 {@code DATETIME} 的读取结果及目标端写入语义保持一致。
+     */
+    @Override
+    public Object readSourceValue(ResultSet rs, int index, int sqlType, String typeName, ColumnMeta column)
+        throws SQLException {
+        if (isDateTimeType(sqlType, typeName, column)) {
+            Object value = readLocalDateTime(rs, index);
+            if (value != null) {
+                return value;
+            }
+        }
+        return super.readSourceValue(rs, index, sqlType, typeName, column);
+    }
+
+    @Override
+    public Object readQueryValue(ResultSet rs, int index, int sqlType, String typeName) throws SQLException {
+        if (isDateTimeType(sqlType, typeName, null)) {
+            Object value = readLocalDateTime(rs, index);
+            if (value != null) {
+                return value;
+            }
+        }
+        return super.readQueryValue(rs, index, sqlType, typeName);
+    }
+
+    private static boolean isDateTimeType(int sqlType, String typeName, ColumnMeta column) {
+        if (sqlType == Types.TIMESTAMP) {
+            return true;
+        }
+        String name = typeName != null ? typeName : (column == null ? null : column.getType());
+        if (name == null) {
+            return false;
+        }
+        String upper = name.trim().toUpperCase(Locale.ROOT);
+        return (
+            "TIMESTAMP".equals(upper) ||
+            upper.startsWith("TIMESTAMP(") ||
+            "DATETIME".equals(upper) ||
+            upper.startsWith("DATETIME(")
+        );
+    }
+
+    private static Object readLocalDateTime(ResultSet rs, int index) {
+        try {
+            return rs.getObject(index, LocalDateTime.class);
+        } catch (SQLException | AbstractMethodError | UnsupportedOperationException ignored) {
+            // 旧版驱动或特殊列不支持 java.time 时回退通用读取
+            return null;
+        }
     }
 
     @Override

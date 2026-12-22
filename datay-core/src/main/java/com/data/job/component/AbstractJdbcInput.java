@@ -621,12 +621,14 @@ public abstract class AbstractJdbcInput extends FlowComponent {
             int columnCount = metaData.getColumnCount();
             String[] columnNames = new String[columnCount + 1];
             int[] columnTypes = new int[columnCount + 1];
+            String[] columnTypeNames = new String[columnCount + 1];
             int incrColumnIndex = -1;
             for (int i = 1; i <= columnCount; i++) {
                 // Hive 等驱动返回的 getColumnName 可能带表名前缀（如 flow_src.id），
                 // 统一取列标签，保证与表元数据中的字段名一致。
                 columnNames[i] = DBUtils.getResultColumnName(metaData, i);
                 columnTypes[i] = metaData.getColumnType(i);
+                columnTypeNames[i] = metaData.getColumnTypeName(i);
                 if (incrColumnIndex < 0 && tableIncrColumn != null && tableIncrColumn.equals(columnNames[i])) {
                     incrColumnIndex = i;
                 }
@@ -641,7 +643,7 @@ public abstract class AbstractJdbcInput extends FlowComponent {
                 JSONObject jsonRecord = new JSONObject(columnCount);
                 for (int i = 1; i <= columnCount; i++) {
                     int incrColumnSqlType = columnTypes[i];
-                    Object value = readColumnValue(rs, i, incrColumnSqlType, srcTable);
+                    Object value = readColumnValue(rs, i, incrColumnSqlType, columnTypeNames[i], srcTable);
                     jsonRecord.put(columnNames[i], value);
 
                     // 记录增量字段的最大值；并发读取时共享水位只增不减。
@@ -687,7 +689,13 @@ public abstract class AbstractJdbcInput extends FlowComponent {
      * 后续按 UTC 还原会发生时区偏移（如 12:34 变 04:34），因此直接读取为 {@link LocalTime}。
      */
     protected Object readColumnValue(ResultSet rs, int index, int sqlType, TableMeta table) throws SQLException {
+        return readColumnValue(rs, index, sqlType, null, table);
+    }
+
+    protected Object readColumnValue(ResultSet rs, int index, int sqlType, String typeName, TableMeta table)
+        throws SQLException {
         Object value;
+        JdbcDataSourceProvider provider = resolveSourceProvider();
         if (sqlType == Types.TIME) {
             // JDBC 的 TIME 是本地墙上时间，直接读取为 LocalTime，避免按 UTC 还原导致时区偏移
             value = null;
@@ -700,9 +708,15 @@ public abstract class AbstractJdbcInput extends FlowComponent {
                 java.sql.Time time = rs.getTime(index);
                 value = time == null ? null : time.toLocalTime();
             }
+        } else if (provider != null) {
+            ColumnMeta column = null;
+            if (table != null && index > 0 && index <= table.columns().size()) {
+                column = table.columns().get(index - 1);
+            }
+            value = provider.readSourceValue(rs, index, sqlType, typeName, column);
         } else if (table != null && "SQLSERVER".equalsIgnoreCase(table.getDbType())) {
-            String typeName = rs.getMetaData().getColumnTypeName(index);
-            if ("datetimeoffset".equalsIgnoreCase(typeName)) {
+            String actualTypeName = typeName != null ? typeName : rs.getMetaData().getColumnTypeName(index);
+            if ("datetimeoffset".equalsIgnoreCase(actualTypeName)) {
                 value = rs.getObject(index, OffsetDateTime.class);
             } else {
                 value = rs.getObject(index);
