@@ -530,6 +530,17 @@ public class DuckDbDataSourceProvider extends JdbcDataSourceProvider {
         if (columns.isEmpty()) {
             throw new SQLException("Table " + table + " not found.");
         }
+        Set<String> primaryKeys = getQuackPrimaryKeys(conn, schema, table);
+        if (!primaryKeys.isEmpty()) {
+            for (ColumnMeta column : columns) {
+                for (String primaryKey : primaryKeys) {
+                    if (primaryKey.equalsIgnoreCase(column.getName())) {
+                        column.setPrimaryKey(true);
+                        break;
+                    }
+                }
+            }
+        }
         TableMeta tableMeta = new TableMeta(table, columns);
         tableMeta.setDbType(DBType.DUCKDB.toString());
         tableMeta.setCatalog(QUACK_CATALOG);
@@ -537,6 +548,38 @@ public class DuckDbDataSourceProvider extends JdbcDataSourceProvider {
             tableMeta.setSchema(schema);
         }
         return tableMeta;
+    }
+
+    /**
+     * 读取 Quack 远端表的主键列。
+     *
+     * <p>Quack 的 JDBC 元数据不暴露远端约束，因此通过远端 {@code duckdb_constraints()}
+     * 查询主键定义；目标表已存在时也能正确生成按主键 DELETE / 识别主键变更。</p>
+     */
+    private static Set<String> getQuackPrimaryKeys(Connection conn, String schema, String table) {
+        Set<String> primaryKeys = new LinkedHashSet<>();
+        StringBuilder remoteSql = new StringBuilder(
+            "SELECT unnest(constraint_column_names) AS column_name FROM duckdb_constraints() " +
+            "WHERE constraint_type = 'PRIMARY KEY' AND table_name = '" +
+            JdbcMetadata.escapeSqlString(table) + "'"
+        );
+        if (schema != null && !schema.isEmpty()) {
+            remoteSql.append(" AND schema_name = '").append(JdbcMetadata.escapeSqlString(schema)).append("'");
+        }
+        try (
+            Statement stmt = conn.createStatement();
+            ResultSet rs = stmt.executeQuery(DBUtils.wrapQuackQuery(remoteSql.toString()))
+        ) {
+            while (rs.next()) {
+                String columnName = rs.getString("column_name");
+                if (columnName != null && !columnName.isEmpty()) {
+                    primaryKeys.add(columnName);
+                }
+            }
+        } catch (SQLException ignored) {
+            // 约束查询失败时不阻断元数据读取，写入侧仍会按上游元数据回填新建表主键
+        }
+        return primaryKeys;
     }
 
     private static void setupQuackConnection(Connection conn, DatasourceInfo datasourceInfo) throws SQLException {

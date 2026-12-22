@@ -27,8 +27,12 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -241,7 +245,12 @@ public class MySQLBinlogCollector {
 
         // CHAR/BINARY 按字节数组反序列化，避免二进制列（VARBINARY/BINARY）被按字符编码解码而丢失数据
         EventDeserializer eventDeserializer = new EventDeserializer();
-        eventDeserializer.setCompatibilityMode(EventDeserializer.CompatibilityMode.CHAR_AND_BINARY_AS_BYTE_ARRAY);
+        // 时间类型按微秒精度返回 epoch 微秒值，避免连接器默认 Date 只保留毫秒导致
+        // DATETIME(6)/TIMESTAMP(6)/TIME(6) 在增量同步时丢失微秒部分。
+        eventDeserializer.setCompatibilityMode(
+            EventDeserializer.CompatibilityMode.CHAR_AND_BINARY_AS_BYTE_ARRAY,
+            EventDeserializer.CompatibilityMode.DATE_AND_TIME_AS_LONG_MICRO
+        );
         client.setEventDeserializer(eventDeserializer);
 
         // 设置连接异常处理器
@@ -532,9 +541,13 @@ public class MySQLBinlogCollector {
                     return bits.get(0) ? 1 : 0;
                 }
             }
-            // Binlog 的 TIMESTAMP 是无时区瞬时值，连接器返回 java.sql.Timestamp；
-            // 直接按 JVM 默认时区展开会在容器 UTC、源库 +08:00 时整体偏移 8 小时。
+            // 兼容 DATE_AND_TIME_AS_LONG_MICRO：连接器返回 epoch 微秒（UTC 基准）。
+            // 无时区的 DATETIME/DATE/TIME 按 UTC 墙上时间还原，TIMESTAMP 是瞬时值，
             // 按 JDBC URL 声明的连接时区还原为源库墙上时间，与全量/查询读取保持一致。
+            if (value instanceof Long micros && isTemporalType(upper)) {
+                return decodeTemporalMicros(upper, micros);
+            }
+            // 兼容未开启微秒模式时连接器返回的 java.sql.Timestamp
             if (value instanceof java.sql.Timestamp timestamp && upper.startsWith("TIMESTAMP")) {
                 return LocalDateTime.ofInstant(timestamp.toInstant(), resolveSourceTimeZone());
             }
@@ -576,6 +589,38 @@ public class MySQLBinlogCollector {
             log.debug("解析 {} 列值失败: {}", column.getName(), e.getMessage());
         }
         return value;
+    }
+
+    private static boolean isTemporalType(String upperType) {
+        if (upperType == null) {
+            return false;
+        }
+        return upperType.startsWith("DATETIME") ||
+            upperType.startsWith("TIMESTAMP") ||
+            upperType.startsWith("TIME") ||
+            upperType.equals("DATE") ||
+            upperType.startsWith("DATE(");
+    }
+
+    private Object decodeTemporalMicros(String upperType, long micros) {
+        long seconds = Math.floorDiv(micros, 1_000_000L);
+        long nanoAdjustment = Math.floorMod(micros, 1_000_000L) * 1_000L;
+        if (upperType.startsWith("TIMESTAMP")) {
+            return LocalDateTime.ofInstant(
+                Instant.ofEpochSecond(seconds, nanoAdjustment),
+                resolveSourceTimeZone()
+            );
+        }
+        if (upperType.startsWith("DATETIME")) {
+            return LocalDateTime.ofEpochSecond(seconds, (int) nanoAdjustment, ZoneOffset.UTC);
+        }
+        if (upperType.startsWith("TIME")) {
+            return LocalDateTime.ofEpochSecond(seconds, (int) nanoAdjustment, ZoneOffset.UTC).toLocalTime();
+        }
+        if (upperType.equals("DATE") || upperType.startsWith("DATE(")) {
+            return LocalDate.ofEpochDay(Math.floorDiv(seconds, 86_400L));
+        }
+        return LocalDateTime.ofEpochSecond(seconds, (int) nanoAdjustment, ZoneOffset.UTC);
     }
 
     /**
