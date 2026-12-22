@@ -3,12 +3,15 @@ package com.data.datafusion.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.data.datafusion.domain.AnalysisDataset;
 import com.data.datafusion.domain.Job;
+import com.data.datafusion.domain.JobInstance;
 import com.data.datafusion.job.TaskConstants;
 import com.data.datafusion.repository.AnalysisDatasetRepository;
 import com.data.datafusion.repository.ETLTaskRepository;
@@ -114,6 +117,84 @@ class DatasetPersistenceServiceTest {
         assertThat(output.getConfig()).contains("\"model\":\"overwrite\"");
         assertThat(output.getConfig()).contains("\"dropIfTableExists\":true");
         verify(jobService).offline(any(Job.class));
+    }
+
+    @Test
+    void shouldOnlineScheduledDatasetJobWhenCronConfigured() {
+        AnalysisDataset entity = sqlDataset();
+        entity.setPersistCron("0 0 2 * * ?");
+
+        service.sync(entity);
+
+        org.mockito.ArgumentCaptor<Job> jobCaptor = org.mockito.ArgumentCaptor.forClass(Job.class);
+        verify(jobService).online(jobCaptor.capture(), eq(false));
+        verify(jobService, never()).offline(any(Job.class));
+        Job job = jobCaptor.getValue();
+        assertThat(job.getType()).isEqualTo(TaskConstants.TASK_TYPE_DATASET);
+        assertThat(job.getJobGroup()).isEqualTo("DATASET");
+        assertThat(job.getCron()).isEqualTo("0 0 2 * * ?");
+        assertThat(job.getStatus()).isEqualTo(TaskConstants.TASK_STATUS_ONLINE);
+        org.mockito.ArgumentCaptor<ETLTaskDTO> taskCaptor = org.mockito.ArgumentCaptor.forClass(ETLTaskDTO.class);
+        verify(etlTaskService).saveWithoutJob(taskCaptor.capture());
+        assertThat(taskCaptor.getValue().getStatus()).isEqualTo(TaskConstants.TASK_STATUS_ONLINE);
+        assertThat(taskCaptor.getValue().getJobId()).isEqualTo("job-1");
+    }
+
+    @Test
+    void shouldOfflineExistingScheduledJobWhenCronRemoved() {
+        AnalysisDataset entity = sqlDataset();
+        entity.setPersistJobId("job-1");
+        Job existing = new Job();
+        existing.setId("job-1");
+        existing.setCron("0 0 2 * * ?");
+        existing.setStatus(TaskConstants.TASK_STATUS_ONLINE);
+        when(jobRepository.findById("job-1")).thenReturn(Optional.of(existing));
+
+        service.sync(entity);
+
+        org.mockito.ArgumentCaptor<Job> jobCaptor = org.mockito.ArgumentCaptor.forClass(Job.class);
+        verify(jobService).offline(jobCaptor.capture());
+        verify(jobService, never()).online(any(Job.class), eq(false));
+        assertThat(jobCaptor.getValue().getCron()).isNull();
+        assertThat(jobCaptor.getValue().getStatus()).isEqualTo(TaskConstants.TASK_STATUS_OFFLINE);
+    }
+
+    @Test
+    void shouldMarkPersistReadyWhenScheduledDatasetJobSucceeds() {
+        AnalysisDataset entity = sqlDataset();
+        String hash = service.definitionHash(entity);
+        when(datasetRepository.findFirstByPersistJobId("job-1")).thenReturn(Optional.of(entity));
+        JobInstance instance = new JobInstance();
+        instance.setType(TaskConstants.TASK_TYPE_DATASET);
+        instance.setJobCode("job-1");
+        instance.setStatus(TaskConstants.TASK_STATUS_SUCCESSFUL);
+        instance.setTenantId("0");
+        instance.setJobContext("{\"datasetDefinitionHash\":\"" + hash + "\"}");
+
+        service.updateFromJobInstance(instance);
+
+        assertThat(entity.getPersistStatus()).isEqualTo(AnalysisDataset.PERSIST_STATUS_READY);
+        assertThat(entity.getPersistLastSuccessTime()).isNotNull();
+        assertThat(entity.getPersistDefinitionHash()).isEqualTo(hash);
+        assertThat(entity.getPersistLastError()).isNull();
+        verify(datasetRepository).save(entity);
+    }
+
+    @Test
+    void shouldMarkPersistFailedWhenScheduledDatasetJobFails() {
+        AnalysisDataset entity = sqlDataset();
+        when(datasetRepository.findFirstByPersistJobId("job-1")).thenReturn(Optional.of(entity));
+        JobInstance instance = new JobInstance();
+        instance.setType(TaskConstants.TASK_TYPE_DATASET);
+        instance.setJobCode("job-1");
+        instance.setStatus(TaskConstants.TASK_STATUS_FAILED);
+        instance.setJobMessage("写入目标表失败");
+
+        service.updateFromJobInstance(instance);
+
+        assertThat(entity.getPersistStatus()).isEqualTo(AnalysisDataset.PERSIST_STATUS_FAILED);
+        assertThat(entity.getPersistLastError()).isEqualTo("写入目标表失败");
+        verify(datasetRepository).save(entity);
     }
 
     @Test

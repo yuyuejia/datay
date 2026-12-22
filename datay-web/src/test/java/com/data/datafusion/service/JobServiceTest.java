@@ -27,6 +27,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class JobServiceTest {
 
@@ -527,6 +529,56 @@ class JobServiceTest {
 
         assertThat(jobService.moveToDirectory("shell-1", "shell-dir-1")).isNotNull();
         assertThat(job.getDirectoryId()).isEqualTo("shell-dir-1");
+    }
+
+    @Test
+    void onlinePublishesAddJobEventOnlyAfterTransactionCommit() {
+        JobRepository jobRepository = mock(JobRepository.class);
+        JobService jobService = createJobService(jobRepository, mock(ETLTaskDirectoryRepository.class), mock(JobMapper.class), mock(JobInstanceService.class));
+        Job job = new Job();
+        job.setId("job-1");
+        job.setCron("0 0 2 * * ?");
+        when(jobRepository.save(job)).thenReturn(job);
+        IEventService eventService = mock(IEventService.class);
+        try (MockedStatic<EventServiceFactory> eventFactory = mockStatic(EventServiceFactory.class)) {
+            eventFactory.when(EventServiceFactory::getEventService).thenReturn(eventService);
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                jobService.online(job, false);
+
+                verifyNoInteractions(eventService);
+                TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+                verify(eventService).addJob(job);
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+        }
+    }
+
+    @Test
+    void offlineDoesNotPublishDeleteJobEventWhenTransactionRollsBack() {
+        JobRepository jobRepository = mock(JobRepository.class);
+        JobService jobService = createJobService(jobRepository, mock(ETLTaskDirectoryRepository.class), mock(JobMapper.class), mock(JobInstanceService.class));
+        Job job = new Job();
+        job.setId("job-1");
+        job.setCron("0 0 2 * * ?");
+        when(jobRepository.save(job)).thenReturn(job);
+        IEventService eventService = mock(IEventService.class);
+        try (MockedStatic<EventServiceFactory> eventFactory = mockStatic(EventServiceFactory.class)) {
+            eventFactory.when(EventServiceFactory::getEventService).thenReturn(eventService);
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                jobService.offline(job);
+
+                verifyNoInteractions(eventService);
+                TransactionSynchronizationManager.getSynchronizations().forEach(sync ->
+                    sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK)
+                );
+                verifyNoInteractions(eventService);
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+        }
     }
 
     @Test
