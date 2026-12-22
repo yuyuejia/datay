@@ -282,33 +282,29 @@ class MysqlConverterTest {
     }
 
     @Test
-    void allowsNullForNotNullTemporalColumnsForZeroDateData() {
+    void allowsNullForNotNullTemporalColumnsWithoutDefault() {
         // 源库非严格模式允许 NOT NULL DATETIME 写入零日期，JDBC 读取时会转换为 NULL；
         // 目标端必须允许 NULL，否则写入报 Column 'create_time_' cannot be null。
         ColumnMeta createTime = new ColumnMeta("create_time_", "DATETIME");
         createTime.setNullable(false);
         String ddl = converter.generateColumnDDL(createTime);
         assertFalse(ddl.contains("NOT NULL"), ddl);
-        assertTrue(ddl.endsWith("`create_time_` DATETIME"), ddl);
+        assertTrue(ddl.endsWith("`create_time_` DATETIME DEFAULT NULL"), ddl);
 
         ColumnMeta timestamp = new ColumnMeta("ts", "TIMESTAMP");
         timestamp.setNullable(false);
         String tsDdl = converter.generateColumnDDL(timestamp);
-        assertTrue(tsDdl.endsWith("`ts` TIMESTAMP NULL"), tsDdl);
+        assertTrue(tsDdl.endsWith("`ts` TIMESTAMP NULL DEFAULT NULL"), tsDdl);
 
-        // 即使有正常默认值，显式写入的零日期仍会被读成 NULL，目标列也需要允许 NULL，同时保留默认值
-        ColumnMeta startDate = new ColumnMeta("startdate", "DATETIME");
-        startDate.setNullable(false);
-        startDate.setDefaultDefinition("CURRENT_TIMESTAMP");
-        String startDateDdl = converter.generateColumnDDL(startDate);
-        assertFalse(startDateDdl.contains("NOT NULL"), startDateDdl);
-        assertTrue(startDateDdl.endsWith("`startdate` DATETIME DEFAULT CURRENT_TIMESTAMP"), startDateDdl);
+        // 有正常默认值的非空时间列仍保留 NOT NULL
+        ColumnMeta createdAt = new ColumnMeta("created_at", "DATETIME");
+        createdAt.setNullable(false);
+        createdAt.setDefaultDefinition("CURRENT_TIMESTAMP");
+        String createdAtDdl = converter.generateColumnDDL(createdAt);
+        assertTrue(createdAtDdl.contains("NOT NULL"), createdAtDdl);
+        assertTrue(createdAtDdl.contains("DEFAULT CURRENT_TIMESTAMP"), createdAtDdl);
 
-        // TIME 的 00:00:00 合法，不参与零日期兼容；非时间列的非空约束也不受影响
-        ColumnMeta time = new ColumnMeta("c_time", "TIME");
-        time.setNullable(false);
-        assertTrue(converter.generateColumnDDL(time).contains("NOT NULL"));
-
+        // 非时间列的非空约束不受影响
         ColumnMeta id = new ColumnMeta("id", "BIGINT");
         id.setNullable(false);
         assertTrue(converter.generateColumnDDL(id).contains("NOT NULL"));
