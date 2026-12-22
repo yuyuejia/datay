@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 /**
@@ -113,7 +116,7 @@ public class JobService {
         job.setStatus(TaskConstants.TASK_STATUS_ONLINE);
         job.setUpdateTime(ZonedDateTime.now());
         jobRepository.save(job);
-        EventServiceFactory.getEventService().addJob(job);
+        publishSchedulingEventAfterCommit("addJob", job, target -> EventServiceFactory.getEventService().addJob(target));
         if (executeOnce) {
             executeOnce(job);
         }
@@ -123,7 +126,7 @@ public class JobService {
         job.setStatus(TaskConstants.TASK_STATUS_OFFLINE);
         job.setUpdateTime(ZonedDateTime.now());
         jobRepository.save(job);
-        EventServiceFactory.getEventService().deleteJob(job);
+        publishSchedulingEventAfterCommit("deleteJob", job, target -> EventServiceFactory.getEventService().deleteJob(target));
     }
 
     // 立即执行一次，返回本次创建的实例
@@ -448,7 +451,7 @@ public class JobService {
         jobDependService.deleteByChildJobCode(id);
         jobDependService.deleteByParentJobCode(id);
         jobRepository.deleteById(id);
-        EventServiceFactory.getEventService().deleteJob(job);
+        publishSchedulingEventAfterCommit("deleteJob", job, target -> EventServiceFactory.getEventService().deleteJob(target));
     }
 
     @Transactional(readOnly = true)
@@ -493,11 +496,34 @@ public class JobService {
         if (wasOnline && !cronChanged) {
             return;
         }
-        try {
-            EventServiceFactory.getEventService().addJob(saved);
-        } catch (Exception e) {
-            // 调度刷新失败不能影响任务内容保存；Quartz 重新初始化时仍会从数据库恢复 ONLINE 任务。
-            LOG.warn("任务调度刷新失败: id={}, cron={}", saved.getId(), saved.getCron(), e);
+        publishSchedulingEventAfterCommit("addJob", saved, target -> EventServiceFactory.getEventService().addJob(target));
+    }
+
+    /**
+     * 调度变更事件必须在事务提交后发布：
+     * 否则事件处理线程可能在任务状态/定时配置落库前就注册 Quartz 触发器，
+     * 甚至在外层事务回滚（例如数据集保存失败）后留下指向不存在任务的幽灵触发器。
+     */
+    private void publishSchedulingEventAfterCommit(String action, Job job, Consumer<Job> publisher) {
+        Runnable publish = () -> {
+            try {
+                publisher.accept(job);
+            } catch (Exception e) {
+                // 调度刷新失败不能影响已提交的业务数据；Quartz 重新初始化时仍会从数据库恢复 ONLINE 任务。
+                LOG.warn("发布调度事件失败: action={}, jobId={}, cron={}", action, job.getId(), job.getCron(), e);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        publish.run();
+                    }
+                }
+            );
+        } else {
+            publish.run();
         }
     }
 
