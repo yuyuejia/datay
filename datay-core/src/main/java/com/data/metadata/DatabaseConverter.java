@@ -345,6 +345,14 @@ public class DatabaseConverter {
     }
 
     /**
+     * 按目标数据库方言归一化待写入的参数值。
+     */
+    public static Object normalizeParameterValue(String dbType, ColumnMeta column, Object value) {
+        TypeConverter converter = dbType == null ? null : converters.get(dbType.toLowerCase());
+        return converter == null ? value : converter.normalizeParameterValue(column, value);
+    }
+
+    /**
      * 按目标数据库方言绑定 SQL 参数。
      *
      * <p>方言未注册时退化为通用值归一化，避免影响非标准数据源。</p>

@@ -280,4 +280,27 @@ class MysqlConverterTest {
         date.setDefaultDefinition("'0000-00-00'");
         assertTrue(converter.generateColumnDDL(date).endsWith("`effective_date` DATE DEFAULT NULL"));
     }
+
+    @Test
+    void allowsNullForNotNullTemporalColumnsWithZeroDateData() {
+        // vpa_user.modifiedtime 等源表列：非空 TIMESTAMP，源库非严格模式下可能存零日期，
+        // ROUND 读取后由写入层转 NULL，目标列必须允许 NULL 且保留原默认值。
+        ColumnMeta timestamp = new ColumnMeta("modifiedtime", "TIMESTAMP");
+        timestamp.setNullable(false);
+        timestamp.setDefaultDefinition("CURRENT_TIMESTAMP");
+        String timestampDdl = converter.generateColumnDDL(timestamp);
+        assertFalse(timestampDdl.contains("NOT NULL"), timestampDdl);
+        assertTrue(timestampDdl.endsWith("`modifiedtime` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP"), timestampDdl);
+
+        ColumnMeta datetime = new ColumnMeta("create_time_", "DATETIME");
+        datetime.setNullable(false);
+        String datetimeDdl = converter.generateColumnDDL(datetime);
+        assertFalse(datetimeDdl.contains("NOT NULL"), datetimeDdl);
+        assertTrue(datetimeDdl.endsWith("`create_time_` DATETIME"), datetimeDdl);
+
+        // TIME 的 00:00:00 合法，不参与零日期兼容
+        ColumnMeta time = new ColumnMeta("c_time", "TIME");
+        time.setNullable(false);
+        assertTrue(converter.generateColumnDDL(time).contains("NOT NULL"));
+    }
 }

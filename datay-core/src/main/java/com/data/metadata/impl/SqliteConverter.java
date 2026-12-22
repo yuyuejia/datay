@@ -19,6 +19,14 @@ public class SqliteConverter extends MysqlConverter {
         DatabaseConverter.register(DBType.SQLITE.name(), new SqliteConverter());
     }
 
+    /**
+     * SQLite 不沿用 MySQL 的 ENUM 空串、零日期等参数归一化规则。
+     */
+    @Override
+    public Object normalizeParameterValue(ColumnMeta column, Object value) {
+        return value;
+    }
+
     @Override
     public String generateTableDDL(TableMeta table) {
         StringBuilder ddl = new StringBuilder("CREATE TABLE ");

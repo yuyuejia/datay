@@ -705,7 +705,7 @@ public class StreamJdbcOutput extends FlowComponent {
             String deleteSQL = DatabaseConverter.generateWriteSQL(targetDbType, targetTable, "delete");
             for (Object item : records) {
                 JSONObject record = (JSONObject) item;
-                List<Object> values = collectDeleteParameters(targetTable, record, columnMapping);
+                List<Object> values = collectDeleteParameters(targetTable, record, columnMapping, targetDbType);
                 DBUtils.executeQuack(targetConn, renderSqlWithParameters(deleteSQL, values));
             }
             logInfo("已成功写入 " + records.size() + " 条记录到表 " + targetTable.getTable() + "，写入模式：" + eventType);
@@ -732,12 +732,13 @@ public class StreamJdbcOutput extends FlowComponent {
                     List<Object> beforeValues = collectDeleteParameters(
                         targetTable,
                         record.getJSONObject("__before"),
-                        columnMapping
+                        columnMapping,
+                        targetDbType
                     );
                     DBUtils.executeQuack(targetConn, renderSqlWithParameters(deleteSQL, beforeValues));
                 }
 
-                List<Object> values = collectInsertUpdateParameters(writeTable, record, columnMapping);
+                List<Object> values = collectInsertUpdateParameters(writeTable, record, columnMapping, targetDbType);
                 if (batchRows == 0) {
                     batch.append(writeSQL, 0, valuesStart);
                 } else {
@@ -791,7 +792,7 @@ public class StreamJdbcOutput extends FlowComponent {
     }
 
     private List<Object> collectDeleteParameters(TableMeta tableMeta, JSONObject record,
-                                                 Map<String, String> columnMapping) {
+                                                 Map<String, String> columnMapping, String targetDbType) {
         List<ColumnMeta> keys = getPrimaryKeyColumns(tableMeta);
         if (keys.isEmpty()) {
             keys = tableMeta.columns();
@@ -800,27 +801,27 @@ public class StreamJdbcOutput extends FlowComponent {
         DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
         for (ColumnMeta column : keys) {
             Object value = getMappedValue(lookup, column, columnMapping);
-            values.add(normalizeQuackParameter(column, value));
+            values.add(normalizeQuackParameter(column, value, targetDbType));
         }
         return values;
     }
 
     private List<Object> collectInsertUpdateParameters(TableMeta tableMeta, JSONObject record,
-                                                       Map<String, String> columnMapping) {
+                                                       Map<String, String> columnMapping, String targetDbType) {
         List<Object> values = new ArrayList<>(tableMeta.columns().size());
         DBUtils.RecordLookup lookup = DBUtils.recordLookup(record);
         for (ColumnMeta column : tableMeta.columns()) {
             Object value = getMappedValue(lookup, column, columnMapping);
-            values.add(normalizeQuackParameter(column, value));
+            values.add(normalizeQuackParameter(column, value, targetDbType));
         }
         return values;
     }
 
     /**
-     * 与 DuckDB 默认参数绑定保持一致：先处理可空 ENUM 空串，再按目标列类型归一化参数值。
+     * 与 DuckDB 默认参数绑定保持一致：先由目标方言归一化参数值，再做通用类型归一化。
      */
-    private Object normalizeQuackParameter(ColumnMeta column, Object value) {
-        Object normalized = normalizeParameterValue(column, value);
+    private Object normalizeQuackParameter(ColumnMeta column, Object value, String targetDbType) {
+        Object normalized = DatabaseConverter.normalizeParameterValue(targetDbType, column, value);
         return column == null ? normalized : DBUtils.normalizeParameter(column.getType(), normalized);
     }
 
@@ -1402,49 +1403,10 @@ public class StreamJdbcOutput extends FlowComponent {
 
     /**
      * 按目标库方言绑定单个参数，具体差异下沉到数据源方言实现。
-     * <p>绑定前先处理源库非严格模式可能产生的非法 ENUM 空串值。</p>
      */
     private void setParameter(PreparedStatement stmt, int index, ColumnMeta column, Object value, String targetDbType)
         throws SQLException {
-        DatabaseConverter.bindParameter(targetDbType, stmt, index, column, normalizeParameterValue(column, value));
-    }
-
-    /**
-     * 归一化写入参数值，兼容源库非严格模式下的非法 ENUM 空串。
-     *
-     * <p>MySQL 等源库在非严格模式（{@code sql_mode=''}）下允许向 ENUM 列写入不在枚举列表中的值，
-     * MySQL 会把它保存为特殊的空字符串 {@code ''}。目标库开启严格模式时，直接写入空串会触发
-     * {@code Data truncated for column}。当目标字段为可空 ENUM 且源值为空字符串时，将其转换为
-     * {@code NULL} 后再绑定，既兼容源库语义，也避免同步任务因单条非法枚举值中断。</p>
-     */
-    static Object normalizeParameterValue(ColumnMeta column, Object value) {
-        if (column == null || !column.isNullable() || !isEnumColumn(column)) {
-            return value;
-        }
-        if (value instanceof String && ((String) value).isEmpty()) {
-            return null;
-        }
-        return value;
-    }
-
-    /**
-     * 判断目标字段是否为 ENUM 类型。
-     * <p>部分驱动在 {@code TYPE_NAME} 中直接返回 {@code ENUM}，MySQL 元数据补充后的
-     * {@code typeDefinition} 则为完整的 {@code enum('a','b')} 定义，两者都需要识别。</p>
-     */
-    private static boolean isEnumColumn(ColumnMeta column) {
-        if (isEnumTypeName(column.getType())) {
-            return true;
-        }
-        return isEnumTypeName(column.getTypeDefinition());
-    }
-
-    private static boolean isEnumTypeName(String typeName) {
-        if (typeName == null) {
-            return false;
-        }
-        String upper = typeName.trim().toUpperCase(Locale.ROOT);
-        return "ENUM".equals(upper) || upper.startsWith("ENUM(") || upper.startsWith("ENUM ");
+        DatabaseConverter.bindParameter(targetDbType, stmt, index, column, value);
     }
 
     /**

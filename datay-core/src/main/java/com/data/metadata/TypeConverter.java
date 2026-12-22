@@ -98,6 +98,14 @@ public interface TypeConverter {
     //    TableMeta getTableMetaData(Connection conn, String table) throws SQLException;
 
     /**
+     * 按目标数据库方言归一化待写入的参数值。默认原样返回，
+     * 数据库特有的值修正由对应方言覆写。
+     */
+    default Object normalizeParameterValue(ColumnMeta column, Object value) {
+        return value;
+    }
+
+    /**
      * 按目标数据库方言绑定单个 SQL 参数。
      *
      * <p>默认实现只做通用值归一化；某些数据库（如 PostgreSQL 的 BOOLEAN/BIT/JSONB）

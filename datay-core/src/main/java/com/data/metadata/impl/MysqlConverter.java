@@ -9,6 +9,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -381,8 +383,36 @@ public class MysqlConverter implements TypeConverter {
         return leftBoundary && rightBoundary;
     }
 
+    /**
+     * 归一化 MySQL 目标写入参数值，兼容源库非严格模式下的非法 ENUM 空串与零日期。
+     *
+     * <p>源库非严格模式（{@code sql_mode=''}）下允许向 ENUM 列写入不在枚举列表中的值，
+     * MySQL 会把它保存为特殊的空字符串 {@code ''}。目标库开启严格模式时，直接写入空串会触发
+     * {@code Data truncated for column}。当目标字段为可空 ENUM 且源值为空字符串时，将其转换为
+     * {@code NULL} 后再绑定。</p>
+     *
+     * <p>源库非严格模式下的零日期（{@code 0000-00-00 00:00:00}）在任务 JDBC URL 配置
+     * {@code zeroDateTimeBehavior=ROUND} 时会被驱动读成 {@code 0001-01-01 00:00:00}，
+     * 该值超出 MySQL 目标列合法范围。写入日期/时间戳列前统一转成 {@code NULL}，
+     * 目标列的可空性由 DDL 转换阶段配合放宽。</p>
+     */
+    @Override
+    public Object normalizeParameterValue(ColumnMeta column, Object value) {
+        if (column == null) {
+            return value;
+        }
+        if (column.isNullable() && isEnumColumn(column) && value instanceof String && ((String) value).isEmpty()) {
+            return null;
+        }
+        if (isDateOrTimestampColumn(column) && isZeroDateSentinel(value)) {
+            return null;
+        }
+        return value;
+    }
+
     @Override
     public void bindParameter(PreparedStatement statement, int index, ColumnMeta column, Object value) throws SQLException {
+        value = normalizeParameterValue(column, value);
         if (value != null) {
             String type = column.getType() == null ? "" : column.getType().toUpperCase().trim();
             if ("BIT".equals(type) || type.startsWith("BIT(")) {
@@ -397,6 +427,67 @@ public class MysqlConverter implements TypeConverter {
             }
         }
         statement.setObject(index, DBUtils.normalizeParameter(column.getType(), value));
+    }
+
+    private static boolean isDateOrTimestampColumn(ColumnMeta column) {
+        return isDateOrTimestampTypeName(column.getType()) || isDateOrTimestampTypeName(column.getTypeDefinition());
+    }
+
+    private static boolean isDateOrTimestampTypeName(String typeName) {
+        if (typeName == null) {
+            return false;
+        }
+        String upper = typeName.trim().toUpperCase(Locale.ROOT);
+        return upper.startsWith("DATE") || upper.startsWith("DATETIME") || upper.startsWith("TIMESTAMP");
+    }
+
+    /**
+     * 判断值是否为 MySQL 零日期/ROUND 转换后的哨兵值（0000-00-00 或 0001-01-01）。
+     */
+    private static boolean isZeroDateSentinel(Object value) {
+        if (value == null) {
+            return false;
+        }
+        if (value instanceof LocalDateTime) {
+            return ((LocalDateTime) value).getYear() <= 1;
+        }
+        if (value instanceof LocalDate) {
+            return ((LocalDate) value).getYear() <= 1;
+        }
+        if (value instanceof java.sql.Timestamp) {
+            return ((java.sql.Timestamp) value).toLocalDateTime().getYear() <= 1;
+        }
+        if (value instanceof java.sql.Date) {
+            return ((java.sql.Date) value).toLocalDate().getYear() <= 1;
+        }
+        if (value instanceof java.util.Date) {
+            return new java.sql.Timestamp(((java.util.Date) value).getTime()).toLocalDateTime().getYear() <= 1;
+        }
+        if (value instanceof CharSequence) {
+            String text = value.toString().trim();
+            return text.startsWith("0000-00-00") || text.startsWith("0001-01-01");
+        }
+        return false;
+    }
+
+    /**
+     * 判断目标字段是否为 ENUM 类型。
+     * <p>部分驱动在 {@code TYPE_NAME} 中直接返回 {@code ENUM}，MySQL 元数据补充后的
+     * {@code typeDefinition} 则为完整的 {@code enum('a','b')} 定义，两者都需要识别。</p>
+     */
+    private static boolean isEnumColumn(ColumnMeta column) {
+        if (isEnumTypeName(column.getType())) {
+            return true;
+        }
+        return isEnumTypeName(column.getTypeDefinition());
+    }
+
+    private static boolean isEnumTypeName(String typeName) {
+        if (typeName == null) {
+            return false;
+        }
+        String upper = typeName.trim().toUpperCase(Locale.ROOT);
+        return "ENUM".equals(upper) || upper.startsWith("ENUM(") || upper.startsWith("ENUM ");
     }
 
     /**
@@ -816,14 +907,18 @@ public class MysqlConverter implements TypeConverter {
         if (defaultClause == null) {
             defaultClause = formatDefaultValue(column);
         }
-        // 目标 MySQL 8.4 启用 NO_ZERO_DATE/NO_ZERO_IN_DATE，零日期默认值改为
-        // 可空 DEFAULT NULL，保证源库零日期数据以 NULL 写入时不违反非空约束。
-        boolean zeroDateDefault = isTemporalType(typeUpper) && isZeroDateDefault(defaultClause);
+        // 目标 MySQL 8.4 启用 NO_ZERO_DATE/NO_ZERO_IN_DATE，而源库非严格模式下可能保存
+        // 零日期/零日期时间。任务 JDBC URL 的 zeroDateTimeBehavior=ROUND 会将其读成
+        // 0001-01-01 00:00:00，写入时会被归一化为 NULL。因此源端非空的
+        // DATE/DATETIME/TIMESTAMP 列在目标端均需要允许 NULL（包括带 CURRENT_TIMESTAMP
+        // 等正常默认值的列，零日期仍可能由显式写入产生），避免写入时触发非空约束。
+        boolean zeroDateDefault = isZeroDateTemporalType(typeUpper) && isZeroDateDefault(defaultClause);
+        boolean zeroDateCompatible = isZeroDateTemporalType(typeUpper) && !column.isNullable();
         if (zeroDateDefault) {
             defaultClause = "NULL";
         }
         // 非空约束
-        if (!column.isNullable() && !zeroDateDefault) {
+        if (!column.isNullable() && !zeroDateCompatible) {
             sb.append(" NOT NULL");
         } else if ("TIMESTAMP".equals(typeUpper)) {
             // MySQL 在 explicit_defaults_for_timestamp=OFF 时，未显式声明 NULL 的
@@ -1021,6 +1116,19 @@ public class MysqlConverter implements TypeConverter {
         return (
             upper.startsWith("DATE") ||
             upper.startsWith("TIME") ||
+            upper.startsWith("DATETIME") ||
+            upper.startsWith("TIMESTAMP")
+        );
+    }
+
+    /**
+     * 判断列类型是否可能出现源库零日期（DATE/DATETIME/TIMESTAMP）。
+     * TIME 的 00:00:00 是合法值，不在此范围内。
+     */
+    private static boolean isZeroDateTemporalType(String type) {
+        String upper = type == null ? "" : type.toUpperCase(Locale.ROOT);
+        return (
+            upper.startsWith("DATE") ||
             upper.startsWith("DATETIME") ||
             upper.startsWith("TIMESTAMP")
         );
