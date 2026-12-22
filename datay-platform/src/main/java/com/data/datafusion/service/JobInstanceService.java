@@ -134,10 +134,16 @@ public class JobInstanceService {
         Long incomingStart = event.startTime();
         Long incomingEnd = event.endTime();
         boolean running = TaskConstants.TASK_STATUS_RUNNING.equals(event.status());
+        // DAG 重试可能再次生成尚未开始执行的子任务中断事件。逻辑时间可区分前后两轮。
+        boolean interruptedBeforeStart = TaskConstants.TASK_STATUS_INTERRUPTED.equals(event.status()) && incomingStart == null;
+        Long attemptTime = interruptedBeforeStart ? incomingEnd : incomingStart;
+        boolean laterAttempt = attemptTime != null &&
+            (previousStart == null || attemptTime > previousStart) &&
+            (previousEnd == null || attemptTime > previousEnd);
+        boolean dagInterruption = JobStatusSnapshot.isTerminal(current.getStatus()) &&
+            Objects.equals(current.getParentInstanceCode(), event.parentInstanceCode());
         boolean newDagAttempt = StringUtils.hasText(current.getParentInstanceCode()) &&
-            incomingStart != null &&
-            (previousStart == null || incomingStart > previousStart) &&
-            (previousEnd == null || incomingStart > previousEnd);
+            laterAttempt && (!interruptedBeforeStart || dagInterruption);
 
         if (JobStatusSnapshot.isTerminal(current.getStatus()) && !newDagAttempt) {
             return null;
@@ -152,9 +158,15 @@ public class JobInstanceService {
         }
 
         String start = incomingStart == null ? current.getStartTime() : incomingStart.toString();
+        if (interruptedBeforeStart && newDagAttempt) {
+            start = null;
+        }
         String end = incomingEnd == null ? null : incomingEnd.toString();
         String node = StringUtils.hasText(event.execNode()) ? event.execNode() : current.getExecNode();
-        String message = StringUtils.hasText(event.jobMessage()) ? event.jobMessage() : newDagAttempt ? null : current.getJobMessage();
+        String message = newDagAttempt ? null : current.getJobMessage();
+        if (StringUtils.hasText(event.jobMessage())) {
+            message = event.jobMessage();
+        }
 
         int updated = jobInstanceRepository.updateStatusIfCurrent(
             current.getId(), Objects.toString(current.getTenantId(), "~"),

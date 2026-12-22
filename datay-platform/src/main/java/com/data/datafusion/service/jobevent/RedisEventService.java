@@ -7,6 +7,7 @@ import com.data.datafusion.service.cluster.ElectionListener;
 import com.data.datafusion.service.cluster.LeaderElection;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.redisson.api.RBoundedBlockingQueue;
 import org.redisson.api.RedissonClient;
@@ -177,6 +178,16 @@ public class RedisEventService implements IEventService, ElectionListener {
     @Override
     public JobStatusEvent takeJobStatusEvent() throws InterruptedException {
         return jobStatusQueue.take();
+    }
+
+    @Override
+    public JobStatusEvent pollJobStatusEvent(long timeout, TimeUnit unit) throws InterruptedException {
+        return jobStatusQueue.poll(timeout, unit);
+    }
+
+    @Override
+    public JobStatusRetryStore statusRetryStore() {
+        return JobStatusRetryStore.redis(redissonClient);
     }
 
     @Override

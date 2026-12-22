@@ -1,10 +1,14 @@
 package com.data.datafusion.service.jobevent;
 
 import com.data.datafusion.config.DeploymentProperties;
+import com.data.datafusion.config.SpringUtil;
 import com.data.datafusion.domain.Job;
+import java.nio.file.Path;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.springframework.core.env.Environment;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -85,6 +89,19 @@ public class StandaloneEventService implements IEventService {
     @Override
     public JobStatusEvent takeJobStatusEvent() throws InterruptedException {
         return jobStatusQueue.take();
+    }
+
+    @Override
+    public JobStatusEvent pollJobStatusEvent(long timeout, TimeUnit unit) throws InterruptedException {
+        return jobStatusQueue.poll(timeout, unit);
+    }
+
+    @Override
+    public JobStatusRetryStore statusRetryStore() {
+        Environment environment = SpringUtil.getEnvironment();
+        String directory = environment == null ? "./data/job-status-retry" :
+            environment.getProperty("development.scheduler.job-status-retry-dir", "./data/job-status-retry");
+        return JobStatusRetryStore.local(Path.of(directory));
     }
 
     @Override

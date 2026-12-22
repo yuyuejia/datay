@@ -11,16 +11,17 @@ public record JobStatusSnapshot(
     String execNode,
     Long startTime,
     Long endTime,
-    String jobMessage
+    String jobMessage,
+    String parentInstanceCode
 ) implements Serializable {
     public JobStatusSnapshot {
-        if (instanceCode == null || instanceCode.isBlank() || !isStatus(status)) {
+        if (eventId == null || eventId.isBlank() || instanceCode == null || instanceCode.isBlank() || !isStatus(status)) {
             throw new IllegalArgumentException("无效任务状态事件");
         }
-        if (TaskConstants.TASK_STATUS_RUNNING.equals(status) && startTime == null ||
-            isTerminal(status) && endTime == null ||
-            startTime != null && (startTime < 0 || endTime != null && endTime < startTime) ||
-            endTime != null && endTime < 0) {
+        if ((TaskConstants.TASK_STATUS_RUNNING.equals(status) && (startTime == null || endTime != null)) ||
+            (isTerminal(status) && endTime == null) ||
+            (startTime != null && (startTime < 0 || (endTime != null && endTime < startTime))) ||
+            (endTime != null && endTime < 0)) {
             throw new IllegalArgumentException("无效任务状态事件时间");
         }
     }

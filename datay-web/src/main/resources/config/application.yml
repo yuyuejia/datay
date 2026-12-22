@@ -332,6 +332,7 @@ development:
     # Quartz 触发线程数：同一时间点大量 Cron 任务到期时，并发拉起任务实例的能力。
     # 每次触发都会读写数据库，建议不超过数据库连接池（Hikari maximum-pool-size）容量。
     thread-count: ${DEVELOPMENT_SCHEDULER_THREAD_COUNT:10}
+    job-status-retry-dir: ${DEVELOPMENT_SCHEDULER_JOB_STATUS_RETRY_DIR:./data/job-status-retry}
   # Worker 任务执行并发配置（同时适用于 standalone 与 master/worker 部署）
   worker:
     # 单节点同时执行的任务数上限；超过后进入待执行队列排队。

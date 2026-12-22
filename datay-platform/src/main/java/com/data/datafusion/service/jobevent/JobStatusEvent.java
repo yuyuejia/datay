@@ -6,6 +6,8 @@ import java.io.Serializable;
 import java.util.UUID;
 
 public class JobStatusEvent implements Serializable {
+    // 保持旧版本 Java 序列化事件的兼容性。
+    private static final long serialVersionUID = -744989026758390500L;
 
     private String eventId;
     private JobInstance jobInstance;
@@ -53,12 +55,12 @@ public class JobStatusEvent implements Serializable {
         Long eventEnd = TaskConstants.TASK_STATUS_RUNNING.equals(eventStatus)
             ? null
             : endTime == null ? JobStatusSnapshot.parseTime(jobInstance.getEndTime()) : endTime;
-        if (eventId == null) {
+        if (eventId == null || eventId.isBlank()) {
             eventId = UUID.randomUUID().toString();
         }
         return new JobStatusSnapshot(
             eventId, jobInstance.getInstanceCode(), jobInstance.getTenantId(), eventStatus,
-            jobInstance.getExecNode(), eventStart, eventEnd, jobInstance.getJobMessage()
+            jobInstance.getExecNode(), eventStart, eventEnd, jobInstance.getJobMessage(), jobInstance.getParentInstanceCode()
         );
     }
 
