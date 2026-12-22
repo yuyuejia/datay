@@ -818,12 +818,11 @@ public class MysqlConverter implements TypeConverter {
         }
         // 目标 MySQL 8.4 启用 NO_ZERO_DATE/NO_ZERO_IN_DATE，而源库非严格模式下可能保存
         // 零日期/零日期时间。任务 JDBC URL 的 zeroDateTimeBehavior=CONVERT_TO_NULL 会将其
-        // 读取为 NULL，因此源端非空的 DATE/DATETIME/TIMESTAMP 列在目标端均需要允许 NULL
-        // （包括带 CURRENT_TIMESTAMP 等正常默认值的列，零日期仍可能由显式写入产生），
+        // 读取为 NULL，因此零日期默认值以及无非空默认值的非空时间列都需要在目标端允许 NULL，
         // 避免写入时触发 Column 'xxx' cannot be null。
-        boolean zeroDateDefault = isZeroDateTemporalType(typeUpper) && isZeroDateDefault(defaultClause);
-        boolean zeroDateCompatible = isZeroDateTemporalType(typeUpper) && !column.isNullable();
-        if (zeroDateDefault) {
+        boolean zeroDateCompatible = isTemporalType(typeUpper) &&
+            (isZeroDateDefault(defaultClause) || (!column.isNullable() && defaultClause == null));
+        if (zeroDateCompatible) {
             defaultClause = "NULL";
         }
         // 非空约束
@@ -1025,19 +1024,6 @@ public class MysqlConverter implements TypeConverter {
         return (
             upper.startsWith("DATE") ||
             upper.startsWith("TIME") ||
-            upper.startsWith("DATETIME") ||
-            upper.startsWith("TIMESTAMP")
-        );
-    }
-
-    /**
-     * 判断列类型是否可能出现源库零日期（DATE/DATETIME/TIMESTAMP）。
-     * TIME 的 00:00:00 是合法值，不在此范围内。
-     */
-    private static boolean isZeroDateTemporalType(String type) {
-        String upper = type == null ? "" : type.toUpperCase(Locale.ROOT);
-        return (
-            upper.startsWith("DATE") ||
             upper.startsWith("DATETIME") ||
             upper.startsWith("TIMESTAMP")
         );
