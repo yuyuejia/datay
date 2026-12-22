@@ -816,14 +816,17 @@ public class MysqlConverter implements TypeConverter {
         if (defaultClause == null) {
             defaultClause = formatDefaultValue(column);
         }
-        // 目标 MySQL 8.4 启用 NO_ZERO_DATE/NO_ZERO_IN_DATE，零日期默认值改为
-        // 可空 DEFAULT NULL，保证源库零日期数据以 NULL 写入时不违反非空约束。
-        boolean zeroDateDefault = isTemporalType(typeUpper) && isZeroDateDefault(defaultClause);
-        if (zeroDateDefault) {
+        // 目标 MySQL 8.4 启用 NO_ZERO_DATE/NO_ZERO_IN_DATE，而源库非严格模式下可能保存
+        // 零日期/零日期时间。任务 JDBC URL 的 zeroDateTimeBehavior=CONVERT_TO_NULL 会将其
+        // 读取为 NULL，因此零日期默认值以及无非空默认值的非空时间列都需要在目标端允许 NULL，
+        // 避免写入时触发 Column 'xxx' cannot be null。
+        boolean zeroDateCompatible = isTemporalType(typeUpper) &&
+            (isZeroDateDefault(defaultClause) || (!column.isNullable() && defaultClause == null));
+        if (zeroDateCompatible) {
             defaultClause = "NULL";
         }
         // 非空约束
-        if (!column.isNullable() && !zeroDateDefault) {
+        if (!column.isNullable() && !zeroDateCompatible) {
             sb.append(" NOT NULL");
         } else if ("TIMESTAMP".equals(typeUpper)) {
             // MySQL 在 explicit_defaults_for_timestamp=OFF 时，未显式声明 NULL 的
