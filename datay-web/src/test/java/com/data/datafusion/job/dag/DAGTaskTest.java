@@ -35,7 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-import org.springframework.core.env.Environment;
+import org.springframework.mock.env.MockEnvironment;
 
 class DAGTaskTest {
 
@@ -93,7 +93,7 @@ class DAGTaskTest {
         ) {
             IEventService eventService = mock(IEventService.class);
             eventFactory.when(EventServiceFactory::getEventService).thenReturn(eventService);
-            Environment environment = mock(Environment.class);
+            MockEnvironment environment = new MockEnvironment();
             springUtil.when(SpringUtil::getEnvironment).thenReturn(environment);
 
             AtomicReference<JobInstance> executedChild = new AtomicReference<>();
@@ -161,7 +161,7 @@ class DAGTaskTest {
         ) {
             IEventService eventService = mock(IEventService.class);
             eventFactory.when(EventServiceFactory::getEventService).thenReturn(eventService);
-            Environment environment = mock(Environment.class);
+            MockEnvironment environment = new MockEnvironment();
             springUtil.when(SpringUtil::getEnvironment).thenReturn(environment);
             JobInstanceService jobInstanceService = mock(JobInstanceService.class);
             springUtil.when(() -> SpringUtil.getBean(JobInstanceService.class)).thenReturn(jobInstanceService);

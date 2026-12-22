@@ -156,12 +156,13 @@ public class StartJobEventHandler implements Runnable {
 
                 if (cancelled) {
                     log.info("任务已成功停止: instanceCode={}", instanceCode);
-                    JobStatusEvent endJobEvent = new JobStatusEvent();
-                    endJobEvent.setStatus(TaskConstants.TASK_STATUS_INTERRUPTED);
-                    taskInfo.getJobInstance().setStatus(TaskConstants.TASK_STATUS_INTERRUPTED);
-                    endJobEvent.setJobInstance(taskInfo.getJobInstance());
-                    endJobEvent.setEndTime(System.currentTimeMillis());
-                    EventServiceFactory.getEventService().pushJobStatusEvent(endJobEvent);
+                    JobInstance instance = taskInfo.getJobInstance();
+                    instance.setStatus(TaskConstants.TASK_STATUS_INTERRUPTED);
+                    Long start = JobStatusSnapshot.parseTime(instance.getStartTime());
+                    long end = Math.max(System.currentTimeMillis(), start == null ? 0 : start);
+                    EventServiceFactory.getEventService().pushJobStatusEvent(
+                        JobStatusEvent.forStatus(instance, TaskConstants.TASK_STATUS_INTERRUPTED, start, end)
+                    );
                     runningTasks.remove(instanceCode);
                     return true;
                 } else {
@@ -175,14 +176,11 @@ public class StartJobEventHandler implements Runnable {
         }
         if (taskInfo == null) {
             log.warn("任务未找到: instanceCode={}", instanceCode);
-            JobStatusEvent endJobEvent = new JobStatusEvent();
-            endJobEvent.setStatus(TaskConstants.TASK_STATUS_INTERRUPTED);
             JobInstance instance = new JobInstance();
             instance.setInstanceCode(instanceCode);
-            instance.setStatus(TaskConstants.TASK_STATUS_INTERRUPTED);
-            endJobEvent.setJobInstance(instance);
-            endJobEvent.setEndTime(System.currentTimeMillis());
-            EventServiceFactory.getEventService().pushJobStatusEvent(endJobEvent);
+            EventServiceFactory.getEventService().pushJobStatusEvent(
+                JobStatusEvent.forStatus(instance, TaskConstants.TASK_STATUS_INTERRUPTED, null, System.currentTimeMillis())
+            );
         }
         return true;
     }
@@ -225,13 +223,13 @@ public class StartJobEventHandler implements Runnable {
                 );
 
                 // 执行任务前，变更任务为运行中状态
-                JobStatusEvent beforeEvent = new JobStatusEvent();
+                long startTime = System.currentTimeMillis();
                 event.getJobInstance().setStatus(TaskConstants.TASK_STATUS_RUNNING);
-                event.getJobInstance().setStartTime(String.valueOf(System.currentTimeMillis()));
-                beforeEvent.setJobInstance(event.getJobInstance());
-                beforeEvent.setStatus(TaskConstants.TASK_STATUS_RUNNING);
-                beforeEvent.setStartTime(System.currentTimeMillis());
-                EventServiceFactory.getEventService().pushJobStatusEvent(beforeEvent);
+                event.getJobInstance().setStartTime(String.valueOf(startTime));
+                event.getJobInstance().setEndTime(null);
+                EventServiceFactory.getEventService().pushJobStatusEvent(
+                    JobStatusEvent.forStatus(event.getJobInstance(), TaskConstants.TASK_STATUS_RUNNING, startTime, null)
+                );
 
                 //正式执行任务。重试/超时由 TaskExecutionSupport 统一处理，每次尝试创建独立执行器。
                 String status = TaskExecutionSupport.execute(
@@ -255,13 +253,12 @@ public class StartJobEventHandler implements Runnable {
                 }
 
                 // 任务执行后，变更任务为完成状态
-                JobStatusEvent afterEvent = new JobStatusEvent();
+                long endTime = Math.max(System.currentTimeMillis(), startTime);
                 event.getJobInstance().setStatus(status);
-                event.getJobInstance().setEndTime(String.valueOf(System.currentTimeMillis()));
-                afterEvent.setStatus(status);
-                afterEvent.setJobInstance(event.getJobInstance());
-                afterEvent.setEndTime(System.currentTimeMillis());
-                EventServiceFactory.getEventService().pushJobStatusEvent(afterEvent);
+                event.getJobInstance().setEndTime(String.valueOf(endTime));
+                EventServiceFactory.getEventService().pushJobStatusEvent(
+                    JobStatusEvent.forStatus(event.getJobInstance(), status, startTime, endTime)
+                );
 
                 // 标记任务完成
                 if (taskInfo != null) {

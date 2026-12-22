@@ -20,6 +20,7 @@ import com.data.datafusion.service.dto.JobExecutionLoadDTO;
 import com.data.datafusion.service.dto.JobInstanceDTO;
 import com.data.datafusion.service.jobevent.EventServiceFactory;
 import com.data.datafusion.service.jobevent.JobStatusEvent;
+import com.data.datafusion.service.jobevent.JobStatusSnapshot;
 import com.data.datafusion.service.mapper.JobInstanceMapper;
 import jakarta.persistence.criteria.Predicate;
 import java.time.ZoneId;
@@ -32,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -40,6 +42,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -114,6 +117,62 @@ public class JobInstanceService {
         return jobInstanceMapper.toDto(jobInstance);
     }
 
+    /**
+     * 每次状态回写独立提交。返回 null 表示事件已过期、重复或最终状态已确定。
+     */
+    @SkipTenantFilter
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public JobInstance applyJobStatus(JobStatusSnapshot event) {
+        JobInstance current = jobInstanceRepository.findByInstanceCode(event.instanceCode())
+            .orElseThrow(() -> new IllegalArgumentException("任务实例不存在: " + event.instanceCode()));
+        if (StringUtils.hasText(event.tenantId()) && !event.tenantId().equals(current.getTenantId())) {
+            throw new IllegalArgumentException("任务状态事件租户不匹配: " + event.instanceCode());
+        }
+
+        Long previousStart = JobStatusSnapshot.parseTime(current.getStartTime());
+        Long previousEnd = JobStatusSnapshot.parseTime(current.getEndTime());
+        Long incomingStart = event.startTime();
+        Long incomingEnd = event.endTime();
+        boolean running = TaskConstants.TASK_STATUS_RUNNING.equals(event.status());
+        boolean newDagAttempt = StringUtils.hasText(current.getParentInstanceCode()) &&
+            incomingStart != null &&
+            (previousStart == null || incomingStart > previousStart) &&
+            (previousEnd == null || incomingStart > previousEnd);
+
+        if (JobStatusSnapshot.isTerminal(current.getStatus()) && !newDagAttempt) {
+            return null;
+        }
+        if (previousStart != null && ((incomingStart != null && incomingStart < previousStart) ||
+            (incomingEnd != null && incomingEnd < previousStart))) {
+            return null;
+        }
+        if (running && TaskConstants.TASK_STATUS_RUNNING.equals(current.getStatus()) &&
+            Objects.equals(previousStart, incomingStart)) {
+            return null;
+        }
+
+        String start = incomingStart == null ? current.getStartTime() : incomingStart.toString();
+        String end = incomingEnd == null ? null : incomingEnd.toString();
+        String node = StringUtils.hasText(event.execNode()) ? event.execNode() : current.getExecNode();
+        String message = StringUtils.hasText(event.jobMessage()) ? event.jobMessage() : newDagAttempt ? null : current.getJobMessage();
+
+        int updated = jobInstanceRepository.updateStatusIfCurrent(
+            current.getId(), Objects.toString(current.getTenantId(), "~"),
+            Objects.toString(current.getStatus(), "~"),
+            Objects.toString(current.getStartTime(), "~"),
+            Objects.toString(current.getEndTime(), "~"),
+            event.status(), start, end, node, message
+        );
+        if (updated == 0) {
+            throw new OptimisticLockingFailureException("任务实例状态已变化: " + event.instanceCode());
+        }
+        current.setStatus(event.status());
+        current.setStartTime(start);
+        current.setEndTime(end);
+        current.setExecNode(node);
+        current.setJobMessage(message);
+        return current;
+    }
     public JobInstance save(JobInstance jobInstance) {
         normalizeScheduling(jobInstance);
         jobInstance = jobInstanceRepository.save(jobInstance);

@@ -1,6 +1,8 @@
 package com.data.datafusion.job;
 
 import com.data.datafusion.domain.JobInstance;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -36,7 +38,16 @@ public final class TaskExecutionSupport {
      */
     static long retryIntervalMillis = DEFAULT_RETRY_INTERVAL_MILLIS;
 
+    // 每次顶层执行持有一个时间上下文，DAG 整体重试复用该上下文。
+    private static final ThreadLocal<Map<String, Long>> STATUS_TIMES = new ThreadLocal<>();
+
     private TaskExecutionSupport() {}
+
+    public static long nextStatusTime(String instanceCode) {
+        long now = System.currentTimeMillis();
+        Map<String, Long> times = STATUS_TIMES.get();
+        return times == null ? now : times.compute(instanceCode, (key, previous) -> previous == null ? now : Math.max(now, previous + 1));
+    }
 
     /**
      * 按任务实例上的重试/超时配置执行任务。
@@ -48,6 +59,25 @@ public final class TaskExecutionSupport {
      * @return 最终任务状态
      */
     public static String execute(
+        JobInstance jobInstance,
+        Supplier<ITask> taskFactory,
+        Consumer<ITask> onTaskCreated,
+        BooleanSupplier stopRequested
+    ) {
+        Map<String, Long> previous = STATUS_TIMES.get();
+        if (previous == null) {
+            STATUS_TIMES.set(new HashMap<>());
+        }
+        try {
+            return executeWithRetries(jobInstance, taskFactory, onTaskCreated, stopRequested);
+        } finally {
+            if (previous == null) {
+                STATUS_TIMES.remove();
+            }
+        }
+    }
+
+    private static String executeWithRetries(
         JobInstance jobInstance,
         Supplier<ITask> taskFactory,
         Consumer<ITask> onTaskCreated,

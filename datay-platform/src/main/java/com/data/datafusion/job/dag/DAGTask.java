@@ -9,8 +9,10 @@ import com.data.datafusion.job.AbstractTask;
 import com.data.datafusion.job.ITask;
 import com.data.datafusion.job.TaskConstants;
 import com.data.datafusion.job.TaskFactory;
+import com.data.datafusion.job.TaskExecutionSupport;
 import com.data.datafusion.service.jobevent.EventServiceFactory;
 import com.data.datafusion.service.jobevent.JobStatusEvent;
+import com.data.datafusion.service.jobevent.JobStatusSnapshot;
 import com.google.common.collect.Queues;
 import com.google.common.graph.GraphBuilder;
 import com.google.common.graph.MutableGraph;
@@ -53,14 +55,14 @@ public class DAGTask extends AbstractTask {
                     jobInstance.setStatusStorageConfig(getJobInstance().getStatusStorageConfig());
                 }
                 // 执行任务前，变更任务为运行中状态
-                JobStatusEvent beforeEvent = new JobStatusEvent();
+                long startTime = TaskExecutionSupport.nextStatusTime(jobInstance.getInstanceCode());
                 jobInstance.setExecNode(EXECNODE);
                 jobInstance.setStatus(TaskConstants.TASK_STATUS_RUNNING);
-                jobInstance.setStartTime(String.valueOf(System.currentTimeMillis()));
-                beforeEvent.setJobInstance(jobInstance);
-                beforeEvent.setStatus(TaskConstants.TASK_STATUS_RUNNING);
-                beforeEvent.setStartTime(System.currentTimeMillis());
-                EventServiceFactory.getEventService().pushJobStatusEvent(beforeEvent);
+                jobInstance.setStartTime(String.valueOf(startTime));
+                jobInstance.setEndTime(null);
+                EventServiceFactory.getEventService().pushJobStatusEvent(
+                    JobStatusEvent.forStatus(jobInstance, TaskConstants.TASK_STATUS_RUNNING, startTime, null)
+                );
 
                 ITask task = TaskFactory.getTaskProcessor(jobInstance);
                 currentTask = task;
@@ -85,13 +87,12 @@ public class DAGTask extends AbstractTask {
                 }
 
                 // 任务执行后，变更任务为完成状态
-                JobStatusEvent afterEvent = new JobStatusEvent();
+                long endTime = Math.max(startTime, TaskExecutionSupport.nextStatusTime(jobInstance.getInstanceCode()));
                 jobInstance.setStatus(result);
-                jobInstance.setEndTime(String.valueOf(System.currentTimeMillis()));
-                afterEvent.setStatus(result);
-                afterEvent.setJobInstance(jobInstance);
-                afterEvent.setEndTime(System.currentTimeMillis());
-                EventServiceFactory.getEventService().pushJobStatusEvent(afterEvent);
+                jobInstance.setEndTime(String.valueOf(endTime));
+                EventServiceFactory.getEventService().pushJobStatusEvent(
+                    JobStatusEvent.forStatus(jobInstance, result, startTime, endTime)
+                );
                 currentChildFinished = true;
                 if (TaskConstants.TASK_STATUS_INTERRUPTED.equals(result) && cancelled.get()) {
                     throw new InterruptedException("DAG task was cancelled");
@@ -169,13 +170,12 @@ public class DAGTask extends AbstractTask {
             return;
         }
         jobInstance.setStatus(TaskConstants.TASK_STATUS_INTERRUPTED);
-        jobInstance.setEndTime(String.valueOf(System.currentTimeMillis()));
-
-        JobStatusEvent interruptedEvent = new JobStatusEvent();
-        interruptedEvent.setJobInstance(jobInstance);
-        interruptedEvent.setStatus(TaskConstants.TASK_STATUS_INTERRUPTED);
-        interruptedEvent.setEndTime(System.currentTimeMillis());
-        EventServiceFactory.getEventService().pushJobStatusEvent(interruptedEvent);
+        Long startTime = JobStatusSnapshot.parseTime(jobInstance.getStartTime());
+        long endTime = Math.max(startTime == null ? 0 : startTime, TaskExecutionSupport.nextStatusTime(jobInstance.getInstanceCode()));
+        jobInstance.setEndTime(String.valueOf(endTime));
+        EventServiceFactory.getEventService().pushJobStatusEvent(
+            JobStatusEvent.forStatus(jobInstance, TaskConstants.TASK_STATUS_INTERRUPTED, startTime, endTime)
+        );
 
         if (TaskConstants.TASK_TYPE_DAG.equalsIgnoreCase(jobInstance.getType())) {
             interruptNestedInstances(jobInstance, visited);

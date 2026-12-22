@@ -27,6 +27,34 @@ public interface JobInstanceRepository extends JpaRepository<JobInstance, String
     @SkipTenantFilter
     Optional<JobInstance> findByInstanceCode(String instanceCode);
 
+    /**
+     * 利用现有状态和时间字段进行条件更新，避免旧事件覆盖并发写入的新状态。
+     */
+    @SkipTenantFilter
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        update JobInstance i
+           set i.status = :status, i.startTime = :startTime, i.endTime = :endTime,
+               i.execNode = :execNode, i.jobMessage = :jobMessage
+         where i.id = :id
+           and coalesce(i.tenantId, '~') = :tenantId
+           and coalesce(i.status, '~') = :previousStatus
+           and coalesce(i.startTime, '~') = :previousStart
+           and coalesce(i.endTime, '~') = :previousEnd
+        """)
+    int updateStatusIfCurrent(
+        @Param("id") String id,
+        @Param("tenantId") String tenantId,
+        @Param("previousStatus") String previousStatus,
+        @Param("previousStart") String previousStart,
+        @Param("previousEnd") String previousEnd,
+        @Param("status") String status,
+        @Param("startTime") String startTime,
+        @Param("endTime") String endTime,
+        @Param("execNode") String execNode,
+        @Param("jobMessage") String jobMessage
+    );
+
     @SkipTenantFilter
     List<JobInstance> findByStatus(String status);
 

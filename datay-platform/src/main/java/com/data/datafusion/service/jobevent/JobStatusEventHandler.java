@@ -49,28 +49,13 @@ public class JobStatusEventHandler implements Runnable {
     }
 
     void processEvent(JobStatusEvent event) {
+        processSnapshot(event.snapshot());
+    }
+
+    void processSnapshot(JobStatusSnapshot snapshot) {
         JobInstanceService jobInstanceService = SpringUtils.getBean(JobInstanceService.class);
-        //            jobInstanceService.save(event.getJobInstance());
-        //重新从数据库获取最新的JobInstance，避免使用过时的对象
-        JobInstance latestJobInstance = jobInstanceService.findOneJobInstanceByInstanceCode(event.getJobInstance().getInstanceCode());
+        JobInstance latestJobInstance = jobInstanceService.applyJobStatus(snapshot);
         if (latestJobInstance != null) {
-            if (TaskConstants.TASK_STATUS_INTERRUPTED.equals(event.getStatus())) {
-                latestJobInstance.setStatus(event.getStatus());
-                latestJobInstance.setEndTime(String.valueOf(event.getEndTime()));
-            } else {
-                latestJobInstance.setExecNode(event.getJobInstance().getExecNode());
-                // 事件中的 JobInstance 会被执行线程复用并继续修改，状态必须以事件快照为准，
-                // 否则 RUNNING 事件可能被读成 FAILED，导致告警重复累计。
-                String eventStatus = event.getStatus() == null ? event.getJobInstance().getStatus() : event.getStatus();
-                latestJobInstance.setStatus(eventStatus);
-                latestJobInstance.setStartTime(event.getJobInstance().getStartTime());
-                latestJobInstance.setEndTime(event.getJobInstance().getEndTime());
-            }
-            // 失败日志由执行节点写入事件，需要同步落库，供告警内容使用。
-            if (event.getJobInstance().getJobMessage() != null && !event.getJobInstance().getJobMessage().isBlank()) {
-                latestJobInstance.setJobMessage(event.getJobInstance().getJobMessage());
-            }
-            jobInstanceService.save(latestJobInstance);
             if (TaskConstants.TASK_TYPE_DATASET.equalsIgnoreCase(latestJobInstance.getType())) {
                 try {
                     SpringUtils.getBean(DatasetPersistenceService.class).updateFromJobInstance(latestJobInstance);
@@ -112,10 +97,9 @@ public class JobStatusEventHandler implements Runnable {
         }
 
         log.info(
-            "######TaskStatusEvent: Code:{},Type:{},status:{}",
-            event.getJobInstance().getJobCode(),
-            event.getJobInstance().getType(),
-            event.getStatus()
+            "######TaskStatusEvent: instanceCode={},status={}",
+            snapshot.instanceCode(),
+            snapshot.status()
         );
     }
 
