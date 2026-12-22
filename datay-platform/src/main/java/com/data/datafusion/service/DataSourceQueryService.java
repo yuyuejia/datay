@@ -42,6 +42,7 @@ public class DataSourceQueryService {
     public static DatasourceInfo toDatasourceInfo(DataSourceDTO dto) {
         DatasourceInfo info = new DatasourceInfo();
         info.setType(dto.getType());
+        info.setVersion(dto.getVersion());
         info.setUrl(dto.getUrl());
         info.setUsername(dto.getUsername());
         info.setPassword(dto.getPassword());

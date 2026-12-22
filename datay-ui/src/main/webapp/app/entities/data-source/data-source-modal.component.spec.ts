@@ -42,4 +42,26 @@ describe('DataSourceModal Component', () => {
 
     expect(comp.dataSource.url).toEqual('jdbc:duckdb:./data/ecommerce_e2e_dw.duckdb');
   });
+
+  it('Should default InfluxDB to the latest version when selecting the type', () => {
+    const wrapper = shallowMount(DataSourceModal, {
+      props: { show: false },
+      global: {
+        stubs: {
+          'font-awesome-icon': true,
+          'app-modal': true,
+        },
+        provide: {
+          alertService,
+          dataSourceService: () => dataSourceServiceStub,
+        },
+      },
+    });
+    const comp = wrapper.vm;
+
+    comp.selectDbType(findDbType('INFLUXDB')!);
+
+    expect(comp.dataSource.version).toEqual('3.x');
+    expect(comp.selectedDbType?.showVersionSelector).toBe(true);
+  });
 });

@@ -50,16 +50,21 @@ import javax.net.ssl.X509TrustManager;
  *   <li>InfluxDB 2.x：{@code POST /api/v2/query}（Flux，返回注解式 CSV），
  *       Bucket 通过 Buckets API 读取，measurement/tag/field 通过
  *       {@code influxdata/influxdb/schema} 包读取；</li>
+ *   <li>InfluxDB 3.x：{@code POST /api/v3/query_sql}（SQL，默认）或
+ *       {@code POST /api/v3/query_influxql}（InfluxQL），写入走 {@code POST /api/v3/write_lp}；
+ *       数据库通过 {@code GET /api/v3/configure/database} 读取，表/列通过
+ *       {@code information_schema.tables/columns}（{@code iox} schema）读取；</li>
  *   <li>连通性：{@code GET /ping}（失败时回退 {@code GET /health}）。</li>
  * </ul>
  *
  * <p>连接参数：{@code url} 直接填写 {@code http(s)://host:port}（推荐），也兼容
- * {@code influxdb://host:port} 或仅 {@code host:port}。Bucket（2.x）/ Database（1.x）取自数据源 Schema。
+ * {@code influxdb://host:port} 或仅 {@code host:port}。Bucket（2.x）/ Database（1.x、3.x）取自数据源 Schema。
  * 可选 {@code extraParams}：
  * <ul>
- *   <li>{@code influx.org}：2.x 组织名；{@code influx.token}：2.x API Token；
+ *   <li>{@code influx.org}：2.x 组织名；{@code influx.token}：2.x/3.x API Token（3.x 使用 Bearer 认证）；
  *       配置了 Org 或 Token 即视为 2.x（Flux），否则视为 1.x（InfluxQL，使用用户名/密码）；</li>
- *   <li>{@code influx.version}：可显式指定 {@code 1} / {@code 2} 覆盖上述推断；</li>
+ *   <li>{@code influx.version}：可显式指定 {@code 1} / {@code 2} / {@code 3} 覆盖上述推断（数据源版本字段优先）；</li>
+ *   <li>{@code influx.query_language}：3.x 查询语言，{@code sql}（默认）或 {@code influxql}；</li>
  *   <li>{@code influx.scheme}：URL 未带协议时的默认协议，默认 {@code http}；</li>
  *   <li>{@code influx.bucket} / {@code influx.database}：覆盖默认 Bucket / Database（缺省回退 Schema）；</li>
  *   <li>{@code influx.timeout_seconds}：请求超时秒数，默认 30。</li>
@@ -73,9 +78,11 @@ public class InfluxDbConnection implements DataSourceConnection {
     private static final int DEFAULT_TIMEOUT_SECONDS = 30;
     private static final String VERSION_1 = "1";
     private static final String VERSION_2 = "2";
+    private static final String VERSION_3 = "3";
 
     private final String baseUrl;
     private final String version;
+    private final String queryLanguage;
     private final String org;
     private final String token;
     private final String defaultBucket;
@@ -91,7 +98,8 @@ public class InfluxDbConnection implements DataSourceConnection {
         this.baseUrl = resolveBaseUrl(info, extra);
         this.org = trimToNull(extra.get("influx.org"));
         this.token = trimToNull(extra.get("influx.token"));
-        this.version = resolveVersion(extra.get("influx.version"), this.org, this.token);
+        this.version = resolveVersion(info.getVersion(), extra.get("influx.version"), this.org, this.token);
+        this.queryLanguage = trimToNull(extra.get("influx.query_language"));
         this.username = info.getUsername();
         this.password = info.getPassword();
         String schema = trimToNull(info.getDbschema());
@@ -103,7 +111,7 @@ public class InfluxDbConnection implements DataSourceConnection {
         this.httpClient = buildInsecureHttpClient(timeout);
     }
 
-    /** 连接使用的 InfluxDB 版本（{@code "1"} 或 {@code "2"}）。 */
+    /** 连接使用的 InfluxDB 版本（{@code "1"}、{@code "2"} 或 {@code "3"}）。 */
     public String getVersion() {
         return version;
     }
@@ -114,6 +122,12 @@ public class InfluxDbConnection implements DataSourceConnection {
     public QueryResult executeQuery(String statement, List<Object> params, int maxRows) throws Exception {
         if (statement == null || statement.trim().isEmpty()) {
             throw new IllegalArgumentException("查询语句不能为空");
+        }
+        if (VERSION_3.equals(version)) {
+            if (useInfluxQlV3(statement)) {
+                return queryInfluxQlV3(statement, maxRows);
+            }
+            return querySqlV3(statement, maxRows);
         }
         if (VERSION_1.equals(version)) {
             return queryInfluxQl(statement, maxRows);
@@ -198,7 +212,9 @@ public class InfluxDbConnection implements DataSourceConnection {
         }
 
         String path;
-        if (VERSION_2.equals(version)) {
+        if (VERSION_3.equals(version)) {
+            path = "/api/v3/write_lp?db=" + encode(target) + "&precision=nanosecond";
+        } else if (VERSION_2.equals(version)) {
             path = "/api/v2/write?org=" + encode(org) + "&bucket=" + encode(target) + "&precision=ns";
         } else {
             path = "/write?db=" + encode(target) + "&precision=ns";
@@ -213,13 +229,29 @@ public class InfluxDbConnection implements DataSourceConnection {
     /**
      * 删除指定 measurement 的全部数据（用于 overwrite 写入模式）。
      *
-     * <p>2.x 走 {@code /api/v2/delete}；1.x 走 {@code DROP MEASUREMENT}。
+     * <p>2.x 走 {@code /api/v2/delete}；1.x 走 {@code DROP MEASUREMENT}；
+     * 3.x Core 不支持按行删除，通过 {@code DELETE /api/v3/configure/table} 删除同名表，
+     * 下次写入时会按行协议自动重建表结构。
      */
     public void deleteMeasurement(String bucket, String measurement) throws Exception {
         if (measurement == null || measurement.trim().isEmpty()) {
             throw new IllegalArgumentException("InfluxDB 删除需要指定 measurement（目标表）");
         }
         String name = measurement.trim();
+        if (VERSION_3.equals(version)) {
+            String target = resolveV3Database(bucket);
+            if (target == null) {
+                throw new IllegalArgumentException("InfluxDB 3.x 删除需要指定数据库");
+            }
+            request(
+                "DELETE",
+                "/api/v3/configure/table?db=" + encode(target) + "&table=" + encode(name),
+                null,
+                null,
+                null
+            );
+            return;
+        }
         String target = coalesce(trimToNull(bucket), VERSION_2.equals(version) ? defaultBucket : defaultDatabase);
         if (VERSION_1.equals(version)) {
             queryInfluxQl("DROP MEASUREMENT " + influxQlIdentifier(name), 0, target);
@@ -409,6 +441,9 @@ public class InfluxDbConnection implements DataSourceConnection {
 
     @Override
     public List<String> getSchemas() throws Exception {
+        if (VERSION_3.equals(version)) {
+            return listDatabasesV3();
+        }
         if (VERSION_2.equals(version)) {
             return listBuckets();
         }
@@ -426,7 +461,22 @@ public class InfluxDbConnection implements DataSourceConnection {
     public List<TableMeta> getTables(String schema, Integer limit, String search) throws Exception {
         String namespace = VERSION_2.equals(version) ? coalesce(trimToNull(schema), defaultBucket) : coalesce(trimToNull(schema), defaultDatabase);
         List<String> names;
-        if (VERSION_2.equals(version)) {
+        if (VERSION_3.equals(version)) {
+            if (namespace == null) {
+                return List.of();
+            }
+            QueryResult result = querySqlV3(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'iox' ORDER BY table_name",
+                namespace
+            );
+            names = new ArrayList<>();
+            for (Map<String, Object> row : result.getRows()) {
+                Object name = rowValue(row, "table_name");
+                if (name != null && !String.valueOf(name).isBlank()) {
+                    names.add(String.valueOf(name));
+                }
+            }
+        } else if (VERSION_2.equals(version)) {
             if (namespace == null) {
                 return List.of();
             }
@@ -466,6 +516,30 @@ public class InfluxDbConnection implements DataSourceConnection {
 
     @Override
     public TableMeta getTableMeta(String schema, String table) throws Exception {
+        if (VERSION_3.equals(version)) {
+            String database = resolveV3Database(schema);
+            if (database == null) {
+                throw new IllegalArgumentException("未指定数据库：请在数据源中配置默认Schema，或在请求中提供 schema");
+            }
+            String sql =
+                "SELECT column_name, data_type FROM information_schema.columns " +
+                "WHERE table_schema = 'iox' AND table_name = " +
+                sqlString(table) +
+                " ORDER BY ordinal_position";
+            QueryResult result = querySqlV3(sql, database);
+            List<ColumnMeta> columns = new ArrayList<>();
+            for (Map<String, Object> row : result.getRows()) {
+                Object columnName = rowValue(row, "column_name");
+                if (columnName == null || String.valueOf(columnName).isBlank()) {
+                    continue;
+                }
+                columns.add(new ColumnMeta(String.valueOf(columnName), mapV3ColumnType(rowValue(row, "data_type"))));
+            }
+            TableMeta tableMeta = new TableMeta(table, columns);
+            tableMeta.setSchema(database);
+            tableMeta.setDbType(InfluxDbDataSourceProvider.TYPE);
+            return tableMeta;
+        }
         if (VERSION_2.equals(version)) {
             String bucket = coalesce(trimToNull(schema), defaultBucket);
             if (bucket == null) {
@@ -568,6 +642,50 @@ public class InfluxDbConnection implements DataSourceConnection {
         return parseFluxCsv(response, maxRows);
     }
 
+    private QueryResult querySqlV3(String statement, int maxRows) throws Exception {
+        return queryV3("/api/v3/query_sql", statement, maxRows, defaultDatabase);
+    }
+
+    private QueryResult querySqlV3(String statement, String database) throws Exception {
+        return queryV3("/api/v3/query_sql", statement, 0, database);
+    }
+
+    private QueryResult queryInfluxQlV3(String statement, int maxRows) throws Exception {
+        return queryV3("/api/v3/query_influxql", statement, maxRows, defaultDatabase);
+    }
+
+    private QueryResult queryV3(String endpoint, String statement, int maxRows, String database) throws Exception {
+        String db = coalesce(trimToNull(database), defaultDatabase);
+        if (db == null) {
+            throw new IllegalArgumentException("InfluxDB 3.x 需要指定数据库：请在数据源中配置默认Schema或 influx.database");
+        }
+        JSONObject payload = new JSONObject();
+        payload.set("db", db);
+        payload.set("q", statement);
+        payload.set("format", "json");
+        String response = request("POST", endpoint, payload.toString(), "application/json", "application/json");
+        return parseV3Json(response, maxRows);
+    }
+
+    /** 3.x 默认 SQL；InfluxQL 可通过 influx.query_language 指定或按语句前缀识别。 */
+    private boolean useInfluxQlV3(String statement) {
+        if (queryLanguage != null) {
+            return "influxql".equalsIgnoreCase(queryLanguage);
+        }
+        String trimmed = statement.trim().toLowerCase();
+        return (
+            trimmed.startsWith("show ") ||
+            trimmed.startsWith("drop ") ||
+            trimmed.startsWith("explain ") ||
+            trimmed.contains("::field") ||
+            trimmed.contains("::tag")
+        );
+    }
+
+    private String resolveV3Database(String schema) {
+        return coalesce(trimToNull(schema), defaultDatabase);
+    }
+
     /**
      * 读取 Flux 查询结果中 {@code _value} 列的值列表（用于 schema 包等返回单列的结果）。
      */
@@ -600,6 +718,45 @@ public class InfluxDbConnection implements DataSourceConnection {
                 if (name != null && !name.isBlank()) {
                     names.add(name);
                 }
+            }
+        }
+        return names;
+    }
+
+    private List<String> listDatabasesV3() throws Exception {
+        String response = request("GET", "/api/v3/configure/database?format=json", null, null, "application/json");
+        List<String> names = new ArrayList<>();
+        if (response == null || response.isBlank()) {
+            return names;
+        }
+        Object parsed = JSONUtil.parse(response);
+        JSONArray array = null;
+        if (parsed instanceof JSONArray jsonArray) {
+            array = jsonArray;
+        } else if (parsed instanceof JSONObject object) {
+            array = object.getJSONArray("databases");
+            if (array == null) {
+                array = object.getJSONArray("data");
+            }
+        }
+        if (array == null) {
+            return names;
+        }
+        for (int i = 0; i < array.size(); i++) {
+            Object item = array.get(i);
+            String name = null;
+            if (item instanceof JSONObject object) {
+                name = firstNonBlank(
+                    object.getStr("iox::database"),
+                    object.getStr("database"),
+                    object.getStr("db"),
+                    object.getStr("name")
+                );
+            } else if (item != null) {
+                name = String.valueOf(item);
+            }
+            if (name != null && !name.isBlank() && !names.contains(name)) {
+                names.add(name);
             }
         }
         return names;
@@ -707,6 +864,52 @@ public class InfluxDbConnection implements DataSourceConnection {
         return new QueryResult(columns, rows, rows.size());
     }
 
+    /**
+     * 解析 InfluxDB 3.x 查询结果（JSON 对象数组）。JSON 会省略 null 字段，
+     * 因此列取所有行 key 的有序并集，并给缺失的单元格补 null。
+     */
+    private static QueryResult parseV3Json(String response, int maxRows) throws IOException {
+        List<String> columns = new ArrayList<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (response == null || response.isBlank()) {
+            return new QueryResult(columns, rows, 0);
+        }
+        JSONArray array;
+        try {
+            array = JSONUtil.parseArray(response);
+        } catch (Exception e) {
+            throw new IOException("InfluxDB 3.x 查询结果解析失败: " + response, e);
+        }
+        if (array == null) {
+            return new QueryResult(columns, rows, 0);
+        }
+        for (int i = 0; i < array.size(); i++) {
+            if (maxRows > 0 && rows.size() >= maxRows) {
+                break;
+            }
+            JSONObject object = array.getJSONObject(i);
+            if (object == null) {
+                continue;
+            }
+            for (String key : object.keySet()) {
+                if (!columns.contains(key)) {
+                    columns.add(key);
+                }
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> entry : object.entrySet()) {
+                row.put(entry.getKey(), normalizeJsonValue(entry.getValue()));
+            }
+            rows.add(row);
+        }
+        for (Map<String, Object> row : rows) {
+            for (String column : columns) {
+                row.putIfAbsent(column, null);
+            }
+        }
+        return new QueryResult(columns, rows, rows.size());
+    }
+
     private static List<String> parseCsvLine(String line) {
         List<String> fields = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -767,7 +970,11 @@ public class InfluxDbConnection implements DataSourceConnection {
     }
 
     private String resolveAuthorization() {
-        if (token != null) {
+        if (VERSION_3.equals(version)) {
+            if (token != null) {
+                return "Bearer " + token;
+            }
+        } else if (token != null) {
             return "Token " + token;
         }
         if (username != null && !username.isBlank()) {
@@ -816,6 +1023,65 @@ public class InfluxDbConnection implements DataSourceConnection {
         }
     }
 
+    private static String mapV3ColumnType(Object dataType) {
+        if (dataType == null) {
+            return AllDataType.STRING.getName();
+        }
+        String type = String.valueOf(dataType).trim().toLowerCase();
+        // InfluxDB 3 的 tag 列在 information_schema 中为 Dictionary(Int32, Utf8)
+        // 等字典编码类型，必须先拆出值类型，避免其中的 Int32 被误判为 BIGINT。
+        int dictOpen = type.indexOf("dictionary(");
+        if (dictOpen >= 0) {
+            int dictClose = type.lastIndexOf(')');
+            String inner = type.substring(dictOpen + "dictionary(".length(), dictClose > dictOpen ? dictClose : type.length());
+            int separator = inner.lastIndexOf(',');
+            type = (separator >= 0 ? inner.substring(separator + 1) : inner).trim();
+        }
+        if (type.contains("timestamp") || type.contains("date")) {
+            return AllDataType.TIMESTAMP.getName();
+        }
+        if (type.contains("float") || type.contains("double") || type.contains("decimal") || type.contains("numeric")) {
+            return AllDataType.DOUBLE.getName();
+        }
+        if (type.contains("int")) {
+            return AllDataType.BIGINT.getName();
+        }
+        if (type.contains("bool")) {
+            return AllDataType.BOOLEAN.getName();
+        }
+        return AllDataType.STRING.getName();
+    }
+
+    /** 生成 SQL 单引号字符串字面量。 */
+    private static String sqlString(String value) {
+        return "'" + value.replace("'", "''") + "'";
+    }
+
+    /** 读取查询结果行中的列值，兼容大小写不一致的列名。 */
+    private static Object rowValue(Map<String, Object> row, String column) {
+        if (row == null || column == null) {
+            return null;
+        }
+        if (row.containsKey(column)) {
+            return row.get(column);
+        }
+        for (Map.Entry<String, Object> entry : row.entrySet()) {
+            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(column)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     private static Object normalizeJsonValue(Object value) {
         if (value == null) {
             return null;
@@ -849,12 +1115,33 @@ public class InfluxDbConnection implements DataSourceConnection {
         return base.replaceAll("/+$", "");
     }
 
-    private static String resolveVersion(String value, String org, String token) {
-        if (value != null && !value.trim().isEmpty()) {
-            return value.trim().startsWith("1") ? VERSION_1 : VERSION_2;
+    private static String resolveVersion(String datasourceVersion, String extraVersion, String org, String token) {
+        String explicit = normalizeVersion(datasourceVersion);
+        if (explicit == null) {
+            explicit = normalizeVersion(extraVersion);
+        }
+        if (explicit != null) {
+            return explicit;
         }
         // 未显式指定版本时按凭据推断：配置了 Org/Token 视为 2.x（Flux），否则视为 1.x（InfluxQL）
         return (org != null || token != null) ? VERSION_2 : VERSION_1;
+    }
+
+    private static String normalizeVersion(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim().toLowerCase();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.startsWith("1")) {
+            return VERSION_1;
+        }
+        if (trimmed.startsWith("3")) {
+            return VERSION_3;
+        }
+        return VERSION_2;
     }
 
     /** 生成 Flux 字符串字面量（双引号包裹并转义内部双引号与反斜杠）。 */

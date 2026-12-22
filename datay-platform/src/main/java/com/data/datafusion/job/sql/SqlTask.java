@@ -62,6 +62,7 @@ public class SqlTask extends AbstractTask {
 
         DatasourceInfo datasourceInfo = new DatasourceInfo();
         datasourceInfo.setType(connectionConfig.getString("type"));
+        datasourceInfo.setVersion(connectionConfig.getString("version"));
         datasourceInfo.setUrl(connectionConfig.getString("url"));
         datasourceInfo.setHostname(connectionConfig.getString("hostname"));
         datasourceInfo.setPort(connectionConfig.getString("port"));

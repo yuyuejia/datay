@@ -16,8 +16,11 @@ import java.util.List;
  * <ul>
  *   <li>InfluxDB 1.x：查询走 InfluxQL（{@code POST /query}），认证支持用户名/密码；</li>
  *   <li>InfluxDB 2.x：查询走 Flux（{@code POST /api/v2/query}），认证使用 API Token；</li>
+ *   <li>InfluxDB 3.x：查询走 SQL（{@code POST /api/v3/query_sql}）或 InfluxQL
+ *       （{@code POST /api/v3/query_influxql}），写入走 {@code POST /api/v3/write_lp}，认证使用 Bearer Token；</li>
  *   <li>元数据：1.x 通过 {@code SHOW DATABASES/MEASUREMENTS/FIELD KEYS}，2.x 通过 Buckets API 与
- *       {@code influxdata/influxdb/schema} 包。</li>
+ *       {@code influxdata/influxdb/schema} 包，3.x 通过 {@code /api/v3/configure/database} 与
+ *       {@code information_schema}。</li>
  * </ul>
  *
  * <p>属于本平台「非 JDBC 数据源通过 SPI 扩展」的又一实现，新增该类型无需改动任何中心化分支。
@@ -40,6 +43,10 @@ public class InfluxDbDataSourceProvider implements DataSourceProvider {
                 .setDisplayName("InfluxDB")
                 .setJdbc(false)
                 .setDefaultPort("8086")
+                .setSupportedVersions(List.of("1.x", "2.x", "3.x"))
+                .setUi(java.util.Map.<String, Object>of("showVersionSelector", true))
+                .setCategories(List.of("timeseries"))
+                .setIcon("influxdb")
         );
     }
 

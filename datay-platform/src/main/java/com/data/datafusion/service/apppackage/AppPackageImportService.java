@@ -331,6 +331,7 @@ public class AppPackageImportService {
         entity.setName(item.name);
         entity.setDescription(item.description);
         entity.setType(item.type);
+        entity.setVersion(item.version);
         entity.setUrl(item.url);
         entity.setHostname(item.hostname);
         entity.setPort(item.port);

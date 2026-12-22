@@ -7,7 +7,7 @@ import { type IDataSource } from '@/shared/model/data-source.model';
 import { type IETLTaskDirectory } from '@/shared/model/etl-task-directory.model';
 import { useAlertService } from '@/shared/alert/alert.service';
 import DataQueryAi from '@/entities/data-source/data-query-ai.vue';
-import { getSqlDialect, getSqlEditorDialect, getSqlFormatterDialect, qualifiedTableName } from '@/shared/sql/sql-dialect';
+import { getSqlDialect, getSqlEditorDialect, getSqlFormatterDialect, tableReferenceForDataSource } from '@/shared/sql/sql-dialect';
 
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
@@ -493,7 +493,8 @@ export default defineComponent({
 
     const buildSelectSql = (catalog: string | undefined, schema: string | undefined, tableName: string, limit = 10) => {
       const dialect = getDialect();
-      const rawSql = `SELECT * FROM ${qualifiedTableName(dialect.quote, catalog, schema, tableName)}`;
+      const tableRef = tableReferenceForDataSource(dataSourceType.value, dialect.quote, catalog, schema, tableName);
+      const rawSql = `SELECT * FROM ${tableRef}`;
       return dialect.limit(rawSql, limit);
     };
 

@@ -747,6 +747,7 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     private static DatasourceInfo copyConnectionInfo(DatasourceInfo info) {
         DatasourceInfo copy = new DatasourceInfo();
         copy.setType(info.getType());
+        copy.setVersion(info.getVersion());
         copy.setUrl(info.getUrl());
         copy.setUsername(info.getUsername());
         copy.setPassword(info.getPassword());

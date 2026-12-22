@@ -19,6 +19,8 @@ public class DataSourceDTO implements Serializable {
 
     private String type;
 
+    private String version;
+
     private String url;
 
     private String hostname;
@@ -73,6 +75,14 @@ public class DataSourceDTO implements Serializable {
 
     public void setType(String type) {
         this.type = type;
+    }
+
+    public String getVersion() {
+        return version;
+    }
+
+    public void setVersion(String version) {
+        this.version = version;
     }
 
     public String getUrl() {
@@ -200,6 +210,7 @@ public class DataSourceDTO implements Serializable {
             ", name='" + getName() + "'" +
             ", description='" + getDescription() + "'" +
             ", type='" + getType() + "'" +
+            ", version='" + getVersion() + "'" +
             ", url='" + getUrl() + "'" +
             ", hostname='" + getHostname() + "'" +
             ", port='" + getPort() + "'" +

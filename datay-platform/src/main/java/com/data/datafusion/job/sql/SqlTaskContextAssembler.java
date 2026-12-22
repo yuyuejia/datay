@@ -86,6 +86,7 @@ public final class SqlTaskContextAssembler {
     static JSONObject buildConnectionContext(DataSourceDTO dataSource, String schema) {
         JSONObject connection = new JSONObject();
         connection.put("type", dataSource.getType());
+        connection.put("version", dataSource.getVersion());
         connection.put("url", dataSource.getUrl());
         connection.put("hostname", dataSource.getHostname());
         connection.put("port", dataSource.getPort());

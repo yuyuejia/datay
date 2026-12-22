@@ -79,6 +79,7 @@ public class MysqlConverter implements TypeConverter {
     static {
         DatabaseConverter.register(DBType.MYSQL.name(), new MysqlConverter());
 
+        commonDataType2ColumnType.put(AllDataType.STRING.name(), MysqlType.VARCHAR.name());
         commonDataType2ColumnType.put(AllDataType.CHAR.name(), MysqlType.CHAR.name());
         commonDataType2ColumnType.put(AllDataType.BPCHAR.name(), MysqlType.CHAR.name());
         commonDataType2ColumnType.put(AllDataType.NCHAR.name(), MysqlType.CHAR.name());

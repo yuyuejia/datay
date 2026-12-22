@@ -35,6 +35,9 @@ public class DataSource implements Serializable, TenantAware {
     @Column(name = "type")
     private String type;
 
+    @Column(name = "version")
+    private String version;
+
     @Column(name = "url")
     private String url;
 
@@ -124,6 +127,19 @@ public class DataSource implements Serializable, TenantAware {
 
     public void setType(String type) {
         this.type = type;
+    }
+
+    public String getVersion() {
+        return this.version;
+    }
+
+    public DataSource version(String version) {
+        this.setVersion(version);
+        return this;
+    }
+
+    public void setVersion(String version) {
+        this.version = version;
     }
 
     public String getUrl() {
@@ -309,6 +325,7 @@ public class DataSource implements Serializable, TenantAware {
             ", name='" + getName() + "'" +
             ", description='" + getDescription() + "'" +
             ", type='" + getType() + "'" +
+            ", version='" + getVersion() + "'" +
             ", url='" + getUrl() + "'" +
             ", hostname='" + getHostname() + "'" +
             ", port='" + getPort() + "'" +

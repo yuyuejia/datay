@@ -311,6 +311,7 @@ public class AppPackageExportService {
                     item.name = dataSource.getName();
                     item.description = dataSource.getDescription();
                     item.type = dataSource.getType();
+                    item.version = dataSource.getVersion();
                     item.url = dataSource.getUrl();
                     item.hostname = dataSource.getHostname();
                     item.port = dataSource.getPort();

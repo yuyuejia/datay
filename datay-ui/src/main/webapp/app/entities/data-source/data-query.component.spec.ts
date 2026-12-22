@@ -177,3 +177,72 @@ describe('DataQuery 左侧表树分页与搜索', () => {
     expect(children[children.length - 1].label).toBe('仅显示前 5000 张表，请输入表名搜索');
   }, 30000);
 });
+
+describe('DataQuery InfluxDB 数据预览', () => {
+  it('预览 SQL 只引用 measurement，不拼接数据库/Schema 限定', async () => {
+    const executeQuery = vitest
+      .fn()
+      .mockResolvedValue({ columns: ['host', 'usage'], rows: [{ host: 's1', usage: 1.5 }] });
+
+    const dataSourceService = {
+      find: vitest.fn().mockResolvedValue({ id: 'ds-influx', name: 'InfluxDB', type: 'INFLUXDB', version: '3.x' }),
+      getCatalogs: vitest.fn().mockResolvedValue({ data: [] }),
+      getSchemas: vitest.fn().mockResolvedValue({ data: ['iot_demo'] }),
+      getTables: vitest.fn().mockResolvedValue({ data: [{ table: 'cpu', schema: 'iot_demo' }] }),
+    } as unknown as DataSourceService;
+
+    const dataQueryService = { executeQuery } as unknown as DataQueryService;
+
+    const wrapper = mount(DataQuery, {
+      global: {
+        stubs: {
+          'font-awesome-icon': true,
+          DataQueryAi: true,
+          TableLineage: true,
+          'router-link': true,
+        },
+        provide: {
+          dataSourceService: () => dataSourceService,
+          dataQueryService: () => dataQueryService,
+          alertService: {
+            showHttpError: vitest.fn(),
+            showError: vitest.fn(),
+            showWarning: vitest.fn(),
+            showSuccess: vitest.fn(),
+          },
+        },
+      },
+    });
+
+    await flushPromises();
+    await flushPromises();
+
+    const tab: any = {
+      key: 'preview:iot_demo.cpu',
+      title: 'cpu',
+      table: 'cpu',
+      schema: 'iot_demo',
+      limit: 100,
+      loading: false,
+      columns: [],
+      rows: [],
+      error: '',
+      metaLoading: false,
+      metaError: '',
+      detail: null,
+      subTab: 'columns',
+      health: null,
+      healthLoading: false,
+      healthError: '',
+      healthLoaded: false,
+      maintenanceActions: [],
+    };
+
+    await wrapper.vm.loadPreview(tab);
+
+    expect(executeQuery).toHaveBeenCalledWith('ds-1', 'SELECT * FROM "cpu" LIMIT 100;');
+    expect(tab.error).toBe('');
+    expect(tab.rows).toEqual([{ host: 's1', usage: 1.5 }]);
+    wrapper.unmount();
+  });
+});

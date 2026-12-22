@@ -20,7 +20,8 @@ import java.util.Set;
 /**
  * InfluxDB 数据输出组件（非 JDBC）。
  *
- * <p>将上游数据流按批转换为 InfluxDB 行协议写入（{@code POST /api/v2/write} 或 {@code /write}）。
+ * <p>将上游数据流按批转换为 InfluxDB 行协议写入（1.x {@code /write}、2.x {@code /api/v2/write}、
+ * 3.x {@code /api/v3/write_lp}）。
  * 支持指定 tag 列与时间戳列；{@code overwrite} 模式下在首批写入前删除同名 measurement 的数据。
  */
 @ComponentRegister(

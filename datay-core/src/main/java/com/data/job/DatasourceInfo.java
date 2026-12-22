@@ -5,6 +5,7 @@ import java.util.Map;
 public class DatasourceInfo {
 
     private String type; // 数据库类型：mysql、postgresql等
+    private String version; // 数据库版本（如 InfluxDB 1.x/2.x/3.x），可空
     private String hostname; // 主机名
     private String port; // 端口
     private String url;
@@ -60,6 +61,14 @@ public class DatasourceInfo {
 
     public void setType(String type) {
         this.type = type;
+    }
+
+    public String getVersion() {
+        return version;
+    }
+
+    public void setVersion(String version) {
+        this.version = version;
     }
 
     public String getHostname() {

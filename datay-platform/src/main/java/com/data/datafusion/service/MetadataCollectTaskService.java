@@ -294,6 +294,7 @@ public class MetadataCollectTaskService {
     private Map<String, Object> toSourceMap(DataSourceDTO source) {
         Map<String, Object> sourceMap = new LinkedHashMap<>();
         sourceMap.put("type", source.getType());
+        sourceMap.put("version", source.getVersion());
         sourceMap.put("url", source.getUrl());
         sourceMap.put("driver", DBUtils.getDriverClassName(source.getUrl()));
         sourceMap.put("username", source.getUsername());

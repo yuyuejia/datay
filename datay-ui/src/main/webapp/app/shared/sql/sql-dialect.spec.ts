@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { mergeDataSourceTypeDescriptors } from '@/entities/data-source/db-types';
-import { getSqlDialect, getSqlEditorDialect, getSqlFormatterDialect, qualifiedTableName } from './sql-dialect';
+import { getSqlDialect, getSqlEditorDialect, getSqlFormatterDialect, qualifiedTableName, tableReferenceForDataSource } from './sql-dialect';
 
 describe('getSqlDialect', () => {
   it('SQL Server 使用方括号并生成 SELECT TOP 语句', () => {
@@ -104,5 +104,20 @@ describe('qualifiedTableName', () => {
 
   it('仅有 schema 时生成两段表名', () => {
     expect(qualifiedTableName(dialect.quote, undefined, 'default', 'ch_types')).toBe('`default`.`ch_types`');
+  });
+});
+
+describe('tableReferenceForDataSource', () => {
+  it('InfluxDB 只引用 measurement 本身，不拼接数据库/Schema 限定', () => {
+    const dialect = getSqlDialect('INFLUXDB');
+    expect(tableReferenceForDataSource('INFLUXDB', dialect.quote, 'public', 'iot_demo', 'cpu')).toBe('"cpu"');
+    expect(tableReferenceForDataSource('influxdb', dialect.quote, undefined, 'iot_demo', 'cpu')).toBe('"cpu"');
+  });
+
+  it('其他数据库继续按 catalog/schema/table 生成限定表名', () => {
+    const dialect = getSqlDialect('MYSQL');
+    expect(tableReferenceForDataSource('MYSQL', dialect.quote, undefined, 'quickstart', 'orders')).toBe(
+      '`quickstart`.`orders`',
+    );
   });
 });

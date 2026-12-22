@@ -11,32 +11,57 @@ import com.data.job.DatasourceInfo;
 import com.data.job.FlowComponent;
 import com.data.job.FlowFile;
 import com.data.metadata.TableMeta;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * InfluxDB 数据输入组件（非 JDBC）。
  *
  * <p>从 InfluxDB 读取数据点：默认按数据源 Schema（Bucket/Database）与 measurement 构建查询，
- * 也可直接填写 Flux（2.x）或 InfluxQL（1.x）语句。结果按 {@code batchSize} 分批以 JSON 数组
+ * 也可直接填写 Flux（2.x）、InfluxQL（1.x）或 SQL / InfluxQL（3.x）语句。结果按 {@code batchSize} 分批以 JSON 数组
  * 向下游传递，并携带 measurement 名与表元数据（供下游自动建表）。
+ *
+ * <p>{@code syncMode} 支持全量同步（{@code full}）与增量同步（{@code incremental}）；增量模式按
+ * {@code incrColumn}（默认 {@code time}）只读取字段值大于上次水位的记录，水位
+ * （{@code <组件ID>.lastIncrValue.<measurement>}）随批次写入 FlowFile 状态并由引擎持久化。
+ * 推荐使用时间列 {@code time}（1.x/2.x/3.x 均支持）；3.x / 1.x 也支持数值或字符串字段。
+ * 全量与增量模式均可配置起始 {@code start} / 结束 {@code stop} 时间，两者均留空时同步所有数据；
+ * 首次执行没有水位时按全量/时间窗口查询，之后从上次水位续跑。
  */
 @ComponentRegister(
     value = "InfluxDBInput",
     name = "InfluxDB 输入",
     group = "数据输入",
-    desc = "从 InfluxDB 读取数据点（默认按 Bucket/measurement 构建 Flux/InfluxQL，或直接填写查询语句），分批向下游传递。",
+    desc = "从 InfluxDB 读取数据点（默认按 Bucket/measurement 构建 Flux/InfluxQL，或直接填写查询语句），支持增量同步，分批向下游传递。",
     order = 72
 )
 public class InfluxDBInput extends FlowComponent {
 
+    private static final Pattern NUMERIC_VALUE = Pattern.compile("^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$");
+    private static final Pattern RELATIVE_DURATION = Pattern.compile("^-?\\d+[a-zA-Z]+$");
+
     private DatasourceInfo datasource;
     private String measurement;
     private String query;
-    private String start = "-30d";
+    private String syncMode;
+    private String start;
     private String stop;
+    /** 兼容旧配置：为 true 时忽略 start/stop，读取全部时间范围；start/stop 均为空时同样读取全部数据。 */
+    private boolean allTime;
     private int batchSize = 1000;
+    /**
+     * 增量字段。增量模式下为空时默认 {@code time}；推荐填 {@code time}（按时间水位增量），
+     * 3.x / 1.x 也可填写数值或字符串字段。
+     */
+    private String incrColumn;
 
     public InfluxDBInput() {
         setType(ComponentType.SOURCE);
@@ -52,6 +77,11 @@ public class InfluxDBInput extends FlowComponent {
         }
         String bucket = datasource.getDbschema();
         String measurementName = measurement == null ? null : measurement.trim();
+        String incrField = resolveIncrField();
+        // 自定义查询且未填写 measurement 时，以 _all 作为水位维度，保证同一任务多次执行使用同一个状态 key。
+        String watermarkTable = measurementName == null || measurementName.isEmpty() ? "_all" : measurementName;
+        String statusKey = incrField == null ? null : "lastIncrValue." + watermarkTable;
+        Object lastValue = statusKey == null ? null : getStatus(statusKey);
 
         try (DataSourceConnection connection = DataSourceProviderFactory.connect(this.datasource)) {
             if (!(connection instanceof InfluxDbConnection influx)) {
@@ -59,11 +89,39 @@ public class InfluxDBInput extends FlowComponent {
                     "InfluxDBInput 需要 InfluxDB 数据源，实际类型: " + datasource.getType()
                 );
             }
-            String statement = buildStatement(influx, bucket, measurementName);
+            if (incrField != null) {
+                if (lastValue == null) {
+                    logInfo(
+                        "增量同步，measurement: " + watermarkTable + "，增量字段: " + incrField + "，首次执行（无水位），读取全部/当前时间窗口数据"
+                    );
+                } else {
+                    logInfo(
+                        "增量同步，measurement: " +
+                        watermarkTable +
+                        "，增量字段: " +
+                        incrField +
+                        "，上次水位: " +
+                        lastValue
+                    );
+                }
+            }
+            String statement = buildStatement(influx, bucket, measurementName, incrField, lastValue);
             logInfo("执行 InfluxDB 查询: " + statement);
 
             QueryResult result = influx.executeQuery(statement, null, 0);
             List<Map<String, Object>> rows = result.getRows();
+            if (incrField != null) {
+                // 统一按增量字段升序后处理：查询可能按 time 返回（数值/字符串增量字段无序）
+                // 或自定义查询未排序，排序后逐批推进的水位才是单调递增的，避免中断恢复时跳过早先批次之后的小值。
+                rows = new ArrayList<>(rows);
+                rows.sort((left, right) ->
+                    compareIncrValuesForSort(
+                        incrField,
+                        findIncrValue(left, incrField),
+                        findIncrValue(right, incrField)
+                    )
+                );
+            }
             String table = resolveTableName(result, measurementName);
             logInfo("读取到 " + rows.size() + " 条数据点，measurement: " + table);
 
@@ -77,13 +135,46 @@ public class InfluxDBInput extends FlowComponent {
             }
 
             int effectiveBatch = batchSize <= 0 ? 1000 : batchSize;
-            for (int i = 0; i < rows.size(); i += effectiveBatch) {
-                List<Map<String, Object>> batch = rows.subList(i, Math.min(i + effectiveBatch, rows.size()));
-                sendRecords(batch, table, tableMeta, flowFile);
+            int sentRows = 0;
+            Object watermark = lastValue;
+            List<Map<String, Object>> batch = new ArrayList<>();
+            for (int i = 0; i < rows.size(); i++) {
+                Map<String, Object> row = rows.get(i);
+                Object current = null;
+                if (incrField != null) {
+                    current = findIncrValue(row, incrField);
+                    if (lastValue != null && (current == null || compareIncrValues(incrField, current, lastValue) <= 0)) {
+                        continue;
+                    }
+                    if (current != null && isAfter(current, incrField, watermark)) {
+                        watermark = canonicalIncrValue(incrField, current);
+                    }
+                }
+                batch.add(row);
+                if (
+                    batch.size() >= effectiveBatch &&
+                    (incrField == null || isEndOfIncrGroup(rows, i, incrField, current))
+                ) {
+                    // 同一增量值的记录不拆到不同批次：只有整组发送后才推进到该值，
+                    // 避免组内部分记录已提交、其余记录因中断恢复后满足 > 水位被跳过。
+                    updateWatermarkStatus(flowFile, statusKey, watermark);
+                    sendRecords(batch, table, tableMeta, flowFile);
+                    sentRows += batch.size();
+                    batch = new ArrayList<>();
+                }
             }
-            if (rows.isEmpty()) {
+            if (!batch.isEmpty()) {
+                updateWatermarkStatus(flowFile, statusKey, watermark);
+                sendRecords(batch, table, tableMeta, flowFile);
+                sentRows += batch.size();
+            }
+            if (sentRows == 0) {
                 sendRecords(new ArrayList<>(), table, tableMeta, flowFile);
             }
+            if (incrField != null && watermark != null) {
+                logInfo("增量同步水位: " + statusKey + " = " + watermark);
+            }
+            logInfo("读取到 " + rows.size() + " 条数据点，发送 " + sentRows + " 条，measurement: " + table);
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
@@ -92,29 +183,445 @@ public class InfluxDBInput extends FlowComponent {
         }
     }
 
-    private String buildStatement(InfluxDbConnection influx, String bucket, String measurementName) {
+    /** 解析同步模式与增量字段；兼容未配置 syncMode 的旧任务（填写 incrColumn 即增量同步）。 */
+    private String resolveIncrField() {
+        String column = incrColumn == null ? "" : incrColumn.trim();
+        String mode = syncMode == null ? "" : syncMode.trim();
+        if ("full".equalsIgnoreCase(mode)) {
+            return null;
+        }
+        if ("incremental".equalsIgnoreCase(mode)) {
+            return column.isEmpty() ? "time" : column;
+        }
+        return column.isEmpty() ? null : column;
+    }
+
+    private void updateWatermarkStatus(FlowFile flowFile, String statusKey, Object watermark) {
+        if (flowFile == null || statusKey == null || watermark == null) {
+            return;
+        }
+        // Component.getStatus 会拼接组件 ID 前缀，FlowFile 状态保存的是完整 key，这里同样拼接。
+        flowFile.setStatus(getId() + "." + statusKey, canonicalString(watermark));
+    }
+
+    private String buildStatement(
+        InfluxDbConnection influx,
+        String bucket,
+        String measurementName,
+        String incrField,
+        Object lastValue
+    ) {
         if (query != null && !query.trim().isEmpty()) {
+            // 自定义查询保持 SQL/Flux/InfluxQL 原样，增量过滤在读取结果后按 incrColumn 完成
             return query.trim();
         }
-        if ("1".equals(influx.getVersion())) {
-            return measurementName == null || measurementName.isEmpty()
-                ? "SELECT * FROM /.*/"
-                : "SELECT * FROM " + influxQlIdentifier(measurementName);
+        String version = influx.getVersion();
+        if ("3".equals(version)) {
+            if (measurementName == null || measurementName.isEmpty()) {
+                throw new IllegalArgumentException("InfluxDB 3.x 需要指定 measurement（表名），或直接填写 SQL / InfluxQL 查询语句");
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append("SELECT * FROM ").append(sqlIdentifier(measurementName));
+            List<String> conditions = new ArrayList<>();
+            if (incrField != null && lastValue != null) {
+                // 已有水位时以水位作为下界，不再叠加 start 初始窗口，避免任务暂停超过窗口后漏数据
+                if (!allTime) {
+                    String stopCondition = buildV3TimeCondition("<=", stop);
+                    if (stopCondition != null) {
+                        conditions.add(stopCondition);
+                    }
+                }
+                if (isTimeIncrColumn(incrField)) {
+                    conditions.add("time > " + formatSqlLiteral("time", lastValue));
+                } else {
+                    conditions.add(
+                        sqlIdentifier(incrField) + " > " + formatSqlLiteral(incrField, lastValue)
+                    );
+                }
+            } else {
+                String timeCondition = buildV3TimeCondition();
+                if (timeCondition != null && !timeCondition.isEmpty()) {
+                    conditions.add(timeCondition);
+                }
+            }
+            if (!conditions.isEmpty()) {
+                sb.append(" WHERE ").append(String.join(" AND ", conditions));
+            }
+            sb.append(" ORDER BY time");
+            return sb.toString();
+        }
+        if ("1".equals(version)) {
+            String tableRef = measurementName == null || measurementName.isEmpty()
+                ? "/.*/"
+                : influxQlIdentifier(measurementName);
+            List<String> conditions = new ArrayList<>();
+            if (incrField != null && lastValue != null) {
+                String column = isTimeIncrColumn(incrField) ? "time" : influxQlIdentifier(incrField);
+                conditions.add(
+                    column + " > " + formatInfluxQlLiteral(incrField, lastValue)
+                );
+                if (!allTime) {
+                    addInfluxQlTimeCondition(conditions, "<=", stop);
+                }
+            } else if (!allTime) {
+                addInfluxQlTimeCondition(conditions, ">=", start);
+                addInfluxQlTimeCondition(conditions, "<=", stop);
+            }
+            StringBuilder sb = new StringBuilder("SELECT * FROM ").append(tableRef);
+            if (!conditions.isEmpty()) {
+                sb.append(" WHERE ").append(String.join(" AND ", conditions));
+            }
+            return sb.toString();
         }
         if (bucket == null || bucket.trim().isEmpty()) {
             throw new IllegalArgumentException("InfluxDB 2.x 需要配置数据源 Schema（Bucket），或直接填写 Flux 查询语句");
         }
+        if (incrField != null && lastValue != null && !isTimeIncrColumn(incrField)) {
+            throw new IllegalArgumentException(
+                "InfluxDB 2.x 自动生成查询仅支持按 time 增量同步；如需按其他字段增量，请填写自定义 Flux 查询并在结果中包含该字段"
+            );
+        }
+        String timeWatermark =
+            incrField != null && lastValue != null && isTimeIncrColumn(incrField)
+                ? canonicalString(canonicalIncrValue("time", lastValue))
+                : null;
         StringBuilder sb = new StringBuilder();
         sb.append("from(bucket: ").append(fluxString(bucket.trim())).append(")\n");
-        sb.append("  |> range(start: ").append(fluxRangeValue(start)).append(")");
-        if (stop != null && !stop.trim().isEmpty()) {
-            sb.insert(sb.length() - 1, ", stop: " + fluxRangeValue(stop));
+        sb.append("  |> range(start: ");
+        if (timeWatermark != null) {
+            sb.append(fluxTimeLiteral(timeWatermark));
+            if (!allTime && hasText(stop)) {
+                sb.append(", stop: ").append(fluxTimeArgument(stop));
+            }
+        } else if (allTime) {
+            // Flux 的 start: 0 表示从 Unix 纪元读取全部数据
+            sb.append("0");
+        } else {
+            // 未设置起始时间时从 Unix 纪元开始，只设置结束时间也能读取历史数据
+            sb.append(hasText(start) ? fluxTimeArgument(start) : "0");
+            if (hasText(stop)) {
+                sb.append(", stop: ").append(fluxTimeArgument(stop));
+            }
         }
-        sb.append('\n');
+        sb.append(")\n");
         if (measurementName != null && !measurementName.isEmpty()) {
             sb.append("  |> filter(fn: (r) => r._measurement == ").append(fluxString(measurementName)).append(")\n");
         }
+        if (timeWatermark != null) {
+            // range 的起始时间是包含边界，额外过滤 > 上次水位，避免重复读取边界数据
+            sb.append("  |> filter(fn: (r) => r._time > ").append(fluxTimeLiteral(timeWatermark)).append(")\n");
+        }
         return sb.toString();
+    }
+
+    private static String buildV3TimeCondition(String operator, String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1);
+        }
+        return "time " + operator + " " + sqlString(canonicalString(canonicalIncrValue("time", trimmed)));
+    }
+
+    /** 3.x SQL 时间条件：支持 -30d/-1h 等相对时间与 ISO 时间字面量。 */
+    private String buildV3TimeCondition() {
+        if (allTime) {
+            return null;
+        }
+        List<String> conditions = new ArrayList<>();
+        String startCondition = v3TimeCondition(">=", start);
+        if (startCondition != null) {
+            conditions.add(startCondition);
+        }
+        String stopCondition = v3TimeCondition("<=", stop);
+        if (stopCondition != null) {
+            conditions.add(stopCondition);
+        }
+        return String.join(" AND ", conditions);
+    }
+
+    private static String v3TimeCondition(String operator, String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        java.util.regex.Matcher matcher = Pattern.compile("^-(\\d+)([smhdw])$")
+            .matcher(trimmed.toLowerCase());
+        if (matcher.matches()) {
+            String amount = matcher.group(1);
+            String unit;
+            switch (matcher.group(2)) {
+                case "s":
+                    unit = "seconds";
+                    break;
+                case "m":
+                    unit = "minutes";
+                    break;
+                case "h":
+                    unit = "hours";
+                    break;
+                case "w":
+                    unit = "weeks";
+                    break;
+                default:
+                    unit = "days";
+                    break;
+            }
+            return "time " + operator + " now() - INTERVAL '" + amount + " " + unit + "'";
+        }
+        return buildV3TimeCondition(operator, trimmed);
+    }
+
+    private static String sqlIdentifier(String value) {
+        return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
+    private static String sqlString(String value) {
+        return "'" + value.replace("'", "''") + "'";
+    }
+
+    private static String influxQlIdentifier(String value) {
+        return "\"" + value.replace("\"", "\\\"") + "\"";
+    }
+
+    private static String influxQlString(String value) {
+        return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'";
+    }
+
+    private static void addInfluxQlTimeCondition(List<String> conditions, String operator, String value) {
+        if (!hasText(value)) {
+            return;
+        }
+        conditions.add("time " + operator + " " + influxQlTimeLiteral(value));
+    }
+
+    /** InfluxQL 时间字面量：相对时长转为 now() - 30d，绝对时间转为带引号字符串。 */
+    private static String influxQlTimeLiteral(String value) {
+        String trimmed = value.trim();
+        if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1);
+        }
+        if (RELATIVE_DURATION.matcher(trimmed).matches()) {
+            if (trimmed.startsWith("-") || trimmed.startsWith("+")) {
+                return "now() " + trimmed.charAt(0) + " " + trimmed.substring(1);
+            }
+            return "now() + " + trimmed;
+        }
+        if (trimmed.toLowerCase().startsWith("now(")) {
+            return trimmed;
+        }
+        return influxQlString(trimmed);
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
+    }
+
+    private static String fluxString(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    /** Flux range 的起止时间：保留 -30d 等相对时长，绝对时间转成 time(v: "...")。 */
+    private static String fluxTimeArgument(String value) {
+        String trimmed = value == null ? "" : value.trim();
+        if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1);
+        }
+        if (trimmed.isEmpty()) {
+            return trimmed;
+        }
+        if (RELATIVE_DURATION.matcher(trimmed).matches()) {
+            return trimmed;
+        }
+        if (trimmed.startsWith("now(") || trimmed.startsWith("time(")) {
+            return trimmed;
+        }
+        if (trimmed.matches("^\\d{4}-\\d{2}-\\d{2}.*")) {
+            return fluxTimeLiteral(canonicalString(canonicalIncrValue("time", trimmed)));
+        }
+        return trimmed;
+    }
+
+    private static String fluxTimeLiteral(String canonicalTime) {
+        return "time(v: " + fluxString(canonicalTime) + ")";
+    }
+
+    private static boolean isTimeIncrColumn(String incrField) {
+        return "time".equalsIgnoreCase(incrField) || "_time".equalsIgnoreCase(incrField);
+    }
+
+    private static Object findIncrValue(Map<String, Object> row, String incrField) {
+        if (row == null) {
+            return null;
+        }
+        Object value = rowValue(row, incrField);
+        if (value != null) {
+            return value;
+        }
+        if (isTimeIncrColumn(incrField)) {
+            value = rowValue(row, "time");
+            if (value != null) {
+                return value;
+            }
+            return rowValue(row, "_time");
+        }
+        return null;
+    }
+
+    /** 读取查询结果行中的列值，兼容大小写不一致的列名。 */
+    private static Object rowValue(Map<String, Object> row, String column) {
+        if (row == null || column == null) {
+            return null;
+        }
+        if (row.containsKey(column)) {
+            return row.get(column);
+        }
+        for (Map.Entry<String, Object> entry : row.entrySet()) {
+            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(column)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    /** 把增量值归一化为可持久化的字符串；时间统一转成 UTC Instant 字符串，避免时区/格式差异。 */
+    private static String canonicalIncrValue(String incrField, Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (isTimeIncrColumn(incrField)) {
+            String text = String.valueOf(value).trim();
+            Instant instant = parseInstant(text);
+            return instant != null ? instant.toString() : text;
+        }
+        if (value instanceof Number || value instanceof Boolean) {
+            return String.valueOf(value);
+        }
+        return String.valueOf(value).trim();
+    }
+
+    private static String canonicalString(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static boolean isAfter(Object current, String incrField, Object previous) {
+        if (current == null) {
+            return false;
+        }
+        if (previous == null) {
+            return true;
+        }
+        return compareIncrValues(incrField, current, previous) > 0;
+    }
+
+    private static int compareIncrValuesForSort(String incrField, Object left, Object right) {
+        if (left == null && right == null) {
+            return 0;
+        }
+        if (left == null) {
+            return 1;
+        }
+        if (right == null) {
+            return -1;
+        }
+        return compareIncrValues(incrField, left, right);
+    }
+
+    /** 判断当前行是否已到达同一增量值分组的最后一行。 */
+    private static boolean isEndOfIncrGroup(
+        List<Map<String, Object>> rows,
+        int index,
+        String incrField,
+        Object current
+    ) {
+        if (index + 1 >= rows.size()) {
+            return true;
+        }
+        Object next = findIncrValue(rows.get(index + 1), incrField);
+        if (current == null || next == null) {
+            return current == null && next == null;
+        }
+        return compareIncrValues(incrField, current, next) != 0;
+    }
+
+    private static int compareIncrValues(String incrField, Object left, Object right) {
+        if (isTimeIncrColumn(incrField)) {
+            Instant leftInstant = parseInstant(String.valueOf(left));
+            Instant rightInstant = parseInstant(String.valueOf(right));
+            if (leftInstant != null && rightInstant != null) {
+                return leftInstant.compareTo(rightInstant);
+            }
+        }
+        String leftText = String.valueOf(left).trim();
+        String rightText = String.valueOf(right).trim();
+        BigDecimal leftNumber = parseDecimal(leftText);
+        BigDecimal rightNumber = parseDecimal(rightText);
+        if (leftNumber != null && rightNumber != null) {
+            return leftNumber.compareTo(rightNumber);
+        }
+        return leftText.compareTo(rightText);
+    }
+
+    private static BigDecimal parseDecimal(String value) {
+        if (value == null || !NUMERIC_VALUE.matcher(value).matches()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** InfluxDB 结果中的时间可能是带 Z、带时区偏移、无时区（按 UTC）或空格分隔的格式。 */
+    private static Instant parseInstant(String value) {
+        if (value == null) {
+            return null;
+        }
+        String text = value.trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            return Instant.parse(text);
+        } catch (DateTimeParseException ignored) {
+            // 继续尝试带时区或本地时间格式
+        }
+        try {
+            return OffsetDateTime.parse(text).toInstant();
+        } catch (DateTimeParseException ignored) {
+            // 继续尝试无时区时间（InfluxDB 存储与返回均为 UTC）
+        }
+        String normalized = text.length() > 10 && text.charAt(10) == ' ' ? text.substring(0, 10) + 'T' + text.substring(11) : text;
+        try {
+            return LocalDateTime.parse(normalized).toInstant(ZoneOffset.UTC);
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
+    }
+
+    private static String formatSqlLiteral(String incrField, Object value) {
+        String canonical = canonicalIncrValue(incrField, value);
+        if (isTimeIncrColumn(incrField) || parseDecimal(canonical) == null) {
+            return sqlString(canonical);
+        }
+        return canonical;
+    }
+
+    private static String formatInfluxQlLiteral(String incrField, Object value) {
+        String canonical = canonicalIncrValue(incrField, value);
+        if (isTimeIncrColumn(incrField) || parseDecimal(canonical) == null) {
+            return influxQlString(canonical);
+        }
+        return canonical;
     }
 
     private String resolveTableName(QueryResult result, String measurementName) {
@@ -149,22 +656,6 @@ public class InfluxDBInput extends FlowComponent {
         writeRecords(out);
     }
 
-    private static String fluxString(String value) {
-        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
-    }
-
-    private static String fluxRangeValue(String value) {
-        String trimmed = value == null ? "" : value.trim();
-        if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
-            trimmed = trimmed.substring(1, trimmed.length() - 1);
-        }
-        return trimmed;
-    }
-
-    private static String influxQlIdentifier(String value) {
-        return "\"" + value.replace("\"", "\\\"") + "\"";
-    }
-
     public void setDatasource(DatasourceInfo datasource) {
         this.datasource = datasource;
     }
@@ -181,14 +672,37 @@ public class InfluxDBInput extends FlowComponent {
         this.query = query;
     }
 
+    public void setSyncMode(String syncMode) {
+        this.syncMode = syncMode;
+    }
+
+    public String getSyncMode() {
+        return syncMode;
+    }
+
     public void setStart(String start) {
-        if (start != null && !start.trim().isEmpty()) {
-            this.start = start.trim();
-        }
+        // 允许显式清空起始时间；start、stop 均为空时表示同步所有数据
+        this.start = start == null ? "" : start.trim();
     }
 
     public void setStop(String stop) {
-        this.stop = stop;
+        this.stop = stop == null ? "" : stop.trim();
+    }
+
+    public void setAllTime(boolean allTime) {
+        this.allTime = allTime;
+    }
+
+    public void setAllTime(String allTime) {
+        this.allTime = allTime != null && Boolean.parseBoolean(allTime.trim());
+    }
+
+    public void setIncrColumn(String incrColumn) {
+        this.incrColumn = incrColumn;
+    }
+
+    public String getIncrColumn() {
+        return incrColumn;
     }
 
     public void setBatchSize(int batchSize) {

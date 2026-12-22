@@ -331,6 +331,7 @@ public class ETLTaskService {
     private Map<String, Object> toDatasourceMap(DataSourceDTO source, JSONObject config, String schemaField) {
         Map<String, Object> datasource = new LinkedHashMap<>();
         datasource.put("type", source.getType());
+        datasource.put("version", source.getVersion());
         datasource.put("url", source.getUrl());
         datasource.put("driver", DBUtils.getDriverClassName(source.getUrl()));
         datasource.put("username", source.getUsername());

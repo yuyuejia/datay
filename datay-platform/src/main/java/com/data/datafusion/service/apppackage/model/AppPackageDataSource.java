@@ -27,6 +27,9 @@ public class AppPackageDataSource {
 
     public String type;
 
+    /** 数据源版本（如 InfluxDB 1.x/2.x/3.x），可空。 */
+    public String version;
+
     public String url;
 
     public String hostname;

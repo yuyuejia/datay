@@ -32,6 +32,12 @@ class InfluxDbConnectionTest {
     private volatile String lastDeleteQuery;
     private volatile String lastDeleteBody;
     private volatile String lastInfluxQl;
+    private volatile String lastV3QueryPath;
+    private volatile String lastV3QueryBody;
+    private volatile String lastV3WriteQuery;
+    private volatile String lastV3WriteBody;
+    private volatile String lastV3DeleteQuery;
+    private volatile String lastAuthorization;
 
     @BeforeEach
     void startServer() throws Exception {
@@ -41,7 +47,24 @@ class InfluxDbConnectionTest {
             String path = exchange.getRequestURI().getPath();
             String query = exchange.getRequestURI().getQuery();
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+            if (authorization != null) {
+                lastAuthorization = authorization;
+            }
 
+            if ("/api/v3/write_lp".equals(path)) {
+                lastV3WriteQuery = query;
+                lastV3WriteBody = body;
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+            if ("/api/v3/configure/table".equals(path) && "DELETE".equalsIgnoreCase(exchange.getRequestMethod())) {
+                lastV3DeleteQuery = query;
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
             if ("/ping".equals(path) || "/api/v2/write".equals(path) || "/write".equals(path) || "/api/v2/delete".equals(path)) {
                 if ("/api/v2/write".equals(path) || "/write".equals(path)) {
                     lastWriteQuery = query;
@@ -63,6 +86,12 @@ class InfluxDbConnectionTest {
             } else if ("/query".equals(path)) {
                 lastInfluxQl = param(query, "q");
                 response = influxQlResponse(lastInfluxQl);
+            } else if ("/api/v3/configure/database".equals(path)) {
+                response = "[{\"iox::database\":\"db1\"},{\"iox::database\":\"db2\"}]";
+            } else if ("/api/v3/query_sql".equals(path) || "/api/v3/query_influxql".equals(path)) {
+                lastV3QueryPath = path;
+                lastV3QueryBody = body;
+                response = v3QueryResponse(path, body);
             } else if ("/health".equals(path)) {
                 response = "{\"status\":\"pass\"}";
             } else {
@@ -258,7 +287,94 @@ class InfluxDbConnectionTest {
         );
     }
 
+    // ------------------------------------------------------------------ 3.x (SQL / InfluxQL / write_lp)
+
+    @Test
+    void v3ListsDatabasesAsSchemas() throws Exception {
+        assertEquals(List.of("db1", "db2"), v3Connection().getSchemas());
+    }
+
+    @Test
+    void v3ListsTablesFromInformationSchema() throws Exception {
+        List<TableMeta> tables = v3Connection().getTables("db1", null, null);
+        assertEquals(2, tables.size());
+        assertEquals("cpu", tables.get(0).getTable());
+        assertEquals("mem", tables.get(1).getTable());
+        assertEquals(InfluxDbDataSourceProvider.TYPE, tables.get(0).getDbType());
+        assertTrue(lastV3QueryBody.contains("information_schema.tables"));
+        assertTrue(lastV3QueryBody.contains("\"db\":\"db1\""));
+    }
+
+    @Test
+    void v3ReadsColumnsFromInformationSchema() throws Exception {
+        TableMeta table = v3Connection().getTableMeta("db1", "cpu");
+        assertTrue(table.columns().stream().anyMatch(c -> "time".equals(c.getName()) && "TIMESTAMP".equals(c.getType())));
+        assertTrue(table.columns().stream().anyMatch(c -> "host".equals(c.getName()) && "STRING".equals(c.getType())));
+        assertTrue(table.columns().stream().anyMatch(c -> "value".equals(c.getName()) && "DOUBLE".equals(c.getType())));
+    }
+
+    @Test
+    void v3ExecutesSqlAndFillsMissingColumns() throws Exception {
+        QueryResult result = v3Connection().executeQuery("SELECT * FROM cpu", null, 100);
+        assertEquals(List.of("time", "host", "value"), result.getColumns());
+        assertEquals(2, result.getRows().size());
+        assertEquals("server01", result.getRows().get(0).get("host"));
+        assertNull(result.getRows().get(1).get("host"));
+        assertEquals("/api/v3/query_sql", lastV3QueryPath);
+        assertTrue(lastV3QueryBody.contains("\"db\":\"db1\""));
+    }
+
+    @Test
+    void v3UsesInfluxQlEndpointWhenConfigured() throws Exception {
+        DatasourceInfo info = info(null, null, "tok3", "db1");
+        info.setVersion("3.x");
+        info.getExtraParams().put("influx.query_language", "influxql");
+        QueryResult result = new InfluxDbConnection(info).executeQuery("SELECT * FROM cpu", null, 100);
+        assertEquals("/api/v3/query_influxql", lastV3QueryPath);
+        assertEquals(1, result.getRows().size());
+    }
+
+    @Test
+    void v3UsesBearerToken() throws Exception {
+        v3Connection().testConnection();
+        assertEquals("Bearer tok3", lastAuthorization);
+    }
+
+    @Test
+    void v3WritesPointsWithWriteLp() throws Exception {
+        int written = v3Connection().writePoints(
+            "db1",
+            "cpu",
+            List.of(row("host", "server01", "usage", 1.5, "_time", "2024-01-01T00:00:00Z")),
+            "_time",
+            "s",
+            List.of("host")
+        );
+        assertEquals(1, written);
+        assertEquals("db=db1&precision=nanosecond", lastV3WriteQuery);
+        assertEquals("cpu,host=server01 usage=1.5 1704067200000000000", lastV3WriteBody);
+        assertEquals("Bearer tok3", lastAuthorization);
+    }
+
+    @Test
+    void v3DeletesMeasurementByDroppingTable() throws Exception {
+        v3Connection().deleteMeasurement("db1", "cpu");
+        assertEquals("db=db1&table=cpu", lastV3DeleteQuery);
+        assertEquals("Bearer tok3", lastAuthorization);
+    }
+
     // ------------------------------------------------------------------ 版本推断
+
+    @Test
+    void datasourceVersionTakesPrecedenceOverExtraParams() {
+        DatasourceInfo info = info("1", null, "tok", "db1");
+        info.setVersion("3.x");
+        assertEquals("3", new InfluxDbConnection(info).getVersion());
+        info.setVersion("2.x");
+        assertEquals("2", new InfluxDbConnection(info).getVersion());
+        info.setVersion("1.x");
+        assertEquals("1", new InfluxDbConnection(info).getVersion());
+    }
 
     @Test
     void infersVersionTwoWhenOrgOrTokenPresent() {
@@ -300,6 +416,12 @@ class InfluxDbConnectionTest {
 
     private InfluxDbConnection v2Connection() {
         return new InfluxDbConnection(info("2", "myorg", "tok", "bucket1"));
+    }
+
+    private InfluxDbConnection v3Connection() {
+        DatasourceInfo info = info(null, null, "tok3", "db1");
+        info.setVersion("3.x");
+        return new InfluxDbConnection(info);
     }
 
     private DatasourceInfo info(String version, String org, String token, String schema) {
@@ -349,6 +471,26 @@ class InfluxDbConnectionTest {
         return (
             "{\"results\":[{\"series\":[{\"name\":\"cpu\",\"columns\":[\"time\",\"value\"]," +
             "\"values\":[[\"2024-01-01T00:00:00Z\",1.5],[\"2024-01-01T00:01:00Z\",2.5]]}]}]}"
+        );
+    }
+
+    private static String v3QueryResponse(String path, String body) {
+        if ("/api/v3/query_influxql".equals(path)) {
+            return "[{\"name\":\"cpu\",\"value\":1.5}]";
+        }
+        if (body.contains("information_schema.tables")) {
+            return "[{\"table_name\":\"cpu\"},{\"table_name\":\"mem\"}]";
+        }
+        if (body.contains("information_schema.columns")) {
+            return (
+                "[{\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}," +
+                "{\"column_name\":\"host\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"column_name\":\"value\",\"data_type\":\"Float64\"}]"
+            );
+        }
+        return (
+            "[{\"time\":\"2024-01-01T00:00:00Z\",\"host\":\"server01\",\"value\":1.5}," +
+            "{\"time\":\"2024-01-01T00:01:00Z\",\"value\":2.5}]"
         );
     }
 

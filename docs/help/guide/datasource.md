@@ -131,6 +131,34 @@ ETL 使用 `MilvusInput` / `MilvusOutput`：
 - autoId collection 写入时会自动忽略主键字段；`UPSERT` 仅适用于非 autoId collection；
 - 查询前如果 collection 尚未加载，可在 `MilvusInput` 中开启「自动 Load」。
 
+### InfluxDB 连接说明
+
+InfluxDB 作为非 JDBC 时序数据库接入，类型选择 `INFLUXDB`。在「版本」下拉中选择 `1.x`、`2.x` 或 `3.x`：
+
+| 版本 | 查询协议 | 默认端口 | 认证方式 |
+| --- | --- | --- | --- |
+| 1.x | InfluxQL（`POST /query`） | `8086` | 用户名 / 密码（Basic） |
+| 2.x | Flux（`POST /api/v2/query`） | `8086` | API Token（`Token`）+ Org |
+| 3.x | SQL（`POST /api/v3/query_sql`，默认）或 InfluxQL | `8181`（Core） | API Token（`Bearer`） |
+
+| 配置项 | 说明 |
+| --- | --- |
+| 连接 URL | `http://host:port` / `https://host:port`，也兼容 `influxdb://host:port` 或 `host:port` |
+| 默认 Schema | 2.x 为 Bucket；1.x / 3.x 为 Database |
+| 额外参数 | `influx.org`（2.x Org）、`influx.token`（2.x / 3.x Token）、`influx.query_language`（3.x 为 `sql` 或 `influxql`）、`influx.database`、`influx.bucket`、`influx.scheme`、`influx.timeout_seconds` |
+
+- 历史数据源未选择版本（`version` 为空）时保持兼容：配置了 Org 或 Token 按 2.x 连接，否则按 1.x 连接。
+- 3.x 元数据通过 `/api/v3/configure/database` 与 `information_schema`（`iox` schema）读取。
+- 3.x 写入走 `POST /api/v3/write_lp`；覆盖写入（overwrite）通过删除同名表实现（3.x Core 不支持按行删除），下次写入时会按行协议自动重建表。
+- ETL 使用 `InfluxDBInput` / `InfluxDBOutput`：3.x 输入默认按 measurement 生成 SQL 查询（也可直接填写 SQL / InfluxQL），输出以行协议批量写入。
+- `InfluxDBInput` 支持「全量同步（`syncMode=full`）」与「增量同步（`syncMode=incremental`）」：
+  - 全量与增量同步都可以配置起始时间（`start`）和结束时间（`stop`）；两者均留空时同步所有数据（不附加时间范围）。2.x 未设置起始时间时使用 `range(start: 0)`，只设置结束时间时可读取结束时间之前的历史数据。
+  - 增量同步配置「增量字段（`incrColumn`）」，默认 `time`（1.x / 2.x / 3.x 均支持）；1.x / 3.x 自动查询也支持数值或字符串字段，2.x 自动查询仅支持 `time`（其他字段需填写自定义 Flux 查询并在结果中返回该字段）。
+  - 水位按 `lastIncrValue.<measurement>` 随任务状态持久化，并在每个批次发送成功后推进；同一增量值的记录不会被拆到不同批次，任务失败不会提交未发送批次的水位。
+  - 首次执行没有水位时按全量/指定起止时间窗口读取；之后自动附加 `> 上次水位` 条件并忽略 `start` 初始窗口，避免任务暂停过久漏数据，仍可保留 `stop` 作为结束上界。
+  - 自定义查询保持原语句不变，增量过滤在组件读取结果后完成，因此查询结果必须包含 `incrColumn` 字段；组件会按增量字段升序排序后再分批。
+  - 增量同步请搭配 `append` / `update` 写入模式，避免 `overwrite` 清空历史数据；InfluxDB 3.x 的 SQL / InfluxQL 自动查询只引用 measurement（数据库由 `db` 参数指定）。
+
 ### TDengine 连接说明
 
 TDengine 是一种时序数据库，DataY 支持数据源管理、元数据浏览、数据查询和 ETL 读写。新建数据源时类型选择 `TDENGINE`，默认使用 WebSocket 协议：

@@ -57,6 +57,16 @@ describe('db-types categories', () => {
     expect(resolveDbFormConfig(milvus!).clearDatabaseOnSave).toBe(false);
   });
 
+  it('opens the version selector only for InfluxDB with 1.x/2.x/3.x choices', () => {
+    const influxdb = dbTypes.find(type => type.name === 'INFLUXDB');
+    expect(influxdb).toBeDefined();
+    expect(influxdb!.supportedVersions).toEqual(['1.x', '2.x', '3.x']);
+    expect(influxdb!.showVersionSelector).toBe(true);
+    dbTypes
+      .filter(type => type.name !== 'INFLUXDB')
+      .forEach(type => expect(type.showVersionSelector, `${type.name} 不应展示版本选择`).toBeFalsy());
+  });
+
   it('filters lightweight databases', () => {
     const names = filterDbTypes(DB_TYPE_CATEGORY.LIGHTWEIGHT).map(type => type.name);
     expect(names).toEqual(expect.arrayContaining(['DUCKDB', 'SQLITE']));

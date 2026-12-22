@@ -53,6 +53,33 @@ export function qualifiedTableName(
   return parts.map(quote).join('.');
 }
 
+/**
+ * 按数据源类型组装表引用。
+ *
+ * <p>InfluxDB（1.x/2.x/3.x）通过请求参数 {@code db} 指定数据库/桶，查询语句中的表名只能是
+ * measurement 本身，不能拼接数据库或 schema 限定：在 InfluxDB 3.x 中
+ * {@code "iot_demo"."cpu"} 会被解析成不存在的 catalog.schema.table
+ * （{@code public.iot_demo.cpu}）。</p>
+ *
+ * @param type    数据源类型，如 INFLUXDB、MYSQL、POSTGRESQL
+ * @param quote   标识符引用方法
+ * @param catalog catalog / database 名，可为空
+ * @param schema  schema 名，可为空
+ * @param table   表名
+ */
+export function tableReferenceForDataSource(
+  type: string | null | undefined,
+  quote: (identifier: string) => string,
+  catalog?: string | null,
+  schema?: string | null,
+  table?: string | null,
+): string {
+  if ((type || '').toUpperCase().includes('INFLUX')) {
+    return qualifiedTableName(quote, undefined, undefined, table);
+  }
+  return qualifiedTableName(quote, catalog, schema, table);
+}
+
 const BACKTICK_TYPES = ['MYSQL', 'TIDB', 'DORIS', 'CLICKHOUSE', 'TDENGINE', 'HIVE'];
 const BRACKET_TYPES = ['SQLSERVER', 'SQL_SERVER', 'MSSQL'];
 

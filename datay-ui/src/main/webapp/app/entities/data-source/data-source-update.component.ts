@@ -320,8 +320,12 @@ export default defineComponent({
       if (dbType.defaultPort && !dataSource.value.port) {
         dataSource.value.port = dbType.defaultPort;
       }
-      if (dbType.supportedVersions.length > 0 && !dataSource.value.version) {
-        dataSource.value.version = dbType.supportedVersions[dbType.supportedVersions.length - 1];
+      if (dbType.supportedVersions.length > 0) {
+        if (!dataSource.value.version || !dbType.supportedVersions.includes(dataSource.value.version)) {
+          dataSource.value.version = dbType.supportedVersions[dbType.supportedVersions.length - 1];
+        }
+      } else {
+        dataSource.value.version = null;
       }
       updateUrl();
     };

@@ -61,6 +61,19 @@
                 <el-option v-for="dbType in dbTypes" :key="dbType.name" :value="dbType.name" :label="dbType.displayName" />
               </el-select>
             </el-form-item>
+            <el-form-item v-if="selectedDbType?.showVersionSelector && selectedDbType.supportedVersions.length > 0" label="版本">
+              <el-select
+                name="version"
+                id="data-source-version"
+                data-cy="version"
+                v-model="dataSource.version"
+                clearable
+                placeholder="自动识别（兼容旧数据源）"
+                @change="onVersionChange"
+              >
+                <el-option v-for="ver in selectedDbType.supportedVersions" :key="ver" :value="ver" :label="ver" />
+              </el-select>
+            </el-form-item>
             <el-form-item v-if="showDriverUpload" label="JDBC 驱动">
               <div class="driver-upload-row">
                 <el-tag v-if="driverInstalled" type="success" size="small">已安装</el-tag>

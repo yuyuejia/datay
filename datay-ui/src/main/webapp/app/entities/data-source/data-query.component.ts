@@ -14,7 +14,7 @@ import { foldKeymap } from '@codemirror/language';
 import { format } from 'sql-formatter';
 import DataQueryAi from './data-query-ai.vue';
 import TableLineage from './TableLineage.vue';
-import { getSqlDialect, getSqlEditorDialect, getSqlFormatterDialect, qualifiedTableName } from '@/shared/sql/sql-dialect';
+import { getSqlDialect, getSqlEditorDialect, getSqlFormatterDialect, tableReferenceForDataSource } from '@/shared/sql/sql-dialect';
 import { sqlEditorBaseExtensions } from '@/shared/sql/sql-editor-theme';
 
 interface TableNode {
@@ -871,7 +871,7 @@ export default defineComponent({
     const getDialect = () => getSqlDialect(dataSourceType.value);
 
     const qualifiedName = (data: TableNode, quote: (id: string) => string) =>
-      qualifiedTableName(quote, data.catalog, data.schema, data.name);
+      tableReferenceForDataSource(dataSourceType.value, quote, data.catalog, data.schema, data.name);
 
     const isMongoDataSource = () => (dataSourceType.value || '').toUpperCase().includes('MONGO');
     const isMilvusDataSource = () => (dataSourceType.value || '').toUpperCase().includes('MILVUS');
@@ -879,7 +879,8 @@ export default defineComponent({
 
     const buildSelectSql = (catalog: string | undefined, schema: string | undefined, tableName: string, limit = 100) => {
       const dialect = getDialect();
-      const baseSql = `SELECT * FROM ${qualifiedTableName(dialect.quote, catalog, schema, tableName)}`;
+      const tableRef = tableReferenceForDataSource(dataSourceType.value, dialect.quote, catalog, schema, tableName);
+      const baseSql = `SELECT * FROM ${tableRef}`;
       return dialect.limit(baseSql, limit);
     };
 

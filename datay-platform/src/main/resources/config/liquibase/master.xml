@@ -86,6 +86,7 @@
     <include file="config/liquibase/changelog/20261212000000_add_data_quality_rule_dimension.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261212010000_add_data_quality_work_order.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261212020000_add_quality_task_auto_work_order.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261222000000_add_version_to_datasource.xml" relativeToChangelogFile="false"/>
     <!-- jhipster-needle-liquibase-add-changelog - JHipster will add liquibase changelogs here -->
     <!-- jhipster-needle-liquibase-add-constraints-changelog - JHipster will add liquibase constraints changelogs here -->
     <!-- jhipster-needle-liquibase-add-incremental-changelog - JHipster will add incremental liquibase changelogs here -->

@@ -110,6 +110,7 @@ public class Gbase8sDataSourceProvider extends JdbcDataSourceProvider {
         }
         DatasourceInfo copy = new DatasourceInfo();
         copy.setType(info.getType());
+        copy.setVersion(info.getVersion());
         copy.setHostname(info.getHostname());
         copy.setPort(info.getPort());
         copy.setUrl(merged);

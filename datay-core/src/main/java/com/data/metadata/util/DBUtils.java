@@ -1695,6 +1695,7 @@ public class DBUtils {
         }
         String urlLower = datasourceInfo.getUrl().toLowerCase();
         info.setType(datasourceInfo.getType());
+        info.setVersion(datasourceInfo.getVersion());
         info.setUrl(datasourceInfo.getUrl());
         info.setExtraParams(datasourceInfo.getExtraParams());
         info.setUsername(datasourceInfo.getUsername());

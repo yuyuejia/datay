@@ -95,6 +95,8 @@ export interface DbType {
   databaseLabel?: string;
   /** 数据库名输入框旁的连接标识类型（如 Oracle 服务名/SID） */
   identifierTypes?: IdentifierTypeDef[];
+  /** 是否在表单中展示版本选择下拉（仅对需要显式区分协议版本的类型开放，如 InfluxDB） */
+  showVersionSelector?: boolean;
   /**
    * 扩展参数是否需要自动拼接到 JDBC URL。
    * prefix 为第一个参数前的分隔符，separator 为后续参数分隔符（如 GBase 8s 的 `:` + `;`）。
@@ -822,13 +824,15 @@ export const dbTypes: DbType[] = shallowReactive<DbType[]>([
     tags: [DB_TYPE_CATEGORY.TIMESERIES],
     displayName: 'InfluxDB',
     jdbcUrlTemplate: 'http://{host}:{port}',
-    supportedVersions: [],
+    supportedVersions: ['1.x', '2.x', '3.x'],
+    showVersionSelector: true,
     defaultPort: '8086',
     image: '/content/images/influxdb.svg',
-    // 非 JDBC 时序数据库：通过 HTTP API 访问（1.x InfluxQL / 2.x Flux）。
+    // 非 JDBC 时序数据库：通过 HTTP API 访问（1.x InfluxQL / 2.x Flux / 3.x SQL、InfluxQL）。
     jdbc: false,
-    // 仅使用自定义 URL 模式：URL 直接携带协议与主机端口，Bucket（2.x）/ Database（1.x）存入「默认Schema」，
-    // 1.x 使用用户名/密码认证；2.x 只需额外的 Org 与 Token 两个参数（填写即自动按 2.x 连接）。
+    // 仅使用自定义 URL 模式：URL 直接携带协议与主机端口，Bucket（2.x）/ Database（1.x、3.x）存入「默认Schema」，
+    // 1.x 使用用户名/密码认证；2.x 需额外的 Org 与 Token；3.x 使用 Bearer Token。
+    // 版本字段为空时后端保持旧推断逻辑（有 Org/Token 按 2.x，否则 1.x）。
     network: false,
     credentials: true,
     credentialsOptional: true,
@@ -836,12 +840,19 @@ export const dbTypes: DbType[] = shallowReactive<DbType[]>([
     databaseEnabled: false,
     // 默认 Schema 承载 Bucket / Database，保存时不能清空
     extraParamsTemplate: [
-      { key: 'influx.org', label: 'Org (2.x)', required: false, description: 'InfluxDB 2.x 组织名，填写后自动按 2.x（Flux）连接' },
+      { key: 'influx.org', label: 'Org (2.x)', required: false, description: 'InfluxDB 2.x 组织名' },
       {
         key: 'influx.token',
-        label: 'Token (2.x)',
+        label: 'Token (2.x/3.x)',
         required: false,
-        description: 'InfluxDB 2.x API Token；缺省且无 Org 时按 1.x（InfluxQL + 用户名/密码）连接',
+        description: 'InfluxDB 2.x/3.x API Token；3.x 使用 Bearer 认证',
+      },
+      {
+        key: 'influx.query_language',
+        label: '查询语言 (3.x)',
+        required: false,
+        defaultValue: 'sql',
+        description: 'InfluxDB 3.x 查询语言：sql（默认）或 influxql',
       },
     ],
   },

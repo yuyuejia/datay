@@ -19,9 +19,11 @@ import com.data.datafusion.service.dto.MaterializeOptionsDTO;
 import com.data.datafusion.service.mapper.DataSyncMapper;
 import com.data.datafusion.service.mapper.DataSyncTableConfigMapper;
 import com.data.datafusion.service.materialize.MaterializeOptionsService;
+import com.data.datasource.DataSourceConnection;
 import com.data.datasource.DataSourceProvider;
 import com.data.datasource.DataSourceProviderFactory;
 import com.data.datasource.provider.JdbcDataSourceProvider;
+import com.data.datasource.provider.influxdb.InfluxDbDataSourceProvider;
 import com.data.metadata.util.DBUtils;
 import com.data.job.DatasourceInfo;
 import com.data.metadata.ColumnMeta;
@@ -355,69 +357,157 @@ public class DataSyncService {
     }
 
     public void syncTablesDDL(DataSyncDTO dataSyncDTO) throws SQLException {
-        Optional<DataSourceDTO> source = dataSourceService.findOne(dataSyncDTO.getSource());
+        Optional<DataSourceDTO> sourceOpt = dataSourceService.findOne(dataSyncDTO.getSource());
+        Optional<DataSourceDTO> targetOpt = dataSourceService.findOne(dataSyncDTO.getTarget());
+        if (sourceOpt.isEmpty() || targetOpt.isEmpty()) {
+            return;
+        }
+        DataSourceDTO source = sourceOpt.get();
+        DataSourceDTO target = targetOpt.get();
+        if (!isJdbcDatasource(target)) {
+            // Elasticsearch 等非 JDBC 目标无建表概念，跳过 DDL，写入时按需创建索引
+            LOG.debug("目标数据源 {} 为非 JDBC 类型，跳过建表 DDL", target.getType());
+            return;
+        }
+        DatasourceInfo sourceInfo = DataSourceQueryService.toDatasourceInfo(source);
+        DatasourceInfo targetInfo = DataSourceQueryService.toDatasourceInfo(target);
+        boolean quackTarget = targetInfo.getUrl() != null && targetInfo.getUrl().startsWith("quack:");
+        if (isJdbcDatasource(source)) {
+            try (
+                Connection sConnection = DBUtils.getConnection(sourceInfo);
+                Connection tConnection = DBUtils.getConnection(targetInfo)
+            ) {
+                syncTablesDDLFromJdbc(sConnection, tConnection, dataSyncDTO, source, target, quackTarget);
+            }
+            return;
+        }
+        // InfluxDB 等非 JDBC 源端：通过统一连接抽象读取元数据，再转换生成目标表 DDL
+        try (
+            DataSourceConnection sConnection = DataSourceProviderFactory.connect(sourceInfo);
+            Connection tConnection = DBUtils.getConnection(targetInfo)
+        ) {
+            syncTablesDDLFromConnection(sConnection, tConnection, dataSyncDTO, source, target, quackTarget);
+        } catch (SQLException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new SQLException("同步源表结构失败: " + e.getMessage(), e);
+        }
+    }
 
-        Optional<DataSourceDTO> target = dataSourceService.findOne(dataSyncDTO.getTarget());
-        if (source.isPresent() && target.isPresent()) {
-            if (!isJdbcDatasource(target.get())) {
-                // Elasticsearch 等非 JDBC 目标无建表概念，跳过 DDL，写入时按需创建索引
-                LOG.debug("目标数据源 {} 为非 JDBC 类型，跳过建表 DDL", target.get().getType());
-                return;
-            }
-            DatasourceInfo sourceInfo = DataSourceQueryService.toDatasourceInfo(source.get());
-            DatasourceInfo targetInfo = DataSourceQueryService.toDatasourceInfo(target.get());
-            boolean quackTarget = targetInfo.getUrl() != null && targetInfo.getUrl().startsWith("quack:");
-            try (Connection sConnection = DBUtils.getConnection(sourceInfo); Connection tConnection = DBUtils.getConnection(targetInfo)) {
-                List<DataSyncTableConfigDTO> selectedTables = dataSyncDTO.getSelectedTables();
-                if (selectedTables == null || selectedTables.stream().noneMatch(table -> hasText(table.getSrcTableName()))) {
-                    // 未选择表时按全库同步处理：创建源 schema 下所有表的目标表结构
-                    String srcSchema = resolveSourceSchema(dataSyncDTO, source.get());
-                    String desSchema = resolveTargetSchema(dataSyncDTO, target.get());
-                    IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
-                    for (TableMeta tableMeta : DBUtils.getBaseTableList(sConnection, srcSchema)) {
-                        String tableName = tableMeta.getTable();
-                        if (!hasText(tableName) || tableName.endsWith("_backup") || tableName.endsWith("_tmp")) {
-                            continue;
-                        }
-                        String tableSchema = hasText(tableMeta.getSchema()) ? tableMeta.getSchema() : srcSchema;
-                        createTargetTable(
-                            sConnection,
-                            tConnection,
-                            source.get(),
-                            target.get(),
-                            tableSchema,
-                            tableName,
-                            desSchema,
-                            tableName,
-                            null,
-                            null,
-                            namingStrategy,
-                            quackTarget
-                        );
-                    }
-                    return;
+    private void syncTablesDDLFromJdbc(
+        Connection sConnection,
+        Connection tConnection,
+        DataSyncDTO dataSyncDTO,
+        DataSourceDTO source,
+        DataSourceDTO target,
+        boolean quackTarget
+    ) throws SQLException {
+        List<DataSyncTableConfigDTO> selectedTables = dataSyncDTO.getSelectedTables();
+        if (selectedTables == null || selectedTables.stream().noneMatch(table -> hasText(table.getSrcTableName()))) {
+            // 未选择表时按全库同步处理：创建源 schema 下所有表的目标表结构
+            String srcSchema = resolveSourceSchema(dataSyncDTO, source);
+            String desSchema = resolveTargetSchema(dataSyncDTO, target);
+            IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
+            for (TableMeta tableMeta : DBUtils.getBaseTableList(sConnection, srcSchema)) {
+                String tableName = tableMeta.getTable();
+                if (!hasText(tableName) || tableName.endsWith("_backup") || tableName.endsWith("_tmp")) {
+                    continue;
                 }
-                IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
-                for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
-                    if (!hasText(tableConfigDTO.getSrcTableName())) {
-                        continue;
-                    }
-                    createTargetTable(
-                        sConnection,
-                        tConnection,
-                        source.get(),
-                        target.get(),
-                        tableConfigDTO.getSrcSchemaName(),
-                        tableConfigDTO.getSrcTableName(),
-                        tableConfigDTO.getDesSchemaName(),
-                        tableConfigDTO.getDesTableName(),
-                        firstNonBlank(tableConfigDTO.getDesColPks(), tableConfigDTO.getSrcColPks()),
-                        tableConfigDTO.getColumeConfig(),
-                        namingStrategy,
-                        quackTarget
-                    );
-                }
+                String tableSchema = hasText(tableMeta.getSchema()) ? tableMeta.getSchema() : srcSchema;
+                createTargetTable(
+                    sConnection,
+                    tConnection,
+                    source,
+                    target,
+                    tableSchema,
+                    tableName,
+                    desSchema,
+                    tableName,
+                    null,
+                    null,
+                    namingStrategy,
+                    quackTarget
+                );
             }
+            return;
+        }
+        IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
+        for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
+            if (!hasText(tableConfigDTO.getSrcTableName())) {
+                continue;
+            }
+            createTargetTable(
+                sConnection,
+                tConnection,
+                source,
+                target,
+                tableConfigDTO.getSrcSchemaName(),
+                tableConfigDTO.getSrcTableName(),
+                tableConfigDTO.getDesSchemaName(),
+                tableConfigDTO.getDesTableName(),
+                firstNonBlank(tableConfigDTO.getDesColPks(), tableConfigDTO.getSrcColPks()),
+                tableConfigDTO.getColumeConfig(),
+                namingStrategy,
+                quackTarget
+            );
+        }
+    }
+
+    private void syncTablesDDLFromConnection(
+        DataSourceConnection sConnection,
+        Connection tConnection,
+        DataSyncDTO dataSyncDTO,
+        DataSourceDTO source,
+        DataSourceDTO target,
+        boolean quackTarget
+    ) throws Exception {
+        List<DataSyncTableConfigDTO> selectedTables = dataSyncDTO.getSelectedTables();
+        if (selectedTables == null || selectedTables.stream().noneMatch(table -> hasText(table.getSrcTableName()))) {
+            String srcSchema = resolveSourceSchema(dataSyncDTO, source);
+            String desSchema = resolveTargetSchema(dataSyncDTO, target);
+            IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
+            for (TableMeta tableMeta : sConnection.getTables(srcSchema, null, null)) {
+                String tableName = tableMeta.getTable();
+                if (!hasText(tableName) || tableName.endsWith("_backup") || tableName.endsWith("_tmp")) {
+                    continue;
+                }
+                String tableSchema = hasText(tableMeta.getSchema()) ? tableMeta.getSchema() : srcSchema;
+                createTargetTable(
+                    sConnection,
+                    tConnection,
+                    source,
+                    target,
+                    tableSchema,
+                    tableName,
+                    desSchema,
+                    tableName,
+                    null,
+                    null,
+                    namingStrategy,
+                    quackTarget
+                );
+            }
+            return;
+        }
+        IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
+        for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
+            if (!hasText(tableConfigDTO.getSrcTableName())) {
+                continue;
+            }
+            createTargetTable(
+                sConnection,
+                tConnection,
+                source,
+                target,
+                tableConfigDTO.getSrcSchemaName(),
+                tableConfigDTO.getSrcTableName(),
+                tableConfigDTO.getDesSchemaName(),
+                tableConfigDTO.getDesTableName(),
+                firstNonBlank(tableConfigDTO.getDesColPks(), tableConfigDTO.getSrcColPks()),
+                tableConfigDTO.getColumeConfig(),
+                namingStrategy,
+                quackTarget
+            );
         }
     }
 
@@ -452,6 +542,73 @@ public class DataSyncService {
         if (sourceProvider instanceof JdbcDataSourceProvider jdbcSourceProvider) {
             jdbcSourceProvider.enrichTableMetaForSync(sConnection, sourceSchema, srcTableName, srcTable);
         }
+        createTargetTableFromMeta(
+            srcTable,
+            tConnection,
+            source,
+            target,
+            targetSchema,
+            targetTableName,
+            desColPks,
+            tableConfigJson,
+            namingStrategy,
+            quackTarget
+        );
+    }
+
+    private void createTargetTable(
+        DataSourceConnection sConnection,
+        Connection tConnection,
+        DataSourceDTO source,
+        DataSourceDTO target,
+        String srcSchema,
+        String srcTableName,
+        String desSchema,
+        String desTableName,
+        String desColPks,
+        String tableConfigJson,
+        IdentifierCaseStrategy namingStrategy,
+        boolean quackTarget
+    ) throws Exception {
+        String targetSchema = hasText(desSchema) ? desSchema : target.getSchemaName();
+        String targetTableName = namingStrategy.apply(hasText(desTableName) ? desTableName : srcTableName);
+        if (DBUtils.tableExists(tConnection, targetSchema, targetTableName)) {
+            return;
+        }
+        String sourceSchema = hasText(srcSchema) ? srcSchema : source.getSchemaName();
+        TableMeta srcTable = sConnection.getTableMeta(sourceSchema, srcTableName);
+        if (srcTable == null || srcTable.columns() == null || srcTable.columns().isEmpty()) {
+            throw new SQLException("无法读取源表结构: " + srcTableName);
+        }
+        if (!hasText(srcTable.getDbType())) {
+            srcTable.setDbType(DBUtils.getDBType(source.getType(), source.getUrl()));
+        }
+        createTargetTableFromMeta(
+            srcTable,
+            tConnection,
+            source,
+            target,
+            targetSchema,
+            targetTableName,
+            desColPks,
+            tableConfigJson,
+            namingStrategy,
+            quackTarget
+        );
+    }
+
+    private void createTargetTableFromMeta(
+        TableMeta srcTable,
+        Connection tConnection,
+        DataSourceDTO source,
+        DataSourceDTO target,
+        String targetSchema,
+        String targetTableName,
+        String desColPks,
+        String tableConfigJson,
+        IdentifierCaseStrategy namingStrategy,
+        boolean quackTarget
+    ) throws SQLException {
         String targetDbType = DBUtils.getDBType(target.getType(), target.getUrl());
         // 转换并创建目标表
         TableMeta targetTable = DatabaseConverter.convert(
@@ -766,25 +923,6 @@ public class DataSyncService {
         int readParallelism = normalizeParallelism(dataSyncDTO.getReadParallelism());
         int writeParallelism = normalizeParallelism(dataSyncDTO.getWriteParallelism());
 
-        // 生成 JdbcInput 组件
-        Map<String, Object> jdbcInput = new LinkedHashMap<>();
-        jdbcInput.put(".id", RandomUtil.randomString(8));
-        jdbcInput.put(".name", "StreamJdbcInput");
-
-        if (source != null) {
-            Map<String, Object> sourceIdInput = new LinkedHashMap<>();
-            sourceIdInput.put("url", source.getUrl());
-            sourceIdInput.put("driver", DBUtils.getDriverClassName(source.getUrl()));
-            sourceIdInput.put("username", source.getUsername());
-            sourceIdInput.put("password", source.getPassword());
-            sourceIdInput.put("dbschema", srcSchema);
-            sourceIdInput.put("type", source.getType());
-            sourceIdInput.put("hostname", source.getHostname());
-            sourceIdInput.put("port", source.getPort());
-            sourceIdInput.put("extraParams", source.getExtraParams());
-            jdbcInput.put("sourceId", sourceIdInput);
-        }
-
         StringBuilder tableList = new StringBuilder();
         JSONObject incrColumn = new JSONObject();
         JSONObject partitionColumn = new JSONObject();
@@ -818,18 +956,51 @@ public class DataSyncService {
                 partitionColumn.put(tableConfigDTO.getSrcTableName(), configuredPartitionColumn);
             }
         }
-        // 未选择表时 table 为空，StreamJdbcInput 会自动同步 schema 下的所有表
-        jdbcInput.put("schema", srcSchema);
-        jdbcInput.put("table", tableList.length() > 0 ? tableList.substring(0, tableList.length() - 1) : "");
-        jdbcInput.put("incrColumn", incrColumn);
-        if (!partitionColumn.isEmpty()) {
-            jdbcInput.put("partitionColumn", partitionColumn);
+
+        List<Map<String, Object>> inputNodes = new ArrayList<>();
+        if (isInfluxDbDatasource(source)) {
+            // InfluxDB 为非 JDBC 源端：每个 measurement 生成一个 InfluxDBInput 节点，全量读取（不附加默认时间窗口）
+            List<Map<String, String>> influxTables = resolveInfluxInputTables(source, selectedTables, srcSchema);
+            if (influxTables.isEmpty()) {
+                throw new IllegalArgumentException(
+                    "未找到可同步的 InfluxDB measurement，请选择表或为数据源配置 Schema（Bucket/Database）"
+                );
+            }
+            for (Map<String, String> tableInfo : influxTables) {
+                Map<String, Object> inputNode = new LinkedHashMap<>();
+                inputNode.put(".id", RandomUtil.randomString(8));
+                inputNode.put(".name", "InfluxDBInput");
+                if (source != null) {
+                    inputNode.put("sourceId", buildSourceId(source, tableInfo.get("schema")));
+                }
+                inputNode.put("measurement", tableInfo.get("table"));
+                inputNode.put("start", "");
+                inputNode.put("allTime", true);
+                inputNode.put("batchSize", 1000);
+                inputNodes.add(inputNode);
+            }
+        } else {
+            // 生成 JdbcInput 组件
+            Map<String, Object> jdbcInput = new LinkedHashMap<>();
+            jdbcInput.put(".id", RandomUtil.randomString(8));
+            jdbcInput.put(".name", "StreamJdbcInput");
+            if (source != null) {
+                jdbcInput.put("sourceId", buildSourceId(source, srcSchema));
+            }
+            // 未选择表时 table 为空，StreamJdbcInput 会自动同步 schema 下的所有表
+            jdbcInput.put("schema", srcSchema);
+            jdbcInput.put("table", tableList.length() > 0 ? tableList.substring(0, tableList.length() - 1) : "");
+            jdbcInput.put("incrColumn", incrColumn);
+            if (!partitionColumn.isEmpty()) {
+                jdbcInput.put("partitionColumn", partitionColumn);
+            }
+            jdbcInput.put("maxRowsPerPartition", "10000");
+            jdbcInput.put("where", ""); // 假设 DataSyncDTO 有 getWhereClause 方法
+            // 源端按主键分区并发读取
+            jdbcInput.put("parallelism", readParallelism);
+            inputNodes.add(jdbcInput);
         }
-        jdbcInput.put("maxRowsPerPartition", "10000");
-        jdbcInput.put("where", ""); // 假设 DataSyncDTO 有 getWhereClause 方法
-        // 源端按主键分区并发读取
-        jdbcInput.put("parallelism", readParallelism);
-        units.add(jdbcInput);
+        units.addAll(inputNodes);
 
         // 生成输出组件：JDBC 目标用 StreamJdbcOutput，非 JDBC 目标（如 Elasticsearch）用 ElasticsearchOutput
         boolean jdbcTarget = isJdbcDatasource(target);
@@ -845,6 +1016,7 @@ public class DataSyncService {
             sourceIdOutput.put("password", target.getPassword());
             sourceIdOutput.put("dbschema", desSchema);
             sourceIdOutput.put("type", target.getType());
+            sourceIdOutput.put("version", target.getVersion());
             sourceIdOutput.put("hostname", target.getHostname());
             sourceIdOutput.put("port", target.getPort());
             sourceIdOutput.put("extraParams", target.getExtraParams());
@@ -882,18 +1054,87 @@ public class DataSyncService {
         }
         units.add(outputNode);
 
-        // 生成连接信息
-        Map<String, Object> connection = new LinkedHashMap<>();
-        connection.put("sourceId", jdbcInput.get(".id"));
-        connection.put("sourcePort", 0);
-        connection.put("targetId", outputNode.get(".id"));
-
-        connections.add(connection);
+        // 生成连接信息：每个输入节点都连接到目标输出节点
+        for (Map<String, Object> inputNode : inputNodes) {
+            Map<String, Object> connection = new LinkedHashMap<>();
+            connection.put("sourceId", inputNode.get(".id"));
+            connection.put("sourcePort", 0);
+            connection.put("targetId", outputNode.get(".id"));
+            connections.add(connection);
+        }
         // 生成最终的 JSON 结构
         etlJobJson.put("units", units);
         etlJobJson.put("connections", connections);
         etlJobJson.put("version", "1.0.0");
 
         return JSONUtil.toJsonStr(etlJobJson);
+    }
+
+    /**
+     * 构造组件内的数据源连接信息（DAGParser 会把 sourceId 转成组件的 datasource 属性）。
+     */
+    private static Map<String, Object> buildSourceId(DataSourceDTO source, String schema) {
+        Map<String, Object> sourceId = new LinkedHashMap<>();
+        sourceId.put("url", source.getUrl());
+        sourceId.put("driver", DBUtils.getDriverClassName(source.getUrl()));
+        sourceId.put("username", source.getUsername());
+        sourceId.put("password", source.getPassword());
+        sourceId.put("dbschema", schema);
+        sourceId.put("type", source.getType());
+        sourceId.put("version", source.getVersion());
+        sourceId.put("hostname", source.getHostname());
+        sourceId.put("port", source.getPort());
+        sourceId.put("extraParams", source.getExtraParams());
+        return sourceId;
+    }
+
+    /**
+     * 解析 InfluxDB 源端要同步的 measurement 列表：优先使用已选择的表，
+     * 未选择表时按数据源 Schema（Database）读取全部 measurement。
+     */
+    private List<Map<String, String>> resolveInfluxInputTables(
+        DataSourceDTO source,
+        List<DataSyncTableConfigDTO> selectedTables,
+        String srcSchema
+    ) {
+        List<Map<String, String>> result = new ArrayList<>();
+        boolean hasSelected = selectedTables.stream().anyMatch(table -> hasText(table.getSrcTableName()));
+        if (hasSelected) {
+            for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
+                if (!hasText(tableConfigDTO.getSrcTableName())) {
+                    continue;
+                }
+                Map<String, String> item = new LinkedHashMap<>();
+                item.put(
+                    "schema",
+                    hasText(tableConfigDTO.getSrcSchemaName()) ? tableConfigDTO.getSrcSchemaName() : srcSchema
+                );
+                item.put("table", tableConfigDTO.getSrcTableName());
+                result.add(item);
+            }
+            return result;
+        }
+        if (source == null) {
+            return result;
+        }
+        try (DataSourceConnection connection = DataSourceProviderFactory.connect(DataSourceQueryService.toDatasourceInfo(source))) {
+            for (TableMeta tableMeta : connection.getTables(srcSchema, null, null)) {
+                String tableName = tableMeta.getTable();
+                if (!hasText(tableName) || tableName.endsWith("_backup") || tableName.endsWith("_tmp")) {
+                    continue;
+                }
+                Map<String, String> item = new LinkedHashMap<>();
+                item.put("schema", hasText(tableMeta.getSchema()) ? tableMeta.getSchema() : srcSchema);
+                item.put("table", tableName);
+                result.add(item);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("读取 InfluxDB measurement 列表失败: " + e.getMessage(), e);
+        }
+        return result;
+    }
+
+    private static boolean isInfluxDbDatasource(DataSourceDTO dto) {
+        return dto != null && dto.getType() != null && InfluxDbDataSourceProvider.TYPE.equalsIgnoreCase(dto.getType().trim());
     }
 }

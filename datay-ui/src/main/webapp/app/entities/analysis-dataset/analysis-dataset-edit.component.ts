@@ -543,8 +543,10 @@ export default defineComponent({
       if (!selectedTable.value) {
         return;
       }
-      const prefix = selectedSchema.value ? `${selectedSchema.value}.` : '';
       const dataSource = dataSources.value.find((item: any) => item.id === form.value.dataSourceId);
+      // InfluxDB 通过 db 参数指定数据库/桶，SQL 中的表名只写 measurement，不拼接数据库前缀
+      const isInflux = (dataSource?.type || '').toUpperCase().includes('INFLUX');
+      const prefix = !isInflux && selectedSchema.value ? `${selectedSchema.value}.` : '';
       const statement = getSqlDialect(dataSource?.type).limit(`SELECT *\nFROM ${prefix}${selectedTable.value}`, 100);
       sqlText.value = sqlText.value?.trim() ? `${sqlText.value.trim()}\n\n${statement}` : statement;
     };
