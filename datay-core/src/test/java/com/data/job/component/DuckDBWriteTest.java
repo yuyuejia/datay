@@ -3,18 +3,24 @@ package com.data.job.component;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.data.job.Component.ComponentType;
+import com.data.job.DuckDBEngine;
 import com.data.job.ExecutionContext;
 import com.data.job.FlowFile;
 import com.data.job.TaskLogger;
 import com.data.job.component.DuckDBWrite;
+import com.data.metadata.TableMeta;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class DuckDBWriteTest {
 
@@ -100,6 +106,43 @@ public class DuckDBWriteTest {
         flowFile.setJsonArray(new JSONArray());
         
         component.execute(flowFile);
+    }
+
+    @Test
+    @Timeout(60000)
+    public void testExecuteInfersMetaWhenUpstreamTableMetaHasNoColumns() throws Exception {
+        String dbFile = "duckdb-empty-meta-test-" + System.nanoTime();
+        try {
+            component.setDbFile(dbFile);
+            component.setTable("SIXDEVICE");
+            component.setModel("overwrite");
+
+            TableMeta emptyMeta = new TableMeta("SIXDEVICE");
+            emptyMeta.setSchema("db1");
+            emptyMeta.setDbType("INFLUXDB");
+
+            JSONArray jsonArray = new JSONArray();
+            JSONObject record = new JSONObject();
+            record.put("Scada_name", "pump-1");
+            record.put("Scada_value", 1.5);
+            jsonArray.add(record);
+
+            FlowFile flowFile = new FlowFile();
+            flowFile.setJsonArray(jsonArray);
+            flowFile.setAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA, emptyMeta);
+
+            component.execute(flowFile);
+
+            try (Connection conn = DuckDBEngine.getInstance().getConnection(dbFile);
+                 Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT Scada_name, Scada_value FROM main.sixdevice")) {
+                assertTrue(rs.next(), "应写入一行数据");
+                assertEquals("pump-1", rs.getString(1));
+                assertEquals(1.5, rs.getDouble(2));
+            }
+        } finally {
+            DuckDBEngine.deleteDBFile(dbFile);
+        }
     }
 
     @Test

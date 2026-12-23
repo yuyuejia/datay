@@ -95,15 +95,15 @@ public class DuckDBWrite extends FlowComponent {
             try (Connection duckdbConn = DuckDBEngine.getInstance().getConnection(dbFileName)) {
                 if (!DBUtils.tableExists(duckdbConn, "main", table)) {
                     // 如果表不存在，根据源表元数据创建表
-                    if (flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA) != null) {
-                        TableMeta sourceTable = (TableMeta) flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+                    Object metaAttr = flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+                    if (metaAttr instanceof TableMeta sourceTable && !sourceTable.columns().isEmpty()) {
                         targetTable = DatabaseConverter.convert(sourceTable.getDbType(), "duckdb", sourceTable);
                         targetTable.setDbType("duckdb");
                         targetTable.setTable(table);
                         targetTable.setSchema("main");
                         applyDateAsTimestamp(targetTable);
-                    }else {
-                        // 如果表元数据为空，根据JSONArray数据内容反推表元数据
+                    } else {
+                        // 表元数据缺失或没有列时，根据JSONArray数据内容反推表元数据
                         targetTable = inferTableMetaFromJsonArray(flowFile, table);
                     }
                     // 生成DDL并创建表

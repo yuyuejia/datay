@@ -314,6 +314,14 @@ class InfluxDbConnectionTest {
     }
 
     @Test
+    void v3ReadsColumnsWhenRequestedTableNameCaseDiffers() throws Exception {
+        TableMeta table = v3Connection().getTableMeta("db1", "CPU");
+        assertTrue(lastV3QueryBody.contains("lower(table_name) = lower('CPU')"), lastV3QueryBody);
+        assertEquals(3, table.columns().size());
+        assertTrue(table.columns().stream().anyMatch(c -> "value".equals(c.getName()) && "DOUBLE".equals(c.getType())));
+    }
+
+    @Test
     void v3ExecutesSqlAndFillsMissingColumns() throws Exception {
         QueryResult result = v3Connection().executeQuery("SELECT * FROM cpu", null, 100);
         assertEquals(List.of("time", "host", "value"), result.getColumns());
@@ -483,9 +491,9 @@ class InfluxDbConnectionTest {
         }
         if (body.contains("information_schema.columns")) {
             return (
-                "[{\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}," +
-                "{\"column_name\":\"host\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
-                "{\"column_name\":\"value\",\"data_type\":\"Float64\"}]"
+                "[{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"host\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"value\",\"data_type\":\"Float64\"}]"
             );
         }
         return (

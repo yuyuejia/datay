@@ -318,6 +318,13 @@ public class DuckDBConverter implements TypeConverter {
     }
 
     public String generateTableDDL(TableMeta table) {
+        if (table == null || table.columns().isEmpty()) {
+            throw new IllegalArgumentException(
+                "生成 DuckDB 建表语句失败：表 " +
+                (table == null ? "" : qualifiedTableName(table)) +
+                " 未包含任何列，请检查上游表元数据或查询结果"
+            );
+        }
         StringBuilder ddl = new StringBuilder("CREATE TABLE ");
         ddl.append(qualifiedTableName(table)).append(" (\n");
 
@@ -344,7 +351,10 @@ public class DuckDBConverter implements TypeConverter {
         if (!primaryKeys.isEmpty()) {
             ddl.append("  PRIMARY KEY (").append(String.join(", ", primaryKeys)).append(")");
         } else {
-            ddl.deleteCharAt(ddl.lastIndexOf(",")); // 没有主键时移除最后一个逗号
+            int lastComma = ddl.lastIndexOf(",");
+            if (lastComma >= 0) {
+                ddl.deleteCharAt(lastComma); // 没有主键时移除最后一个逗号
+            }
         }
 
         ddl.append("\n)").append(";");

@@ -2,6 +2,7 @@ package com.data.metadata.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.data.metadata.ColumnMeta;
@@ -31,6 +32,20 @@ class DuckDBConverterTableCommentTest {
 
         assertFalse(ddl.contains("COMMENT='"), ddl);
         assertTrue(ddl.contains("COMMENT ON TABLE main.t_jcsj_ck_fhz_fw IS '基础数据-存款分户账'"), ddl);
+    }
+
+    @Test
+    void rejectsTableWithoutColumnsWithClearMessage() {
+        TableMeta table = new TableMeta("sixdevice");
+        table.setSchema("main");
+
+        IllegalArgumentException error = assertThrows(
+            IllegalArgumentException.class,
+            () -> new DuckDBConverter().generateTableDDL(table)
+        );
+
+        assertTrue(error.getMessage().contains("未包含任何列"), error.getMessage());
+        assertTrue(error.getMessage().contains("main.sixdevice"), error.getMessage());
     }
 
     @Test

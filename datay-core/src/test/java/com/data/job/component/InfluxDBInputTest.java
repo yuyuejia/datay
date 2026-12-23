@@ -2,6 +2,7 @@ package com.data.job.component;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +11,7 @@ import com.data.job.DatasourceInfo;
 import com.data.job.ExecutionContext;
 import com.data.job.FlowFile;
 import com.data.job.TaskLogger;
+import com.data.metadata.TableMeta;
 import com.sun.net.httpserver.HttpServer;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -35,6 +37,7 @@ class InfluxDBInputTest {
     private TaskLogger taskLogger;
 
     private volatile String v3DataResponse;
+    private volatile String v3ColumnsResponse;
     private volatile String v1DataResponse;
     private volatile String v2DataResponse;
     private volatile String lastV3DataBody;
@@ -51,6 +54,11 @@ class InfluxDBInputTest {
         v1DataResponse =
             "{\"results\":[{\"series\":[{\"name\":\"cpu\",\"columns\":[\"time\",\"value\"]," +
             "\"values\":[[\"2024-01-01T00:00:00Z\",1.5],[\"2024-01-01T01:00:00Z\",2.5]]}]}]}";
+        v3ColumnsResponse =
+            "[{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"host\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"usage\",\"data_type\":\"Float64\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"count\",\"data_type\":\"Int64\"}]";
         v2DataResponse = fluxDataResponse(
             "#group,false,false,false,false\n" +
             "#datatype,string,long,dateTime:RFC3339,double\n" +
@@ -69,11 +77,7 @@ class InfluxDBInputTest {
             String response;
             if ("/api/v3/query_sql".equals(path)) {
                 if (body.contains("information_schema.columns")) {
-                    response =
-                        "[{\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}," +
-                        "{\"column_name\":\"host\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
-                        "{\"column_name\":\"usage\",\"data_type\":\"Float64\"}," +
-                        "{\"column_name\":\"count\",\"data_type\":\"Int64\"}]";
+                    response = v3ColumnsResponse;
                 } else {
                     lastV3DataBody = body;
                     response = v3DataResponse;
@@ -539,6 +543,49 @@ class InfluxDBInputTest {
 
         assertTrue(lastFluxDataBody.contains("range(start: 0)"), "实际查询: " + lastFluxDataBody);
         assertFalse(lastFluxDataBody.contains("stop:"), "allTime 时应忽略 stop");
+    }
+
+    @Test
+    void v3CustomQueryFallsBackToResultColumnsWhenMetadataMissing() {
+        v3ColumnsResponse = "[]";
+        v3DataResponse = rowsJson(
+            "{\"Scada_name\":\"pump-1\",\"Scada_value\":1.5}," +
+            "{\"Scada_name\":\"pump-2\",\"Scada_value\":2.5}"
+        );
+        TestInput input = newInput("3", "db1", "SIXDEVICE");
+        input.setQuery(
+            "SELECT Scada_name, Scada_value FROM \"SIXDEVICE\" WHERE time >= now() - interval '5 minutes'"
+        );
+
+        input.execute(startFlowFile());
+
+        assertEquals(1, input.output.size());
+        TableMeta meta = (TableMeta) input.output.get(0).getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        assertNotNull(meta);
+        assertEquals(
+            List.of("Scada_name", "Scada_value"),
+            meta.columns().stream().map(c -> c.getName()).toList()
+        );
+        assertEquals("STRING", meta.columns().get(0).getType());
+        assertEquals("DOUBLE", meta.columns().get(1).getType());
+    }
+
+    @Test
+    void v3CustomQueryAlignsMetadataWithQueryProjection() {
+        v3DataResponse = rowsJson(
+            "{\"Scada_name\":\"pump-1\",\"Scada_value\":1.5}"
+        );
+        TestInput input = newInput("3", "db1", "SIXDEVICE");
+        input.setQuery("SELECT Scada_name, Scada_value FROM \"SIXDEVICE\"");
+
+        input.execute(startFlowFile());
+
+        TableMeta meta = (TableMeta) input.output.get(0).getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        assertNotNull(meta);
+        assertEquals(
+            List.of("Scada_name", "Scada_value"),
+            meta.columns().stream().map(c -> c.getName()).toList()
+        );
     }
 
     private TestInput newInput(String version, String schema, String measurement) {

@@ -521,22 +521,18 @@ public class InfluxDbConnection implements DataSourceConnection {
             if (database == null) {
                 throw new IllegalArgumentException("未指定数据库：请在数据源中配置默认Schema，或在请求中提供 schema");
             }
-            String sql =
-                "SELECT column_name, data_type FROM information_schema.columns " +
-                "WHERE table_schema = 'iox' AND table_name = " +
-                sqlString(table) +
-                " ORDER BY ordinal_position";
-            QueryResult result = querySqlV3(sql, database);
-            List<ColumnMeta> columns = new ArrayList<>();
-            for (Map<String, Object> row : result.getRows()) {
-                Object columnName = rowValue(row, "column_name");
-                if (columnName == null || String.valueOf(columnName).isBlank()) {
-                    continue;
+            List<ColumnMeta> columns = loadV3Columns(database, table);
+            String metadataDatabase = database;
+            if (columns.isEmpty() && defaultDatabase != null && !defaultDatabase.equals(database)) {
+                // 数据源额外参数 influx.database 覆盖默认数据库时，表元数据也应回退到实际查询库。
+                List<ColumnMeta> fallbackColumns = loadV3Columns(defaultDatabase, table);
+                if (!fallbackColumns.isEmpty()) {
+                    columns = fallbackColumns;
+                    metadataDatabase = defaultDatabase;
                 }
-                columns.add(new ColumnMeta(String.valueOf(columnName), mapV3ColumnType(rowValue(row, "data_type"))));
             }
             TableMeta tableMeta = new TableMeta(table, columns);
-            tableMeta.setSchema(database);
+            tableMeta.setSchema(metadataDatabase);
             tableMeta.setDbType(InfluxDbDataSourceProvider.TYPE);
             return tableMeta;
         }
@@ -590,6 +586,52 @@ public class InfluxDbConnection implements DataSourceConnection {
         tableMeta.setSchema(database);
         tableMeta.setDbType(InfluxDbDataSourceProvider.TYPE);
         return tableMeta;
+    }
+
+    /**
+     * 读取 InfluxDB 3.x 表的列元数据。
+     *
+     * <p>不同版本/写入方式下 information_schema 返回的表名大小写可能与查询时使用的
+     * measurement 不一致，因此先按大小写不敏感匹配，并优先选择与请求表名完全一致的组。</p>
+     */
+    private List<ColumnMeta> loadV3Columns(String database, String table) throws Exception {
+        String sql =
+            "SELECT table_name, column_name, data_type FROM information_schema.columns " +
+            "WHERE table_schema = 'iox' AND lower(table_name) = lower(" +
+            sqlString(table) +
+            ") ORDER BY table_name, ordinal_position";
+        QueryResult result = querySqlV3(sql, database);
+        List<Map<String, Object>> rows = result.getRows();
+        String matchedTable = null;
+        for (Map<String, Object> row : rows) {
+            Object name = rowValue(row, "table_name");
+            if (name != null && table.equals(String.valueOf(name))) {
+                matchedTable = String.valueOf(name);
+                break;
+            }
+        }
+        if (matchedTable == null) {
+            for (Map<String, Object> row : rows) {
+                Object name = rowValue(row, "table_name");
+                if (name != null && !String.valueOf(name).isBlank()) {
+                    matchedTable = String.valueOf(name);
+                    break;
+                }
+            }
+        }
+        List<ColumnMeta> columns = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Object rowTable = rowValue(row, "table_name");
+            if (matchedTable != null && rowTable != null && !matchedTable.equals(String.valueOf(rowTable))) {
+                continue;
+            }
+            Object columnName = rowValue(row, "column_name");
+            if (columnName == null || String.valueOf(columnName).isBlank()) {
+                continue;
+            }
+            columns.add(new ColumnMeta(String.valueOf(columnName), mapV3ColumnType(rowValue(row, "data_type"))));
+        }
+        return columns;
     }
 
     @Override

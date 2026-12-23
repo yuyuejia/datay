@@ -10,8 +10,11 @@ import com.data.job.ComponentRegister;
 import com.data.job.DatasourceInfo;
 import com.data.job.FlowComponent;
 import com.data.job.FlowFile;
+import com.data.metadata.AllDataType;
+import com.data.metadata.ColumnMeta;
 import com.data.metadata.TableMeta;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -128,10 +131,13 @@ public class InfluxDBInput extends FlowComponent {
             TableMeta tableMeta = null;
             if (table != null) {
                 try {
-                    tableMeta = influx.getTableMeta(bucket, table);
+                    // 3.x 查询使用连接默认数据库（influx.database / Schema），表元数据也要取同一数据库。
+                    String metadataSchema = "3".equals(influx.getVersion()) ? null : bucket;
+                    tableMeta = influx.getTableMeta(metadataSchema, table);
                 } catch (Exception e) {
                     logInfo("读取表元数据失败（忽略）：" + e.getMessage());
                 }
+                tableMeta = resolveTableMeta(result, table, tableMeta);
             }
 
             int effectiveBatch = batchSize <= 0 ? 1000 : batchSize;
@@ -635,6 +641,98 @@ public class InfluxDBInput extends FlowComponent {
             }
         }
         return null;
+    }
+
+    /**
+     * 解析下游建表所需的表元数据。
+     *
+     * <p>InfluxDB 3.x 的 information_schema 可能因表名大小写不一致或元数据缺失返回空列，
+     * 直接传递空列会导致下游建表失败（例如 DuckDB 生成 DDL 时无列可拼接）。这里在元数据为空时
+     * 按实际查询结果推断列；自定义查询时按查询投影列裁剪/补齐，避免目标表出现结果中不存在的列。</p>
+     */
+    private TableMeta resolveTableMeta(QueryResult result, String table, TableMeta sourceMeta) {
+        if (table == null) {
+            return null;
+        }
+        List<String> resultColumns = result == null ? List.of() : result.getColumns();
+        List<ColumnMeta> sourceColumns = sourceMeta == null ? List.of() : sourceMeta.columns();
+        boolean customQuery = query != null && !query.trim().isEmpty();
+        List<String> targetNames = new ArrayList<>();
+        if (customQuery && !resultColumns.isEmpty()) {
+            targetNames.addAll(resultColumns);
+        } else if (!sourceColumns.isEmpty()) {
+            for (ColumnMeta column : sourceColumns) {
+                if (column != null && column.getName() != null && !column.getName().isBlank()) {
+                    targetNames.add(column.getName());
+                }
+            }
+        } else if (!resultColumns.isEmpty()) {
+            targetNames.addAll(resultColumns);
+        }
+        if (targetNames.isEmpty()) {
+            return sourceMeta;
+        }
+        List<Map<String, Object>> rows = result == null ? List.of() : result.getRows();
+        List<ColumnMeta> columns = new ArrayList<>();
+        for (String name : targetNames) {
+            ColumnMeta existing = findColumn(sourceColumns, name);
+            String type = existing != null && existing.getType() != null && !existing.getType().isBlank()
+                ? existing.getType()
+                : inferColumnType(rows, name);
+            columns.add(new ColumnMeta(name, type));
+        }
+        TableMeta resolved = new TableMeta(table, columns);
+        if (sourceMeta != null) {
+            resolved.setSchema(sourceMeta.getSchema());
+            resolved.setDbType(sourceMeta.getDbType());
+            resolved.setComment(sourceMeta.getComment());
+        }
+        if (resolved.getDbType() == null) {
+            resolved.setDbType("INFLUXDB");
+        }
+        return resolved;
+    }
+
+    private static ColumnMeta findColumn(List<ColumnMeta> columns, String name) {
+        for (ColumnMeta column : columns) {
+            if (column != null && column.getName() != null && column.getName().equals(name)) {
+                return column;
+            }
+        }
+        for (ColumnMeta column : columns) {
+            if (column != null && column.getName() != null && column.getName().equalsIgnoreCase(name)) {
+                return column;
+            }
+        }
+        return null;
+    }
+
+    private static String inferColumnType(List<Map<String, Object>> rows, String column) {
+        for (Map<String, Object> row : rows) {
+            Object value = rowValue(row, column);
+            if (value == null) {
+                continue;
+            }
+            if (value instanceof Boolean) {
+                return AllDataType.BOOLEAN.getName();
+            }
+            if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long
+                || value instanceof BigInteger) {
+                return AllDataType.BIGINT.getName();
+            }
+            if (value instanceof Number) {
+                return AllDataType.DOUBLE.getName();
+            }
+            if (value instanceof java.util.Date || value instanceof Instant || value instanceof LocalDateTime
+                || value instanceof OffsetDateTime) {
+                return AllDataType.TIMESTAMP.getName();
+            }
+            if (isTimeIncrColumn(column) && parseInstant(String.valueOf(value)) != null) {
+                return AllDataType.TIMESTAMP.getName();
+            }
+            return AllDataType.STRING.getName();
+        }
+        return isTimeIncrColumn(column) ? AllDataType.TIMESTAMP.getName() : AllDataType.STRING.getName();
     }
 
     private void sendRecords(List<Map<String, Object>> rows, String table, TableMeta tableMeta, FlowFile sourceFlowFile) {
