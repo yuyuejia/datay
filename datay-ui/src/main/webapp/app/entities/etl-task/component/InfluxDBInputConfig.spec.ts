@@ -12,6 +12,24 @@ vi.mock('@/components/DataSourceSelector.vue', () => ({
   },
 }));
 
+vi.mock('@/components/DataSourceTableSelector.vue', () => ({
+  default: {
+    name: 'DataSourceTableSelector',
+    props: ['dataSourceId', 'schema', 'selectedTable', 'selectedTables', 'multiple'],
+    emits: ['selected'],
+    template: '<div class="data-source-table-selector-stub" />',
+  },
+}));
+
+vi.mock('@/components/DataSourceTableFieldSelector.vue', () => ({
+  default: {
+    name: 'DataSourceTableFieldSelector',
+    props: ['dataSourceId', 'schema', 'table', 'selectedFields', 'selectedField', 'multiple'],
+    emits: ['selected'],
+    template: '<div class="data-source-table-field-selector-stub" />',
+  },
+}));
+
 const mountConfig = (config: Record<string, unknown> = {}) =>
   mount(InfluxDBInputConfig, {
     props: {
@@ -113,6 +131,145 @@ describe('InfluxDBInputConfig 配置界面', () => {
     expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
       syncMode: 'full',
       incrColumn: '',
+    });
+  });
+
+  it('measurement 使用表选择组件，选择后保存真实表名', async () => {
+    const wrapper = mountConfig({ sourceId: 'ds1', schema: 'deviceinfo', measurement: 'sixdevice' });
+    const selector = wrapper.findComponent({ name: 'DataSourceTableSelector' });
+
+    expect(selector.props()).toMatchObject({
+      dataSourceId: 'ds1',
+      schema: 'deviceinfo',
+      selectedTable: 'sixdevice',
+      multiple: false,
+    });
+
+    selector.vm.$emit('selected', { table: 'sixDevice' });
+    await wrapper.vm.$nextTick();
+    await (wrapper.vm as any).saveConfig();
+
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({ measurement: 'sixDevice' });
+  });
+
+  it('支持手动输入表名', async () => {
+    const wrapper = mountConfig({ sourceId: 'ds1', schema: 'deviceinfo', measurement: '' });
+    const selector = wrapper.findComponent({ name: 'DataSourceTableSelector' });
+
+    selector.vm.$emit('selected', { table: 'manualMeasurement' });
+    await wrapper.vm.$nextTick();
+    await (wrapper.vm as any).saveConfig();
+
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({ measurement: 'manualMeasurement' });
+  });
+
+  it('填写自定义查询时可清空表选择', async () => {
+    const wrapper = mountConfig({
+      sourceId: 'ds1',
+      schema: 'deviceinfo',
+      measurement: 'cpu',
+      query: 'SELECT * FROM "cpu"',
+    });
+    const selector = wrapper.findComponent({ name: 'DataSourceTableSelector' });
+
+    selector.vm.$emit('selected', null);
+    await wrapper.vm.$nextTick();
+    await (wrapper.vm as any).saveConfig();
+
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
+      measurement: '',
+      query: 'SELECT * FROM "cpu"',
+    });
+  });
+
+  it('切换数据源或 Schema 时清空旧的表选择', async () => {
+    const wrapper = mountConfig({
+      sourceId: 'ds1',
+      schema: 'deviceinfo',
+      measurement: 'cpu',
+      fields: ['host'],
+      query: 'SELECT * FROM "cpu"',
+    });
+    const dataSourceSelector = wrapper.findComponent({ name: 'DataSourceSelector' });
+
+    dataSourceSelector.vm.$emit('selected', { dataSourceId: 'ds2', schema: 'other' });
+    await wrapper.vm.$nextTick();
+    await (wrapper.vm as any).saveConfig();
+
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
+      sourceId: 'ds2',
+      schema: 'other',
+      measurement: '',
+      fields: [],
+    });
+  });
+
+  it('同步字段使用多选字段组件并保存选中的字段名', async () => {
+    const wrapper = mountConfig({
+      sourceId: 'ds1',
+      schema: 'deviceinfo',
+      measurement: 'sixDevice',
+      fields: ['MsgId', 'msgId'],
+    });
+    const selector = wrapper.findComponent({ name: 'DataSourceTableFieldSelector' });
+
+    expect(selector.props()).toMatchObject({
+      dataSourceId: 'ds1',
+      schema: 'deviceinfo',
+      table: 'sixDevice',
+      multiple: true,
+      selectedFields: [{ name: 'MsgId' }, { name: 'msgId' }],
+    });
+    expect(selector.classes()).toContain('influx-field-selector');
+
+    selector.vm.$emit('selected', [{ name: 'MsgId' }, { name: 'scada_value' }]);
+    await wrapper.vm.$nextTick();
+    await (wrapper.vm as any).saveConfig();
+
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
+      measurement: 'sixDevice',
+      fields: ['MsgId', 'scada_value'],
+    });
+  });
+
+  it('兼容逗号分隔与对象数组形式的旧字段配置', () => {
+    const comma = mountConfig({
+      sourceId: 'ds1',
+      schema: 'deviceinfo',
+      measurement: 'sixDevice',
+      fields: 'MsgId, scada_value',
+    });
+    expect(
+      comma.findComponent({ name: 'DataSourceTableFieldSelector' }).props('selectedFields'),
+    ).toEqual([{ name: 'MsgId' }, { name: 'scada_value' }]);
+
+    const objects = mountConfig({
+      sourceId: 'ds1',
+      schema: 'deviceinfo',
+      measurement: 'sixDevice',
+      fields: [{ name: 'MsgId' }, { name: 'msgId' }],
+    });
+    expect(
+      objects.findComponent({ name: 'DataSourceTableFieldSelector' }).props('selectedFields'),
+    ).toEqual([{ name: 'MsgId' }, { name: 'msgId' }]);
+  });
+
+  it('切换 measurement 时清空旧的字段选择', async () => {
+    const wrapper = mountConfig({
+      sourceId: 'ds1',
+      schema: 'deviceinfo',
+      measurement: 'cpu',
+      fields: ['host'],
+    });
+    const tableSelector = wrapper.findComponent({ name: 'DataSourceTableSelector' });
+
+    tableSelector.vm.$emit('selected', { table: 'mem' });
+    await wrapper.vm.$nextTick();
+    await (wrapper.vm as any).saveConfig();
+
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
+      measurement: 'mem',
+      fields: [],
     });
   });
 

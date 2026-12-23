@@ -51,6 +51,7 @@ public class DuckDBConverter implements TypeConverter {
         commonDataType2ColumnType.put(AllDataType.CHAR.name(), DuckDBType.CHAR.name());
         commonDataType2ColumnType.put(AllDataType.BPCHAR.name(), DuckDBType.CHAR.name());
         commonDataType2ColumnType.put(AllDataType.NCHAR.name(), DuckDBType.CHAR.name());
+        commonDataType2ColumnType.put(AllDataType.STRING.name(), DuckDBType.VARCHAR.name());
         commonDataType2ColumnType.put(AllDataType.VARCHAR.name(), DuckDBType.VARCHAR.name());
         commonDataType2ColumnType.put(AllDataType.VARCHAR2.name(), DuckDBType.VARCHAR.name());
         commonDataType2ColumnType.put(AllDataType.NVARCHAR.name(), DuckDBType.VARCHAR.name());

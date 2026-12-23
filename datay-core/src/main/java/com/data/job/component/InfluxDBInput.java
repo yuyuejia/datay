@@ -21,8 +21,13 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -43,7 +48,7 @@ import java.util.regex.Pattern;
     value = "InfluxDBInput",
     name = "InfluxDB 输入",
     group = "数据输入",
-    desc = "从 InfluxDB 读取数据点（默认按 Bucket/measurement 构建 Flux/InfluxQL，或直接填写查询语句），支持增量同步，分批向下游传递。",
+    desc = "从 InfluxDB 读取数据点（默认按 Bucket/measurement 构建 Flux/InfluxQL，或直接填写查询语句），支持增量同步与字段选择，分批向下游传递。",
     order = 72
 )
 public class InfluxDBInput extends FlowComponent {
@@ -65,6 +70,13 @@ public class InfluxDBInput extends FlowComponent {
      * 3.x / 1.x 也可填写数值或字符串字段。
      */
     private String incrColumn;
+    /**
+     * 要同步的字段（tag / field）配置。为空时同步全部字段。
+     * <p>支持字符串数组、{@code [{name: "..."}]} 对象数组、JSON 数组字符串或逗号分隔字符串。</p>
+     */
+    private Object fields;
+    /** 解析后的字段列表，保留用户选择顺序并按原始大小写去重。 */
+    private List<String> selectedFields = List.of();
 
     public InfluxDBInput() {
         setType(ComponentType.SOURCE);
@@ -92,6 +104,21 @@ public class InfluxDBInput extends FlowComponent {
                     "InfluxDBInput 需要 InfluxDB 数据源，实际类型: " + datasource.getType()
                 );
             }
+            boolean customQuery = query != null && !query.trim().isEmpty();
+            List<String> projectionFields = List.of();
+            if (!selectedFields.isEmpty()) {
+                if (customQuery) {
+                    // 自定义查询的字段由查询语句决定，避免再叠加字段选择造成结果和元数据不一致
+                    logInfo("已配置自定义查询，忽略字段选择配置");
+                } else if ("2".equals(influx.getVersion())) {
+                    throw new IllegalArgumentException(
+                        "InfluxDB 2.x 自动查询暂不支持字段选择，请填写自定义 Flux 查询并在查询中保留所需字段"
+                    );
+                } else {
+                    projectionFields = resolveProjectionFields(influx.getVersion(), incrField);
+                    logInfo("字段选择: " + projectionFields);
+                }
+            }
             if (incrField != null) {
                 if (lastValue == null) {
                     logInfo(
@@ -108,7 +135,7 @@ public class InfluxDBInput extends FlowComponent {
                     );
                 }
             }
-            String statement = buildStatement(influx, bucket, measurementName, incrField, lastValue);
+            String statement = buildStatement(influx, bucket, measurementName, incrField, lastValue, projectionFields);
             logInfo("执行 InfluxDB 查询: " + statement);
 
             QueryResult result = influx.executeQuery(statement, null, 0);
@@ -129,6 +156,7 @@ public class InfluxDBInput extends FlowComponent {
             logInfo("读取到 " + rows.size() + " 条数据点，measurement: " + table);
 
             TableMeta tableMeta = null;
+            Map<String, String> columnRenames = Map.of();
             if (table != null) {
                 try {
                     // 3.x 查询使用连接默认数据库（influx.database / Schema），表元数据也要取同一数据库。
@@ -137,7 +165,15 @@ public class InfluxDBInput extends FlowComponent {
                 } catch (Exception e) {
                     logInfo("读取表元数据失败（忽略）：" + e.getMessage());
                 }
-                tableMeta = resolveTableMeta(result, table, tableMeta);
+                tableMeta = resolveTableMeta(result, table, tableMeta, projectionFields);
+                // InfluxDB 列名区分大小写，而 DuckDB/MySQL 等关系型目标库不区分；
+                // 冲突列改名后，表元数据和输出数据必须使用同一套列名。
+                columnRenames = renameCaseConflictColumns(tableMeta);
+                if (!columnRenames.isEmpty()) {
+                    logInfo(
+                        "表 " + table + " 存在仅大小写不同的列，已自动重命名（保留首个列名）：" + columnRenames
+                    );
+                }
             }
 
             int effectiveBatch = batchSize <= 0 ? 1000 : batchSize;
@@ -164,18 +200,18 @@ public class InfluxDBInput extends FlowComponent {
                     // 同一增量值的记录不拆到不同批次：只有整组发送后才推进到该值，
                     // 避免组内部分记录已提交、其余记录因中断恢复后满足 > 水位被跳过。
                     updateWatermarkStatus(flowFile, statusKey, watermark);
-                    sendRecords(batch, table, tableMeta, flowFile);
+                    sendRecords(batch, table, tableMeta, flowFile, columnRenames);
                     sentRows += batch.size();
                     batch = new ArrayList<>();
                 }
             }
             if (!batch.isEmpty()) {
                 updateWatermarkStatus(flowFile, statusKey, watermark);
-                sendRecords(batch, table, tableMeta, flowFile);
+                sendRecords(batch, table, tableMeta, flowFile, columnRenames);
                 sentRows += batch.size();
             }
             if (sentRows == 0) {
-                sendRecords(new ArrayList<>(), table, tableMeta, flowFile);
+                sendRecords(new ArrayList<>(), table, tableMeta, flowFile, columnRenames);
             }
             if (incrField != null && watermark != null) {
                 logInfo("增量同步水位: " + statusKey + " = " + watermark);
@@ -210,12 +246,54 @@ public class InfluxDBInput extends FlowComponent {
         flowFile.setStatus(getId() + "." + statusKey, canonicalString(watermark));
     }
 
+    /**
+     * 计算自动查询需要返回的字段。
+     *
+     * <p>保留用户选择顺序；为保证增量同步可用，自动补充增量字段。3.x SQL 不会自动返回
+     * {@code time}，需显式加入投影；InfluxQL（1.x）查询结果始终包含 {@code time}，
+     * 不能把 time 当作普通字段放入 SELECT。
+     * 未选择任何字段时返回空列表，表示沿用 {@code SELECT *}。</p>
+     */
+    private List<String> resolveProjectionFields(String version, String incrField) {
+        if (selectedFields.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<String> names = new LinkedHashSet<>(selectedFields);
+        if (!"1".equals(version)) {
+            names.add("time");
+        }
+        if (incrField != null && !incrField.trim().isEmpty()) {
+            String column = incrField.trim();
+            if (!isTimeIncrColumn(column)) {
+                names.add(column);
+            }
+        }
+        return new ArrayList<>(names);
+    }
+
+    /** 生成 SELECT 投影列；字段为空时返回 {@code *}。 */
+    private static String projectionFieldsClause(List<String> projectionFields, boolean sqlIdentifiers) {
+        if (projectionFields == null || projectionFields.isEmpty()) {
+            return "*";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < projectionFields.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            String column = projectionFields.get(i);
+            sb.append(sqlIdentifiers ? sqlIdentifier(column) : influxQlIdentifier(column));
+        }
+        return sb.toString();
+    }
+
     private String buildStatement(
         InfluxDbConnection influx,
         String bucket,
         String measurementName,
         String incrField,
-        Object lastValue
+        Object lastValue,
+        List<String> projectionFields
     ) {
         if (query != null && !query.trim().isEmpty()) {
             // 自定义查询保持 SQL/Flux/InfluxQL 原样，增量过滤在读取结果后按 incrColumn 完成
@@ -227,7 +305,11 @@ public class InfluxDBInput extends FlowComponent {
                 throw new IllegalArgumentException("InfluxDB 3.x 需要指定 measurement（表名），或直接填写 SQL / InfluxQL 查询语句");
             }
             StringBuilder sb = new StringBuilder();
-            sb.append("SELECT * FROM ").append(sqlIdentifier(measurementName));
+            sb
+                .append("SELECT ")
+                .append(projectionFieldsClause(projectionFields, true))
+                .append(" FROM ")
+                .append(sqlIdentifier(measurementName));
             List<String> conditions = new ArrayList<>();
             if (incrField != null && lastValue != null) {
                 // 已有水位时以水位作为下界，不再叠加 start 初始窗口，避免任务暂停超过窗口后漏数据
@@ -273,7 +355,10 @@ public class InfluxDBInput extends FlowComponent {
                 addInfluxQlTimeCondition(conditions, ">=", start);
                 addInfluxQlTimeCondition(conditions, "<=", stop);
             }
-            StringBuilder sb = new StringBuilder("SELECT * FROM ").append(tableRef);
+            StringBuilder sb = new StringBuilder("SELECT ")
+                .append(projectionFieldsClause(projectionFields, false))
+                .append(" FROM ")
+                .append(tableRef);
             if (!conditions.isEmpty()) {
                 sb.append(" WHERE ").append(String.join(" AND ", conditions));
             }
@@ -650,7 +735,8 @@ public class InfluxDBInput extends FlowComponent {
      * 直接传递空列会导致下游建表失败（例如 DuckDB 生成 DDL 时无列可拼接）。这里在元数据为空时
      * 按实际查询结果推断列；自定义查询时按查询投影列裁剪/补齐，避免目标表出现结果中不存在的列。</p>
      */
-    private TableMeta resolveTableMeta(QueryResult result, String table, TableMeta sourceMeta) {
+    private TableMeta resolveTableMeta(QueryResult result, String table, TableMeta sourceMeta,
+                                       List<String> projectionFields) {
         if (table == null) {
             return null;
         }
@@ -660,6 +746,8 @@ public class InfluxDBInput extends FlowComponent {
         List<String> targetNames = new ArrayList<>();
         if (customQuery && !resultColumns.isEmpty()) {
             targetNames.addAll(resultColumns);
+        } else if (projectionFields != null && !projectionFields.isEmpty()) {
+            targetNames.addAll(projectionFields);
         } else if (!sourceColumns.isEmpty()) {
             for (ColumnMeta column : sourceColumns) {
                 if (column != null && column.getName() != null && !column.getName().isBlank()) {
@@ -735,10 +823,84 @@ public class InfluxDBInput extends FlowComponent {
         return isTimeIncrColumn(column) ? AllDataType.TIMESTAMP.getName() : AllDataType.STRING.getName();
     }
 
-    private void sendRecords(List<Map<String, Object>> rows, String table, TableMeta tableMeta, FlowFile sourceFlowFile) {
+    /**
+     * 处理列名大小写冲突。
+     *
+     * <p>InfluxDB 3 的列名区分大小写（例如 field {@code MsgId} 与 tag {@code msgId} 可以共存），
+     * 而 DuckDB、MySQL 等关系型目标库的列名不区分大小写，直接建表会报列名重复。
+     * 这里保留首个出现的列名，其余冲突列追加 {@code _2}、{@code _3} 后缀，并返回
+     * 原列名到新列名的映射，供输出行同步改名，确保两列数据都能写入目标表。</p>
+     */
+    private static Map<String, String> renameCaseConflictColumns(TableMeta tableMeta) {
+        if (tableMeta == null || tableMeta.columns() == null || tableMeta.columns().isEmpty()) {
+            return Map.of();
+        }
+        List<ColumnMeta> columns = tableMeta.columns();
+        Set<String> originalLowerNames = new HashSet<>();
+        for (ColumnMeta column : columns) {
+            if (column != null && column.getName() != null && !column.getName().isBlank()) {
+                originalLowerNames.add(column.getName().toLowerCase(Locale.ROOT));
+            }
+        }
+        Set<String> assignedLowerNames = new HashSet<>();
+        Set<String> seenExactNames = new HashSet<>();
+        Map<String, String> renames = new LinkedHashMap<>();
+        List<ColumnMeta> normalized = new ArrayList<>(columns.size());
+        for (ColumnMeta column : columns) {
+            if (column == null) {
+                continue;
+            }
+            String name = column.getName();
+            if (name == null || name.isBlank()) {
+                normalized.add(column);
+                continue;
+            }
+            if (!seenExactNames.add(name)) {
+                // 同一列名的重复元数据行只保留一份
+                continue;
+            }
+            String lowerName = name.toLowerCase(Locale.ROOT);
+            if (assignedLowerNames.add(lowerName)) {
+                normalized.add(column);
+                continue;
+            }
+            String renamed;
+            int suffix = 2;
+            do {
+                renamed = name + "_" + suffix++;
+            } while (
+                assignedLowerNames.contains(renamed.toLowerCase(Locale.ROOT)) ||
+                originalLowerNames.contains(renamed.toLowerCase(Locale.ROOT))
+            );
+            column.setName(renamed);
+            assignedLowerNames.add(renamed.toLowerCase(Locale.ROOT));
+            renames.put(name, renamed);
+            normalized.add(column);
+        }
+        if (normalized.size() != columns.size()) {
+            tableMeta.setColumns(normalized);
+        }
+        return renames;
+    }
+
+    private void sendRecords(List<Map<String, Object>> rows, String table, TableMeta tableMeta,
+                             FlowFile sourceFlowFile, Map<String, String> columnRenames) {
         JSONArray array = new JSONArray();
+        boolean hasRenames = columnRenames != null && !columnRenames.isEmpty();
         for (Map<String, Object> row : rows) {
-            array.add(new JSONObject(row));
+            if (!hasRenames) {
+                array.add(new JSONObject(row));
+                continue;
+            }
+            JSONObject renamedRow = new JSONObject();
+            for (Map.Entry<String, Object> entry : row.entrySet()) {
+                String key = entry.getKey();
+                renamedRow.put(
+                    key == null ? null : columnRenames.getOrDefault(key, key),
+                    entry.getValue()
+                );
+            }
+            array.add(renamedRow);
         }
         FlowFile out = new FlowFile();
         out.setJsonArray(array);
@@ -814,6 +976,94 @@ public class InfluxDBInput extends FlowComponent {
             } catch (NumberFormatException ignored) {
                 this.batchSize = 1000;
             }
+        }
+    }
+
+    /**
+     * 字段选择配置。
+     * <p>兼容字符串数组、对象数组（{@code [{name: "..."}]}）、JSON 数组字符串与逗号分隔字符串。</p>
+     */
+    public void setFields(Object fields) {
+        this.fields = fields;
+        this.selectedFields = parseFieldNames(fields);
+    }
+
+    public Object getFields() {
+        return fields;
+    }
+
+    List<String> getSelectedFieldNames() {
+        return selectedFields;
+    }
+
+    /** 解析字段选择配置，保留首次出现的顺序并按原始大小写去重。 */
+    static List<String> parseFieldNames(Object value) {
+        List<String> names = new ArrayList<>();
+        if (value == null) {
+            return names;
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        if (value instanceof Iterable<?> iterable) {
+            for (Object item : iterable) {
+                addFieldName(names, seen, extractFieldName(item));
+            }
+            return names;
+        }
+        if (value instanceof Object[] array) {
+            for (Object item : array) {
+                addFieldName(names, seen, extractFieldName(item));
+            }
+            return names;
+        }
+        String text = value.toString().trim();
+        if (text.isEmpty()) {
+            return names;
+        }
+        if (text.startsWith("[")) {
+            try {
+                JSONArray array = JSONArray.parseArray(text);
+                if (array != null) {
+                    for (Object item : array) {
+                        addFieldName(names, seen, extractFieldName(item));
+                    }
+                    return names;
+                }
+            } catch (Exception ignored) {
+                // 非合法 JSON 数组时回退为逗号分隔解析
+            }
+        }
+        for (String part : text.split(",")) {
+            addFieldName(names, seen, part);
+        }
+        return names;
+    }
+
+    private static String extractFieldName(Object item) {
+        if (item == null) {
+            return null;
+        }
+        if (item instanceof Map<?, ?> map) {
+            for (String key : new String[] { "name", "field", "fieldName", "columnName" }) {
+                Object value = map.get(key);
+                if (value != null && !value.toString().trim().isEmpty()) {
+                    return value.toString();
+                }
+            }
+            return null;
+        }
+        return item.toString();
+    }
+
+    private static void addFieldName(List<String> names, Set<String> seen, String raw) {
+        if (raw == null) {
+            return;
+        }
+        String name = raw.trim();
+        if (name.length() >= 2 && name.startsWith("\"") && name.endsWith("\"")) {
+            name = name.substring(1, name.length() - 1).trim();
+        }
+        if (!name.isEmpty() && seen.add(name)) {
+            names.add(name);
         }
     }
 }

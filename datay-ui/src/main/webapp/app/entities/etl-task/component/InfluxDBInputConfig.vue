@@ -11,8 +11,32 @@
       <small class="form-text text-muted"> 选择 InfluxDB 数据源，Schema 即 Bucket（2.x）/ Database（1.x / 3.x） </small>
     </el-form-item>
     <el-form-item label="measurement（表名）">
-      <el-input id="measurement" name="measurement" v-model="formData.measurement" placeholder="例如：cpu；填写自定义查询语句时可留空" />
-      <small class="form-text text-muted"> 要读取的 measurement（表）名，默认按此构建查询 </small>
+      <DataSourceTableSelector
+        :key="measurementSelectorKey"
+        :dataSourceId="formData.sourceId"
+        :schema="formData.schema"
+        :selectedTable="formData.measurement || null"
+        :selectedTables="[]"
+        :multiple="false"
+        @selected="handleMeasurementSelected"
+      />
+      <small class="form-text text-muted"> 可从 InfluxDB 表（measurement）清单选择，也可手动输入；填写自定义查询语句时可清空 </small>
+    </el-form-item>
+    <el-form-item label="同步字段（可选）">
+      <DataSourceTableFieldSelector
+        class="influx-field-selector"
+        :key="fieldSelectorKey"
+        :dataSourceId="formData.sourceId"
+        :schema="formData.schema"
+        :table="formData.measurement"
+        :selectedFields="selectedFieldObjects"
+        :selectedField="null"
+        :multiple="true"
+        @selected="handleFieldsSelected"
+      />
+      <small class="form-text text-muted">
+        不选择时同步全部字段；time 和增量字段会自动包含在查询结果中；填写自定义查询语句时以查询结果字段为准
+      </small>
     </el-form-item>
     <el-form-item label="同步模式">
       <el-radio-group id="syncMode" name="syncMode" v-model="formData.syncMode" @change="handleSyncModeChange">
@@ -58,13 +82,41 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { defineProps, defineEmits } from 'vue';
 import { ElMessage } from 'element-plus';
 import DataSourceSelector from '@/components/DataSourceSelector.vue';
+import DataSourceTableSelector from '@/components/DataSourceTableSelector.vue';
+import DataSourceTableFieldSelector from '@/components/DataSourceTableFieldSelector.vue';
 
 const props = defineProps({ node: Object });
 const emits = defineEmits(['save']);
+
+const parseFieldNames = value => {
+  let items = value;
+  if (typeof items === 'string') {
+    const text = items.trim();
+    if (!text) {
+      return [];
+    }
+    if (text.startsWith('[')) {
+      try {
+        items = JSON.parse(text);
+      } catch {
+        items = text.split(',');
+      }
+    } else {
+      items = text.split(',');
+    }
+  }
+  if (!Array.isArray(items)) {
+    return [];
+  }
+  return items
+    .map(item => (typeof item === 'string' ? item : item?.name || item?.field || item?.fieldName || item?.columnName || ''))
+    .map(name => String(name || '').trim())
+    .filter(Boolean);
+};
 
 const config = props.node?.data?.config || {};
 const legacyAllTime = config.allTime === true || config.allTime === 'true';
@@ -80,6 +132,7 @@ const formData = reactive({
   sourceId: config.sourceId,
   schema: config.schema || '',
   measurement: config.measurement || '',
+  fields: parseFieldNames(config.fields),
   syncMode: initialSyncMode,
   // 兼容旧配置：allTime=true 等价于不设置起止时间，读取全部数据
   start: legacyAllTime ? '' : String(config.start || ''),
@@ -96,9 +149,38 @@ const hasAdvancedConfig = () => {
 };
 const activePanels = ref(hasAdvancedConfig() ? ['advanced'] : []);
 
+const measurementSelectorKey = computed(() => `${formData.sourceId || ''}::${formData.schema || ''}`);
+const fieldSelectorKey = computed(
+  () => `${formData.sourceId || ''}::${formData.schema || ''}::${formData.measurement || ''}`,
+);
+const selectedFieldObjects = computed(() => formData.fields.map(name => ({ name })));
+
 const handleDataSourceSelected = selectedData => {
+  const changed = formData.sourceId !== selectedData.dataSourceId || formData.schema !== selectedData.schema;
   formData.sourceId = selectedData.dataSourceId;
   formData.schema = selectedData.schema;
+  if (changed) {
+    // 表清单随数据源/Schema 变化，旧的 measurement 与字段不再有效
+    formData.measurement = '';
+    formData.fields = [];
+  }
+};
+
+const handleMeasurementSelected = selection => {
+  const next = selection?.table || '';
+  if (next !== formData.measurement) {
+    // 切换表后旧字段选择不再有效
+    formData.fields = [];
+  }
+  formData.measurement = next;
+};
+
+const handleFieldsSelected = selection => {
+  const list = Array.isArray(selection) ? selection : [];
+  formData.fields = list
+    .map(item => (typeof item === 'string' ? item : item?.name || item?.field || item?.fieldName || item?.columnName || ''))
+    .map(name => String(name || '').trim())
+    .filter(Boolean);
 };
 
 const handleSyncModeChange = () => {
@@ -127,6 +209,7 @@ const saveConfig = async () => {
     sourceId: formData.sourceId,
     schema: formData.schema,
     measurement: formData.measurement,
+    fields: [...formData.fields],
     syncMode: formData.syncMode,
     query: formData.query,
     start,
@@ -149,5 +232,14 @@ defineExpose({ saveConfig });
 
 .advanced-collapse {
   margin-top: 8px;
+}
+
+.influx-field-selector {
+  width: 100%;
+}
+
+.influx-field-selector :deep(.field-multi-input) {
+  width: 100%;
+  box-sizing: border-box;
 }
 </style>

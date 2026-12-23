@@ -6,21 +6,33 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.data.job.ComponentFactory;
 import com.data.job.DatasourceInfo;
+import com.data.job.DuckDBEngine;
+import com.data.job.ETLFlowTask;
 import com.data.job.ExecutionContext;
 import com.data.job.FlowFile;
 import com.data.job.TaskLogger;
 import com.data.metadata.TableMeta;
+import com.data.metadata.util.DBUtils;
 import com.sun.net.httpserver.HttpServer;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -586,6 +598,509 @@ class InfluxDBInputTest {
             List.of("Scada_name", "Scada_value"),
             meta.columns().stream().map(c -> c.getName()).toList()
         );
+    }
+
+    @Test
+    void v3CaseConflictColumnsAreRenamedInMetadataAndRows() {
+        v3ColumnsResponse =
+            "[{\"table_name\":\"cpu\",\"column_name\":\"MsgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"msgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}]";
+        v3DataResponse = rowsJson(
+            "{\"time\":\"2024-01-01T00:00:00\",\"MsgId\":\"upper\",\"msgId\":\"lower\"}," +
+            "{\"time\":\"2024-01-01T01:00:00\",\"MsgId\":\"upper-2\",\"msgId\":\"lower-2\"}"
+        );
+        TestInput input = newInput("3", "db1", "cpu");
+
+        input.execute(startFlowFile());
+
+        TableMeta meta = (TableMeta) input.output.get(0).getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        assertNotNull(meta);
+        assertEquals(
+            List.of("MsgId", "msgId_2", "time"),
+            meta.columns().stream().map(c -> c.getName()).toList()
+        );
+        JSONObject first = input.output.get(0).getJsonArray().getJSONObject(0);
+        assertEquals("upper", first.getString("MsgId"));
+        assertEquals("lower", first.getString("msgId_2"));
+        assertFalse(first.containsKey("msgId"));
+    }
+
+    @Test
+    void v3EmptyCustomQueryStillRenamesCaseConflictColumns() {
+        v3ColumnsResponse =
+            "[{\"table_name\":\"cpu\",\"column_name\":\"MsgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"msgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}]";
+        v3DataResponse = "[]";
+        TestInput input = newInput("3", "db1", "cpu");
+        input.setQuery("SELECT * FROM \"cpu\"");
+
+        input.execute(startFlowFile());
+
+        assertEquals(1, input.output.size());
+        assertEquals(0, input.output.get(0).getJsonArray().size());
+        TableMeta meta = (TableMeta) input.output.get(0).getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        assertNotNull(meta);
+        assertEquals(
+            List.of("MsgId", "msgId_2"),
+            meta.columns().stream().map(c -> c.getName()).toList()
+        );
+    }
+
+    @Test
+    void v3IncrementalOnRenamedConflictColumnStillFiltersAndAdvancesWatermark() {
+        v3ColumnsResponse =
+            "[{\"table_name\":\"cpu\",\"column_name\":\"MsgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"msgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}]";
+        v3DataResponse = rowsJson(
+            "{\"MsgId\":\"A\",\"msgId\":\"a\"}," +
+            "{\"MsgId\":\"B\",\"msgId\":\"b\"}," +
+            "{\"MsgId\":\"C\",\"msgId\":\"c\"}"
+        );
+        TestInput input = newInput("3", "db1", "cpu");
+        input.setIncrColumn("msgId");
+        input.getContext().put("influx.lastIncrValue.cpu", "a");
+
+        input.execute(startFlowFile());
+
+        assertEquals(1, input.output.size());
+        assertEquals(2, input.output.get(0).getJsonArray().size());
+        JSONObject outRow = input.output.get(0).getJsonArray().getJSONObject(0);
+        assertEquals("b", outRow.getString("msgId_2"));
+        assertEquals("B", outRow.getString("MsgId"));
+        assertEquals(
+            "c",
+            input.output.get(0).getStatusMap().get("influx.lastIncrValue.cpu")
+        );
+    }
+
+    @Test
+    void v3SelectedFieldsProjectAndTrimMetadata() {
+        v3ColumnsResponse =
+            "[{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"host\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"usage\",\"data_type\":\"Float64\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"count\",\"data_type\":\"Int64\"}]";
+        v3DataResponse = rowsJson(
+            "{\"time\":\"2024-01-01T00:00:00\",\"host\":\"s1\",\"usage\":1.5}"
+        );
+        TestInput input = newInput("3", "db1", "cpu");
+        input.setFields(List.of("usage", "host"));
+
+        input.execute(startFlowFile());
+
+        assertEquals(
+            "SELECT \"usage\",\"host\",\"time\" FROM \"cpu\" ORDER BY time",
+            v3Query()
+        );
+        TableMeta meta = (TableMeta) input.output.get(0).getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        assertNotNull(meta);
+        assertEquals(
+            List.of("usage", "host", "time"),
+            meta.columns().stream().map(c -> c.getName()).toList()
+        );
+        assertEquals("DOUBLE", meta.columns().get(0).getType());
+        assertEquals("STRING", meta.columns().get(1).getType());
+        assertEquals("TIMESTAMP", meta.columns().get(2).getType());
+    }
+
+    @Test
+    void v3SelectedFieldsAutomaticallyIncludeIncrementalColumn() {
+        v3ColumnsResponse =
+            "[{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"host\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"usage\",\"data_type\":\"Float64\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"count\",\"data_type\":\"Int64\"}]";
+        v3DataResponse = rowsJson(
+            "{\"time\":\"2024-01-01T00:00:00\",\"count\":60}"
+        );
+        TestInput input = newInput("3", "db1", "cpu");
+        input.setFields(List.of("host", "usage"));
+        input.setIncrColumn("count");
+        input.getContext().put("influx.lastIncrValue.cpu", "42");
+
+        input.execute(startFlowFile());
+
+        assertEquals(
+            "SELECT \"host\",\"usage\",\"time\",\"count\" FROM \"cpu\" WHERE \"count\" > 42 ORDER BY time",
+            v3Query()
+        );
+        TableMeta meta = (TableMeta) input.output.get(0).getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        assertNotNull(meta);
+        assertEquals(
+            List.of("host", "usage", "time", "count"),
+            meta.columns().stream().map(c -> c.getName()).toList()
+        );
+        assertEquals(
+            "60",
+            input.output.get(0).getStatusMap().get("influx.lastIncrValue.cpu")
+        );
+    }
+
+    @Test
+    void v1SelectedFieldsProjectFields() {
+        TestInput input = newInput("1", "mydb", "cpu");
+        input.setFields(List.of("usage"));
+
+        input.execute(startFlowFile());
+
+        assertEquals("SELECT \"usage\" FROM \"cpu\"", lastInfluxQlData);
+        TableMeta meta = (TableMeta) input.output.get(0).getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        assertNotNull(meta);
+        assertEquals(
+            List.of("usage"),
+            meta.columns().stream().map(c -> c.getName()).toList()
+        );
+    }
+
+    @Test
+    void v2AutoQueryRejectsFieldSelection() {
+        TestInput input = newInput("2", "bucket1", "cpu");
+        input.setFields(List.of("usage"));
+
+        IllegalArgumentException error = assertThrows(
+            IllegalArgumentException.class,
+            () -> input.execute(startFlowFile())
+        );
+        assertTrue(error.getMessage().contains("InfluxDB 2.x"));
+    }
+
+    @Test
+    void v3CustomQueryIgnoresFieldSelection() {
+        v3DataResponse = rowsJson("{\"host\":\"s1\"}");
+        TestInput input = newInput("3", "db1", "cpu");
+        input.setFields(List.of("usage"));
+        input.setQuery("SELECT host FROM \"cpu\"");
+
+        input.execute(startFlowFile());
+
+        assertEquals("SELECT host FROM \"cpu\"", v3Query());
+        TableMeta meta = (TableMeta) input.output.get(0).getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        assertNotNull(meta);
+        assertEquals(
+            List.of("host"),
+            meta.columns().stream().map(c -> c.getName()).toList()
+        );
+    }
+
+    @Test
+    void v3SelectedConflictingFieldsStillRenamed() {
+        v3ColumnsResponse =
+            "[{\"table_name\":\"cpu\",\"column_name\":\"MsgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"msgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+            "{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}]";
+        v3DataResponse = rowsJson(
+            "{\"time\":\"2024-01-01T00:00:00\",\"MsgId\":\"field\",\"msgId\":\"tag\"}"
+        );
+        TestInput input = newInput("3", "db1", "cpu");
+        input.setFields(List.of("MsgId", "msgId"));
+
+        input.execute(startFlowFile());
+
+        assertEquals(
+            "SELECT \"MsgId\",\"msgId\",\"time\" FROM \"cpu\" ORDER BY time",
+            v3Query()
+        );
+        TableMeta meta = (TableMeta) input.output.get(0).getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA);
+        assertNotNull(meta);
+        assertEquals(
+            List.of("MsgId", "msgId_2", "time"),
+            meta.columns().stream().map(c -> c.getName()).toList()
+        );
+        JSONObject row = input.output.get(0).getJsonArray().getJSONObject(0);
+        assertEquals("field", row.getString("MsgId"));
+        assertEquals("tag", row.getString("msgId_2"));
+    }
+
+    @Test
+    void fieldSelectionConfigSupportsMultipleInputForms() {
+        assertEquals(
+            List.of("host", "usage"),
+            InfluxDBInput.parseFieldNames("[\"host\",\"usage\"]")
+        );
+        assertEquals(
+            List.of("host", "usage"),
+            InfluxDBInput.parseFieldNames("host, usage")
+        );
+        assertEquals(
+            List.of("host", "usage"),
+            InfluxDBInput.parseFieldNames(List.of(Map.of("name", "host"), Map.of("name", "usage")))
+        );
+    }
+
+    @Test
+    void componentConfigBindsFieldSelectionArray() {
+        JSONArray fields = new JSONArray();
+        fields.add("host");
+        JSONObject objectField = new JSONObject();
+        objectField.put("name", "usage");
+        fields.add(objectField);
+        Map<String, Object> params = new HashMap<>();
+        params.put("fields", fields);
+
+        InfluxDBInput input = (InfluxDBInput) ComponentFactory.create("InfluxDBInput", params);
+
+        assertEquals(List.of("host", "usage"), input.getSelectedFieldNames());
+    }
+
+    @Test
+    void influxInputRenamedColumnsCanBeWrittenToDuckDB() throws Exception {
+        String dbFile = "influx-duckdb-sync-" + System.nanoTime();
+        try {
+            v3ColumnsResponse =
+                "[{\"table_name\":\"cpu\",\"column_name\":\"MsgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"msgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}]";
+            v3DataResponse = rowsJson(
+                "{\"time\":\"2024-01-01T00:00:00\",\"MsgId\":\"upper\",\"msgId\":\"lower\"}," +
+                "{\"time\":\"2024-01-01T01:00:00\",\"MsgId\":\"upper-2\",\"msgId\":\"lower-2\"}"
+            );
+            TestInput input = newInput("3", "db1", "cpu");
+            input.execute(startFlowFile());
+
+            DuckDBWrite writer = newDuckDBWriter(dbFile);
+            for (FlowFile flowFile : input.output) {
+                writer.execute(flowFile);
+            }
+
+            try (
+                Connection conn = DuckDBEngine.getInstance().getConnection(dbFile);
+                Statement statement = conn.createStatement();
+                ResultSet rs = statement.executeQuery(
+                    "SELECT \"MsgId\", \"msgId_2\" FROM main.cpu ORDER BY time"
+                )
+            ) {
+                assertTrue(rs.next());
+                assertEquals("upper", rs.getString(1));
+                assertEquals("lower", rs.getString(2));
+                assertTrue(rs.next());
+                assertEquals("upper-2", rs.getString(1));
+                assertEquals("lower-2", rs.getString(2));
+                assertFalse(rs.next());
+            }
+        } finally {
+            DuckDBEngine.deleteDBFile(dbFile);
+        }
+    }
+
+    @Test
+    void influxInputEmptyBatchCreatesConflictFreeDuckDBTable() throws Exception {
+        String dbFile = "influx-duckdb-empty-" + System.nanoTime();
+        try {
+            v3ColumnsResponse =
+                "[{\"table_name\":\"cpu\",\"column_name\":\"MsgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"msgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}]";
+            v3DataResponse = "[]";
+            TestInput input = newInput("3", "db1", "cpu");
+            input.execute(startFlowFile());
+            assertEquals(1, input.output.size());
+            assertEquals(0, input.output.get(0).getJsonArray().size());
+
+            DuckDBWrite writer = newDuckDBWriter(dbFile);
+            writer.execute(input.output.get(0));
+
+            try (
+                Connection conn = DuckDBEngine.getInstance().getConnection(dbFile);
+                Statement statement = conn.createStatement();
+                ResultSet rs = statement.executeQuery(
+                    "SELECT column_name FROM information_schema.columns " +
+                    "WHERE table_schema = 'main' AND table_name = 'cpu' ORDER BY ordinal_position"
+                )
+            ) {
+                List<String> columns = new ArrayList<>();
+                while (rs.next()) {
+                    columns.add(rs.getString(1));
+                }
+                assertEquals(List.of("MsgId", "msgId_2", "time"), columns);
+            }
+        } finally {
+            DuckDBEngine.deleteDBFile(dbFile);
+        }
+    }
+
+    @Test
+    void influxInputSelectedFieldsOnlyCreateSelectedDuckDBColumns() throws Exception {
+        String dbFile = "influx-duckdb-fields-" + System.nanoTime();
+        try {
+            v3ColumnsResponse =
+                "[{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"host\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"usage\",\"data_type\":\"Float64\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"count\",\"data_type\":\"Int64\"}]";
+            v3DataResponse = rowsJson(
+                "{\"time\":\"2024-01-01T00:00:00\",\"host\":\"s1\",\"usage\":1.5}"
+            );
+            TestInput input = newInput("3", "db1", "cpu");
+            input.setFields(List.of("host", "usage"));
+            input.execute(startFlowFile());
+
+            DuckDBWrite writer = newDuckDBWriter(dbFile);
+            for (FlowFile flowFile : input.output) {
+                writer.execute(flowFile);
+            }
+
+            try (
+                Connection conn = DuckDBEngine.getInstance().getConnection(dbFile);
+                Statement statement = conn.createStatement();
+                ResultSet rs = statement.executeQuery("SELECT * FROM main.cpu")
+            ) {
+                List<String> columns = new ArrayList<>();
+                for (int i = 1; i <= rs.getMetaData().getColumnCount(); i++) {
+                    columns.add(rs.getMetaData().getColumnName(i));
+                }
+                assertEquals(List.of("host", "usage", "time"), columns);
+                assertTrue(rs.next());
+                assertEquals("s1", rs.getString("host"));
+                assertEquals(1.5, rs.getDouble("usage"));
+            }
+        } finally {
+            DuckDBEngine.deleteDBFile(dbFile);
+        }
+    }
+
+    @Test
+    void influxInputRenamedColumnsCanBeWrittenToJdbcSink() throws Exception {
+        Path dbFile = Files.createTempFile("influx-jdbc-sync-", ".db");
+        String url = "jdbc:sqlite:" + dbFile;
+        try {
+            v3ColumnsResponse =
+                "[{\"table_name\":\"cpu\",\"column_name\":\"MsgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"msgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"usage\",\"data_type\":\"Float64\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}]";
+            v3DataResponse = rowsJson(
+                "{\"time\":\"2024-01-01T00:00:00\",\"MsgId\":\"upper\",\"msgId\":\"lower\",\"usage\":1.5}," +
+                "{\"time\":\"2024-01-01T01:00:00\",\"MsgId\":\"upper-2\",\"msgId\":\"lower-2\",\"usage\":2.5}"
+            );
+            TestInput input = newInput("3", "db1", "cpu");
+            input.setFields(List.of("MsgId", "msgId", "usage"));
+            input.execute(startFlowFile());
+
+            DatasourceInfo sqlite = new DatasourceInfo();
+            sqlite.setType("sqlite");
+            sqlite.setUrl(url);
+            sqlite.setDriver("org.sqlite.JDBC");
+            sqlite.setDbschema("main");
+            StreamJdbcOutput sink = new StreamJdbcOutput();
+            sink.setId("jdbc-sink");
+            sink.setName("StreamJdbcOutput");
+            sink.setTaskLogger(taskLogger);
+            sink.setDatasource(sqlite);
+            sink.setSchema("main");
+            sink.setModel("append");
+            ExecutionContext sinkContext = new ExecutionContext();
+            sinkContext.setJobCode("test-job");
+            sinkContext.setJobInstanceCode("jdbc-sink");
+            sink.setContext(sinkContext);
+            sink.setActiveThreads(new AtomicInteger(1));
+
+            for (FlowFile flowFile : input.output) {
+                sink.execute(flowFile);
+            }
+
+            try (
+                Connection conn = DriverManager.getConnection(url);
+                Statement statement = conn.createStatement();
+                ResultSet rs = statement.executeQuery(
+                    "SELECT \"MsgId\", \"msgId_2\", usage FROM cpu ORDER BY time"
+                )
+            ) {
+                assertTrue(rs.next());
+                assertEquals("upper", rs.getString(1));
+                assertEquals("lower", rs.getString(2));
+                assertEquals(1.5, rs.getDouble(3));
+                assertTrue(rs.next());
+                assertEquals("upper-2", rs.getString(1));
+                assertEquals("lower-2", rs.getString(2));
+                assertEquals(2.5, rs.getDouble(3));
+                assertFalse(rs.next());
+            }
+        } finally {
+            DBUtils.closePool(url, null);
+            Files.deleteIfExists(dbFile);
+            Files.deleteIfExists(Path.of(dbFile + "-wal"));
+            Files.deleteIfExists(Path.of(dbFile + "-shm"));
+        }
+    }
+
+    @Test
+    void engineRunsInfluxInputFieldSelectionAndCaseRenameToDuckDB() throws Exception {
+        String dbFile = "influx-engine-" + System.nanoTime();
+        try {
+            v3ColumnsResponse =
+                "[{\"table_name\":\"cpu\",\"column_name\":\"MsgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"msgId\",\"data_type\":\"Dictionary(Int32, Utf8)\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"usage\",\"data_type\":\"Float64\"}," +
+                "{\"table_name\":\"cpu\",\"column_name\":\"time\",\"data_type\":\"Timestamp(Nanosecond, None)\"}]";
+            v3DataResponse = rowsJson(
+                "{\"time\":\"2024-01-01T00:00:00\",\"MsgId\":\"upper\",\"msgId\":\"lower\",\"usage\":1.5}"
+            );
+            String job = """
+                {
+                  "units": [
+                    {
+                      ".id": "InfluxInput",
+                      ".name": "InfluxDBInput",
+                      "datasource": {
+                        "type": "INFLUXDB",
+                        "url": "http://127.0.0.1:%d",
+                        "dbschema": "db1",
+                        "version": "3.x",
+                        "extraParams": { "influx.token": "tok" }
+                      },
+                      "measurement": "cpu",
+                      "fields": ["MsgId", "msgId", "usage"],
+                      "syncMode": "full",
+                      "batchSize": "1000"
+                    },
+                    {
+                      ".id": "DuckWrite",
+                      ".name": "DuckDBWrite",
+                      "dbFile": "%s",
+                      "model": "append"
+                    }
+                  ],
+                  "connections": [
+                    { "sourceId": "InfluxInput", "targetId": "DuckWrite", "sourcePort": 0 }
+                  ],
+                  "version": "1.0.0"
+                }
+                """.formatted(port, dbFile);
+
+            new ETLFlowTask().runJob(job);
+
+            try (
+                Connection conn = DuckDBEngine.getInstance().getConnection(dbFile);
+                Statement statement = conn.createStatement();
+                ResultSet rs = statement.executeQuery(
+                    "SELECT \"MsgId\", \"msgId_2\", usage, time FROM main.cpu"
+                )
+            ) {
+                assertTrue(rs.next());
+                assertEquals("upper", rs.getString(1));
+                assertEquals("lower", rs.getString(2));
+                assertEquals(1.5, rs.getDouble(3));
+                assertNotNull(rs.getTimestamp(4));
+            }
+        } finally {
+            DuckDBEngine.deleteDBFile(dbFile);
+        }
+    }
+
+    private DuckDBWrite newDuckDBWriter(String dbFile) {
+        DuckDBWrite writer = new DuckDBWrite();
+        writer.setId("duckdb");
+        writer.setName("DuckDBWrite");
+        writer.setTaskLogger(taskLogger);
+        writer.setDbFile(dbFile);
+        writer.setModel("append");
+        ExecutionContext duckContext = new ExecutionContext();
+        duckContext.setJobCode("test-job");
+        duckContext.setJobInstanceCode(dbFile);
+        writer.setContext(duckContext);
+        writer.setActiveThreads(new AtomicInteger(1));
+        return writer;
     }
 
     private TestInput newInput(String version, String schema, String measurement) {
