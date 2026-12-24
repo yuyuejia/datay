@@ -1,6 +1,10 @@
 package com.data.datafusion.web.rest;
 
+import com.data.datafusion.service.DataCompareCompensationService;
 import com.data.datafusion.service.DataCompareResultService;
+import com.data.datafusion.service.dto.DataCompareCompensationDTO;
+import com.data.datafusion.service.dto.DataCompareCompensationPreviewDTO;
+import com.data.datafusion.service.dto.DataCompareCompensationRequest;
 import com.data.datafusion.service.dto.DataCompareResultDTO;
 import com.data.datafusion.service.dto.DataCompareTableResultDTO;
 import com.data.file.FileStorageStrategy;
@@ -33,10 +37,17 @@ public class DataCompareResultResource {
 
     private final DataCompareResultService resultService;
 
+    private final DataCompareCompensationService compensationService;
+
     private final FileStorageStrategy fileStorageStrategy;
 
-    public DataCompareResultResource(DataCompareResultService resultService, FileStorageStrategy fileStorageStrategy) {
+    public DataCompareResultResource(
+        DataCompareResultService resultService,
+        DataCompareCompensationService compensationService,
+        FileStorageStrategy fileStorageStrategy
+    ) {
         this.resultService = resultService;
+        this.compensationService = compensationService;
         this.fileStorageStrategy = fileStorageStrategy;
     }
 
@@ -49,10 +60,47 @@ public class DataCompareResultResource {
     public ResponseEntity<Map<String, Object>> previewResult(
         @PathVariable("id") String id,
         @RequestParam(value = "limit", defaultValue = "100") int limit,
-        @RequestParam(value = "tableIndex", defaultValue = "0") int tableIndex
+        @RequestParam(value = "tableIndex", defaultValue = "0") int tableIndex,
+        @RequestParam(value = "diffType", required = false) String diffType
     ) {
         try {
-            return ResponseEntity.ok(resultService.preview(id, limit, tableIndex));
+            return ResponseEntity.ok(resultService.preview(id, limit, tableIndex, diffType));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+    }
+
+    @PostMapping("/{id}/compensation/preview")
+    public ResponseEntity<DataCompareCompensationPreviewDTO> previewCompensation(
+        @PathVariable("id") String id,
+        @RequestBody DataCompareCompensationRequest request
+    ) {
+        try {
+            return ResponseEntity.ok(compensationService.preview(id, request));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+    }
+
+    @PostMapping("/{id}/compensation/execute")
+    public ResponseEntity<DataCompareCompensationDTO> executeCompensation(
+        @PathVariable("id") String id,
+        @RequestBody DataCompareCompensationRequest request
+    ) {
+        try {
+            return ResponseEntity.ok(compensationService.execute(id, request));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+    }
+
+    @GetMapping("/{id}/compensation/{compensationId}")
+    public ResponseEntity<DataCompareCompensationDTO> getCompensation(
+        @PathVariable("id") String id,
+        @PathVariable("compensationId") String compensationId
+    ) {
+        try {
+            return ResponseEntity.ok(compensationService.get(id, compensationId));
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }

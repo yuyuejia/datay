@@ -1,6 +1,7 @@
 package com.data.datafusion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -19,6 +20,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -193,5 +195,62 @@ class DataCompareResultServiceTest {
         assertThat(page.getTotalElements()).isEqualTo(1);
         assertThat(page.getContent().get(0).getJobInstanceId()).isEqualTo("inst1");
         assertThat(page.getContent().get(0).getStatus()).isEqualTo(TaskConstants.TASK_STATUS_RUNNING);
+    }
+
+    @Test
+    void shouldPreviewRowsFilteredByDiffType(@TempDir Path tempDir) throws Exception {
+        JobInstanceRepository jobInstanceRepository = mock(JobInstanceRepository.class);
+        DataCompareTaskRepository taskRepository = mock(DataCompareTaskRepository.class);
+        DataCompareResultService service = new DataCompareResultService(
+            jobInstanceRepository,
+            taskRepository,
+            new LocalFileStorageStrategy(tempDir.toString())
+        );
+
+        String resultPath = "data-compare/task1/diff_result_inst_preview.csv";
+        Path resultFile = tempDir.resolve(resultPath);
+        Files.createDirectories(resultFile.getParent());
+        Files.writeString(
+            resultFile,
+            "diff_type,key__id,left__name,right__name\n" +
+            "ONLY_LEFT,1,alice,\n" +
+            "VALUE_DIFF,2,bob,bobby\n" +
+            "ONLY_RIGHT,3,,carol\n" +
+            "VALUE_DIFF,4,dave,david\n",
+            StandardCharsets.UTF_8
+        );
+
+        JobInstance instance = new JobInstance();
+        instance.setId("inst-preview");
+        instance.setStatus(TaskConstants.TASK_STATUS_SUCCESSFUL);
+        instance.setJobContext(
+            "{\"units\":[],\"dataCompare\":{\"taskId\":\"task1\",\"resultFormat\":\"CSV\"," +
+            "\"tables\":[{\"index\":0,\"leftTable\":\"t1\",\"rightTable\":\"t1\",\"resultPath\":\"" + resultPath + "\",\"resultFormat\":\"CSV\"}]}}"
+        );
+        when(jobInstanceRepository.findById("inst-preview")).thenReturn(Optional.of(instance));
+
+        Map<String, Object> onlyLeft = service.preview("inst-preview", 100, 0, "ONLY_LEFT");
+        assertThat(rows(onlyLeft)).hasSize(1);
+        assertThat(rows(onlyLeft).get(0)).containsEntry("key__id", "1");
+        assertThat((List<Long>) onlyLeft.get("rowIds")).containsExactly(1L);
+
+        Map<String, Object> valueDiff = service.preview("inst-preview", 1, 0, "VALUE_DIFF");
+        assertThat(rows(valueDiff)).hasSize(1);
+        assertThat(rows(valueDiff).get(0)).containsEntry("key__id", "2");
+        assertThat((List<Long>) valueDiff.get("rowIds")).containsExactly(2L);
+        assertThat((Boolean) valueDiff.get("truncated")).isTrue();
+
+        Map<String, Object> all = service.preview("inst-preview", 100, 0, null);
+        assertThat(rows(all)).hasSize(4);
+        assertThat((List<Long>) all.get("rowIds")).containsExactly(1L, 2L, 3L, 4L);
+
+        assertThatThrownBy(() -> service.preview("inst-preview", 100, 0, "UNKNOWN"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("不支持的差异类型");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> rows(Map<String, Object> preview) {
+        return (List<Map<String, Object>>) preview.get("rows");
     }
 }

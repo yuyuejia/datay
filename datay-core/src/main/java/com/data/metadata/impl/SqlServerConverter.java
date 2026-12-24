@@ -6,10 +6,16 @@ import com.data.metadata.DBType;
 import com.data.metadata.DatabaseConverter;
 import com.data.metadata.TableMeta;
 import com.data.metadata.TypeConverter;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.time.LocalTime;
+import java.time.OffsetTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Microsoft SQL Server 类型转换与 DDL 生成器。
@@ -392,5 +398,28 @@ public class SqlServerConverter implements TypeConverter {
             schema = "dbo";
         }
         return "[" + schema + "].[" + tableMeta.getTable() + "]";
+    }
+
+    /**
+     * SQL Server 的 TIME 列通过 mssql-jdbc 绑定 {@link LocalTime} 会丢失/截断毫秒
+     * （例如 08:09:10.111 会写成 08:09:10.110），统一按 ISO 时间字符串绑定，
+     * 由服务端按目标列精度解析，确保毫秒与墙上时间不丢失。
+     */
+    @Override
+    public void bindParameter(PreparedStatement statement, int index, ColumnMeta column, Object value) throws SQLException {
+        String type = column == null || column.getType() == null
+            ? ""
+            : column.getType().toUpperCase(Locale.ROOT).trim();
+        if ((type.equals("TIME") || type.startsWith("TIME(")) && value != null) {
+            if (value instanceof LocalTime localTime) {
+                statement.setString(index, localTime.format(DateTimeFormatter.ISO_LOCAL_TIME));
+                return;
+            }
+            if (value instanceof OffsetTime offsetTime) {
+                statement.setString(index, offsetTime.toLocalTime().format(DateTimeFormatter.ISO_LOCAL_TIME));
+                return;
+            }
+        }
+        TypeConverter.super.bindParameter(statement, index, column, value);
     }
 }

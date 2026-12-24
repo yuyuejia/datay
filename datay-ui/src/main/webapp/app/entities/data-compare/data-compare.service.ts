@@ -91,6 +91,72 @@ export interface IDataCompareTask {
   lastResult?: IDataCompareResult;
 }
 
+export type CompensationDirection = 'LEFT_TO_RIGHT' | 'RIGHT_TO_LEFT';
+export type CompensationSelectionMode = 'ROWS' | 'ALL';
+
+export interface IDataCompareCompensationRequest {
+  tableIndex?: number;
+  diffType: 'ONLY_LEFT' | 'ONLY_RIGHT' | 'VALUE_DIFF';
+  direction?: CompensationDirection;
+  selectionMode?: CompensationSelectionMode;
+  rowIds?: number[];
+  requestId?: string;
+}
+
+export interface IDataCompareCompensationStatement {
+  rowId?: number;
+  sql?: string;
+  parameters?: Array<{ name?: string; type?: string; value?: any }>;
+}
+
+export interface IDataCompareCompensationPreview {
+  action?: 'INSERT' | 'UPDATE' | 'DELETE';
+  diffType?: string;
+  direction?: CompensationDirection;
+  sourceSide?: string;
+  targetSide?: string;
+  sourceDataSourceName?: string;
+  targetDataSourceName?: string;
+  sourceSchema?: string;
+  targetSchema?: string;
+  sourceTable?: string;
+  targetTable?: string;
+  selectionMode?: CompensationSelectionMode;
+  totalCount?: number;
+  truncatedStatements?: boolean;
+  statements?: IDataCompareCompensationStatement[];
+  warnings?: string[];
+}
+
+export interface IDataCompareCompensationFailure {
+  rowId?: number | string;
+  keys?: Record<string, any>;
+  message?: string;
+}
+
+export interface IDataCompareCompensation {
+  id?: string;
+  resultId?: string;
+  taskId?: string;
+  tableIndex?: number;
+  leftTable?: string;
+  rightTable?: string;
+  diffType?: string;
+  direction?: CompensationDirection;
+  action?: string;
+  selectionMode?: CompensationSelectionMode;
+  status?: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'PARTIAL_SUCCESS' | 'FAILED' | string;
+  totalCount?: number;
+  successCount?: number;
+  skippedCount?: number;
+  failedCount?: number;
+  message?: string;
+  createTime?: string;
+  startTime?: string;
+  endTime?: string;
+  failureDetails?: IDataCompareCompensationFailure[];
+}
+
 export default class DataCompareService {
   retrieve(params: Record<string, any> = {}): Promise<any> {
     return axios.get(baseApiUrl, { params });
@@ -140,8 +206,26 @@ export default class DataCompareService {
     return axios.get(`${resultApiUrl}/by-instance-code/${encodeURIComponent(instanceCode)}`).then(res => res.data);
   }
 
-  previewResult(id: string, limit = 100, tableIndex = 0): Promise<any> {
-    return axios.get(`${resultApiUrl}/${id}/preview`, { params: { limit, tableIndex } }).then(res => res.data);
+  previewResult(id: string, limit = 100, tableIndex = 0, diffType?: string): Promise<any> {
+    const params: Record<string, any> = { limit, tableIndex };
+    if (diffType) {
+      params.diffType = diffType;
+    }
+    return axios.get(`${resultApiUrl}/${id}/preview`, { params }).then(res => res.data);
+  }
+
+  previewCompensation(resultId: string, payload: IDataCompareCompensationRequest): Promise<IDataCompareCompensationPreview> {
+    return axios.post(`${resultApiUrl}/${encodeURIComponent(resultId)}/compensation/preview`, payload).then(res => res.data);
+  }
+
+  executeCompensation(resultId: string, payload: IDataCompareCompensationRequest): Promise<IDataCompareCompensation> {
+    return axios.post(`${resultApiUrl}/${encodeURIComponent(resultId)}/compensation/execute`, payload).then(res => res.data);
+  }
+
+  getCompensation(resultId: string, compensationId: string): Promise<IDataCompareCompensation> {
+    return axios
+      .get(`${resultApiUrl}/${encodeURIComponent(resultId)}/compensation/${encodeURIComponent(compensationId)}`)
+      .then(res => res.data);
   }
 
   getDownloadUrl(result: IDataCompareResult): string {

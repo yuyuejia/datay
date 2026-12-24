@@ -6,6 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.DatabaseConverter;
 import com.data.metadata.TableMeta;
+import java.lang.reflect.Proxy;
+import java.sql.PreparedStatement;
+import java.time.LocalTime;
+import java.time.OffsetTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class SqlServerConverterTest {
@@ -127,5 +134,50 @@ class SqlServerConverterTest {
             String mapped = converter.toTargetColumnType(new ColumnMeta("c", type.name())).getType();
             assertTrue(supported.contains(mapped), type + " -> " + mapped);
         }
+    }
+
+    @Test
+    void shouldBindTimeAsIsoStringToKeepMilliseconds() throws Exception {
+        List<String> calls = new ArrayList<>();
+        PreparedStatement statement = recordingStatement(calls);
+
+        new SqlServerConverter().bindParameter(
+            statement,
+            1,
+            new ColumnMeta("c_time", "time"),
+            LocalTime.of(8, 9, 10, 111_000_000)
+        );
+
+        assertEquals(List.of("setString:1:08:09:10.111"), calls);
+    }
+
+    @Test
+    void shouldBindOffsetTimeUsingLocalWallClock() throws Exception {
+        List<String> calls = new ArrayList<>();
+        PreparedStatement statement = recordingStatement(calls);
+
+        new SqlServerConverter().bindParameter(
+            statement,
+            2,
+            new ColumnMeta("c_time", "TIME(3)"),
+            OffsetTime.of(LocalTime.of(23, 59, 58, 999_000_000), ZoneOffset.ofHours(8))
+        );
+
+        assertEquals(List.of("setString:2:23:59:58.999"), calls);
+    }
+
+    private static PreparedStatement recordingStatement(List<String> calls) {
+        return (PreparedStatement) Proxy.newProxyInstance(
+            SqlServerConverterTest.class.getClassLoader(),
+            new Class<?>[] { PreparedStatement.class },
+            (proxy, method, args) -> {
+                if (method.getName().equals("setString")) {
+                    calls.add("setString:" + args[0] + ":" + args[1]);
+                } else if (method.getName().equals("setObject")) {
+                    calls.add("setObject:" + args[0] + ":" + args[1]);
+                }
+                return null;
+            }
+        );
     }
 }

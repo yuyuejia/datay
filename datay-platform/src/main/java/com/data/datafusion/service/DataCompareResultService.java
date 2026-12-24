@@ -104,6 +104,15 @@ public class DataCompareResultService {
      */
     @Transactional(readOnly = true)
     public Map<String, Object> preview(String resultId, int limit, int tableIndex) {
+        return preview(resultId, limit, tableIndex, null);
+    }
+
+    /**
+     * 读取 CSV 结果文件的前 N 行用于页面预览，可按差异类型筛选（ONLY_LEFT / ONLY_RIGHT / VALUE_DIFF）。
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> preview(String resultId, int limit, int tableIndex, String diffType) {
+        String normalizedDiffType = normalizeDiffType(diffType);
         JobInstance instance = jobInstanceRepository
             .findById(resultId)
             .orElseThrow(() -> new IllegalArgumentException("数据比对执行实例不存在: " + resultId));
@@ -123,35 +132,77 @@ public class DataCompareResultService {
         int rowLimit = Math.max(1, Math.min(limit, 500));
         List<String> columns = new ArrayList<>();
         List<Map<String, Object>> rows = new ArrayList<>();
+        List<Long> rowIds = new ArrayList<>();
         boolean truncated = false;
         try (InputStream inputStream = fileStorageStrategy.download(resultPath);
             BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
             String headerLine = reader.readLine();
             if (headerLine == null) {
-                return Map.of("columns", columns, "rows", rows, "truncated", false);
+                Map<String, Object> empty = new LinkedHashMap<>();
+                empty.put("columns", columns);
+                empty.put("rows", rows);
+                empty.put("rowIds", rowIds);
+                empty.put("truncated", false);
+                empty.put("diffType", normalizedDiffType);
+                return empty;
             }
             columns = parseCsvLine(headerLine);
+            int diffTypeIndex = columns.indexOf("diff_type");
+            if (normalizedDiffType != null && diffTypeIndex < 0) {
+                throw new IllegalArgumentException("结果文件缺少差异类型列，无法按类型筛选");
+            }
             String line;
+            long rowId = 0;
             while ((line = reader.readLine()) != null) {
+                rowId++;
+                List<String> values = parseCsvLine(line);
+                if (normalizedDiffType != null) {
+                    String rowDiffType = diffTypeIndex < values.size() ? values.get(diffTypeIndex) : null;
+                    if (!normalizedDiffType.equalsIgnoreCase(rowDiffType)) {
+                        continue;
+                    }
+                }
                 if (rows.size() >= rowLimit) {
                     truncated = true;
                     break;
                 }
-                List<String> values = parseCsvLine(line);
-                Map<String, Object> row = new LinkedHashMap<>();
-                for (int i = 0; i < columns.size(); i++) {
-                    row.put(columns.get(i), i < values.size() ? values.get(i) : null);
-                }
-                rows.add(row);
+                rows.add(toRow(columns, values));
+                rowIds.add(rowId);
             }
+        } catch (IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             throw new RuntimeException("读取数据比对结果失败: " + e.getMessage(), e);
         }
         Map<String, Object> preview = new LinkedHashMap<>();
         preview.put("columns", columns);
         preview.put("rows", rows);
+        preview.put("rowIds", rowIds);
         preview.put("truncated", truncated);
+        preview.put("diffType", normalizedDiffType);
         return preview;
+    }
+
+    private static Map<String, Object> toRow(List<String> columns, List<String> values) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        for (int i = 0; i < columns.size(); i++) {
+            row.put(columns.get(i), i < values.size() ? values.get(i) : null);
+        }
+        return row;
+    }
+
+    private static String normalizeDiffType(String diffType) {
+        if (diffType == null || diffType.isBlank()) {
+            return null;
+        }
+        String normalized = diffType.trim().toUpperCase(Locale.ROOT);
+        if ("ALL".equals(normalized)) {
+            return null;
+        }
+        if (!"ONLY_LEFT".equals(normalized) && !"ONLY_RIGHT".equals(normalized) && !"VALUE_DIFF".equals(normalized)) {
+            throw new IllegalArgumentException("不支持的差异类型: " + diffType);
+        }
+        return normalized;
     }
 
     public DataCompareResultDTO toDto(JobInstance instance) {

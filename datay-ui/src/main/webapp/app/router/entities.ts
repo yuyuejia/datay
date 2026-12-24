@@ -73,6 +73,8 @@ const ETLTaskDesign = () => import("@/entities/etl-task/etl-task-design.vue");
 const DataCompareList = () => import("@/entities/data-compare/data-compare.vue");
 const DataCompareEdit = () =>
   import("@/entities/data-compare/data-compare-update.vue");
+const DataCompareResult = () =>
+  import("@/entities/data-compare/data-compare-result.vue");
 
 const ETLComponent = () => import("@/entities/etl-component/etl-component.vue");
 const ETLComponentUpdate = () =>
@@ -481,6 +483,12 @@ export default {
       path: "data-compare/:id/edit",
       name: "DataCompareEdit",
       component: DataCompareEdit,
+      meta: { authorities: [Authority.USER] },
+    },
+    {
+      path: "data-compare/:id/result",
+      name: "DataCompareResult",
+      component: DataCompareResult,
       meta: { authorities: [Authority.USER] },
     },
     {

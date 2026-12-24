@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261224010000-1-data-compare-compensation" author="datay">
+        <createTable tableName="dp_data_compare_compensation">
+            <column name="id" type="${uuidType}">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="request_id" type="varchar(64)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="result_id" type="varchar(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="task_id" type="varchar(36)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="table_index" type="int">
+                <constraints nullable="true"/>
+            </column>
+            <column name="left_table" type="varchar(500)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="right_table" type="varchar(500)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="diff_type" type="varchar(32)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="direction" type="varchar(32)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="action" type="varchar(16)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="selection_mode" type="varchar(16)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="request_payload" type="${clobType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="status" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="total_count" type="bigint">
+                <constraints nullable="true"/>
+            </column>
+            <column name="success_count" type="bigint">
+                <constraints nullable="true"/>
+            </column>
+            <column name="skipped_count" type="bigint">
+                <constraints nullable="true"/>
+            </column>
+            <column name="failed_count" type="bigint">
+                <constraints nullable="true"/>
+            </column>
+            <column name="message" type="varchar(2000)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="failure_detail" type="${clobType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="operator" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="create_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="start_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+            <column name="end_time" type="${datetimeType}">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="dp_data_compare_compensation" indexName="idx_dc_compensation_result">
+            <column name="result_id"/>
+        </createIndex>
+        <createIndex tableName="dp_data_compare_compensation" indexName="idx_dc_compensation_tenant_request">
+            <column name="tenant_id"/>
+            <column name="request_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>
