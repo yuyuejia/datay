@@ -5,6 +5,7 @@ import cn.hutool.json.JSONUtil;
 import com.data.datafusion.domain.DataCompareTask;
 import com.data.datafusion.domain.Job;
 import com.data.datafusion.domain.JobInstance;
+import com.data.datafusion.job.DataCompareTaskContextAssembler;
 import com.data.datafusion.job.TaskConstants;
 import com.data.datafusion.repository.DataCompareTaskRepository;
 import com.data.datafusion.security.SecurityUtils;
@@ -32,9 +33,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.quartz.CronExpression;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -126,6 +129,12 @@ public class DataCompareService {
         DataCompareTask existing = taskRepository
             .findById(dto.getId())
             .orElseThrow(() -> new IllegalArgumentException("数据比对任务不存在: " + dto.getId()));
+        String previousStatus = existing.getStatus();
+        String previousCron = existing.getCron();
+        // 旧客户端 / 资产包导入不携带调度配置时保留已有 Cron，避免编辑任务意外停掉定时调度。
+        if (dto.getCron() == null || dto.getCron().isBlank()) {
+            dto.setCron(existing.getCron());
+        }
         DataCompareTask task = taskMapper.toEntity(dto);
         task.setTableConfigs(JSONUtil.toJsonStr(dto.getTables()));
         applyLegacyFields(task, dto.getTables());
@@ -143,6 +152,15 @@ public class DataCompareService {
         task.setJobId(job.getId());
         task = taskRepository.save(task);
         ensureTaskDirectory(task);
+        // 已上线任务修改配置后同步刷新 Job 的执行上下文，避免定时调度仍使用旧配置。
+        if (TaskConstants.TASK_STATUS_ONLINE.equals(previousStatus)) {
+            job.setJobContext(buildSavedJobContext(task));
+            job.setUpdateTime(ZonedDateTime.now());
+            job = jobService.save(job);
+            if (!Objects.equals(previousCron, task.getCron())) {
+                jobService.online(job, false);
+            }
+        }
         return toDto(task);
     }
 
@@ -205,6 +223,128 @@ public class DataCompareService {
             throw new IllegalArgumentException("数据比对任务正在执行中，请稍后再试");
         }
 
+        String templateContext = buildSavedJobContext(task);
+
+        Job job = task.getJobId() == null ? null : jobService.findOneJob(task.getJobId()).orElse(null);
+        if (job == null) {
+            job = saveJob(task);
+            task.setJobId(job.getId());
+        }
+
+        job.setType(TaskConstants.TASK_TYPE_DATA_COMPARE);
+        // Job 上始终保存带实例占位符的模板上下文，供定时调度 / 手工触发复制到新实例。
+        job.setJobContext(templateContext);
+        job.setUpdateTime(ZonedDateTime.now());
+        job = jobService.save(job);
+
+        JobInstance instance = jobInstanceService.buildJobInstance(job.getId());
+        instance.setCreateTime(ZonedDateTime.now());
+        instance = jobInstanceService.save(instance);
+        String jobInstanceId = instance.getId();
+        String instanceContext = DataCompareTaskContextAssembler.assemble(templateContext, instance.getInstanceCode());
+        instance.setJobContext(instanceContext);
+        instance = jobInstanceService.save(instance);
+
+        task.setJobId(job.getId());
+        task.setLastRunTime(ZonedDateTime.now());
+        task.setUpdateTime(ZonedDateTime.now());
+        taskRepository.save(task);
+
+        jobInstanceService.startInstance(instance);
+
+        LOG.info("数据比对任务已提交: taskId={}, jobInstanceId={}", task.getId(), jobInstanceId);
+        return resultService
+            .findByJobInstanceId(jobInstanceId)
+            .orElseThrow(() -> new IllegalStateException("数据比对任务实例未创建: " + jobInstanceId));
+    }
+
+    /**
+     * 将数据比对任务上线并按 Cron 周期性调度。
+     *
+     * @param taskId 任务 ID
+     * @param cron   新的 Cron 表达式；为空时沿用任务已有配置
+     * @return 更新后的任务
+     */
+    public DataCompareTaskDTO online(String taskId, String cron) {
+        DataCompareTask task = taskRepository
+            .findById(taskId)
+            .orElseThrow(() -> new IllegalArgumentException("数据比对任务不存在: " + taskId));
+
+        String normalizedCron = cron == null || cron.isBlank() ? task.getCron() : cron.trim();
+        if (normalizedCron == null || normalizedCron.isBlank()) {
+            throw new IllegalArgumentException("请设置调度周期（Cron 表达式）");
+        }
+        if (!CronExpression.isValidExpression(normalizedCron)) {
+            throw new IllegalArgumentException("调度周期（Cron 表达式）不合法: " + normalizedCron);
+        }
+
+        // 上线前校验数据源、表配置并生成模板上下文，配置不完整时不允许上线。
+        String templateContext = buildSavedJobContext(task);
+
+        task.setCron(normalizedCron);
+        task.setStatus(TaskConstants.TASK_STATUS_ONLINE);
+        task.setUpdateTime(ZonedDateTime.now());
+        task = taskRepository.save(task);
+
+        Job job = task.getJobId() == null ? null : jobService.findOneJob(task.getJobId()).orElse(null);
+        if (job == null) {
+            job = saveJob(task);
+        }
+        job.setJobContext(templateContext);
+        job.setCron(normalizedCron);
+        job.setStatus(TaskConstants.TASK_STATUS_ONLINE);
+        job.setUpdateTime(ZonedDateTime.now());
+        job = jobService.save(job);
+        task.setJobId(job.getId());
+        task = taskRepository.save(task);
+
+        jobService.online(job, false);
+        LOG.info("数据比对任务已上线调度: taskId={}, cron={}", task.getId(), normalizedCron);
+        return toDto(task);
+    }
+
+    /**
+     * 将数据比对任务下线并取消周期调度。
+     *
+     * @param taskId 任务 ID
+     * @return 更新后的任务
+     */
+    public DataCompareTaskDTO offline(String taskId) {
+        DataCompareTask task = taskRepository
+            .findById(taskId)
+            .orElseThrow(() -> new IllegalArgumentException("数据比对任务不存在: " + taskId));
+
+        task.setStatus(TaskConstants.TASK_STATUS_OFFLINE);
+        task.setUpdateTime(ZonedDateTime.now());
+        task = taskRepository.save(task);
+
+        String jobId = task.getJobId();
+        String cron = task.getCron();
+        if (jobId != null) {
+            jobService
+                .findOneJob(jobId)
+                .ifPresent(job -> {
+                    job.setCron(cron);
+                    job.setUpdateTime(ZonedDateTime.now());
+                    jobService.offline(job);
+                });
+        }
+        LOG.info("数据比对任务已下线调度: taskId={}", task.getId());
+        return toDto(task);
+    }
+
+    /**
+     * 生成与执行实例无关的 JobContext 模板，结果文件路径使用实例占位符。
+     */
+    private String buildSavedJobContext(DataCompareTask task) {
+        return buildJobContext(task, DataCompareTaskContextAssembler.INSTANCE_CODE_PLACEHOLDER);
+    }
+
+    /**
+     * 根据任务配置生成 ETL JobContext。instanceToken 用于拼接结果文件名：
+     * 保存到 Job 时使用实例占位符，下发实例时替换为真实实例编码。
+     */
+    private String buildJobContext(DataCompareTask task, String instanceToken) {
         DataSourceDTO leftDataSource = requireJdbcDataSource(task.getLeftDataSourceId());
         DataSourceDTO rightDataSource = requireJdbcDataSource(task.getRightDataSourceId());
         String leftSchema = effectiveSchema(task.getLeftSchema(), leftDataSource);
@@ -213,18 +353,6 @@ public class DataCompareService {
         if (tables.isEmpty()) {
             throw new IllegalArgumentException("请至少配置一张比对表");
         }
-
-        Job job = task.getJobId() == null ? null : jobService.findOneJob(task.getJobId()).orElse(null);
-        if (job == null) {
-            job = saveJob(task);
-            task.setJobId(job.getId());
-        }
-
-        // 先创建 JobInstance 拿到 UUID，再生成包含该 UUID 的文件路径和 jobContext。
-        JobInstance instance = jobInstanceService.buildJobInstance(job.getId());
-        instance.setCreateTime(ZonedDateTime.now());
-        instance = jobInstanceService.save(instance);
-        String jobInstanceId = instance.getId();
 
         String outputDir = DataCompareSqlBuilder.joinPath(normalizeOutputDir(task.getOutputDir()), task.getId());
         String resultFormat = normalizeFormat(task.getOutputFormat());
@@ -245,7 +373,7 @@ public class DataCompareService {
             String suffix = String.valueOf(i);
             String summaryPath = DataCompareSqlBuilder.joinPath(
                 outputDir,
-                "summary_" + jobInstanceId + "_" + suffix + "_" + safeTableName(leftTable) + ".csv"
+                "summary_" + instanceToken + "_" + suffix + "_" + safeTableName(leftTable) + ".csv"
             );
             String resultPath = null;
             String compareSql;
@@ -268,7 +396,7 @@ public class DataCompareService {
                     validateColumnsExist(compareColumns, leftColumns, rightColumns, "表 " + leftTable + " 的比对字段");
                     compareColumns.removeAll(keyColumns);
                 }
-                String fileStem = "diff_result_" + jobInstanceId + "_" + suffix + "_" + safeTableName(leftTable);
+                String fileStem = "diff_result_" + instanceToken + "_" + suffix + "_" + safeTableName(leftTable);
                 resultPath = DataCompareSqlBuilder.joinPath(outputDir, fileStem + ("PARQUET".equals(resultFormat) ? ".parquet" : ".csv"));
                 compareSql = sqlBuilder.buildCompareSql(
                     suffix,
@@ -317,27 +445,7 @@ public class DataCompareService {
         }
 
         String jobJson = buildJobJson(leftDataSource, rightDataSource, leftSchema, rightSchema, plans, compareDetail);
-        jobJson = attachResultMetadata(jobJson, task, outputDir, resultFormat, plans);
-
-        job.setType(TaskConstants.TASK_TYPE_DATA_COMPARE);
-        job.setJobContext(jobJson);
-        job.setUpdateTime(ZonedDateTime.now());
-        job = jobService.save(job);
-
-        instance.setJobContext(jobJson);
-        instance = jobInstanceService.save(instance);
-
-        task.setJobId(job.getId());
-        task.setLastRunTime(ZonedDateTime.now());
-        task.setUpdateTime(ZonedDateTime.now());
-        taskRepository.save(task);
-
-        jobInstanceService.startInstance(instance);
-
-        LOG.info("数据比对任务已提交: taskId={}, jobInstanceId={}, tables={}", task.getId(), jobInstanceId, plans.size());
-        return resultService
-            .findByJobInstanceId(jobInstanceId)
-            .orElseThrow(() -> new IllegalStateException("数据比对任务实例未创建: " + jobInstanceId));
+        return attachResultMetadata(jobJson, task, outputDir, resultFormat, plans);
     }
 
     /**
@@ -354,7 +462,11 @@ public class DataCompareService {
         Job job = task.getJobId() == null ? new Job() : jobService.findOneJob(task.getJobId()).orElseGet(Job::new);
         job.setJobName(task.getTaskName());
         job.setType(TaskConstants.TASK_TYPE_DATA_COMPARE);
-        job.setStatus(task.getStatus() == null ? TaskConstants.TASK_STATUS_OFFLINE : task.getStatus());
+        job.setCron(task.getCron());
+        // 新建任务默认下线；已有任务保留 Job 自身的上下线状态，避免编辑任务意外停掉定时调度。
+        if (job.getId() == null || job.getStatus() == null) {
+            job.setStatus(task.getStatus() == null ? TaskConstants.TASK_STATUS_OFFLINE : task.getStatus());
+        }
         job.setUpdateTime(ZonedDateTime.now());
         if (job.getCreateTime() == null) {
             job.setCreateTime(ZonedDateTime.now());
@@ -758,6 +870,17 @@ public class DataCompareService {
         }
         dto.setOutputFormat(normalizeFormat(dto.getOutputFormat()));
         dto.setOutputDir(normalizeOutputDir(dto.getOutputDir()));
+        if (dto.getCron() != null) {
+            String normalizedCron = dto.getCron().trim();
+            if (normalizedCron.isEmpty()) {
+                dto.setCron(null);
+            } else {
+                if (!CronExpression.isValidExpression(normalizedCron)) {
+                    throw new IllegalArgumentException("调度周期（Cron 表达式）不合法: " + normalizedCron);
+                }
+                dto.setCron(normalizedCron);
+            }
+        }
         List<DataCompareTableDTO> tables = dto.getTables() == null ? new ArrayList<>() : new ArrayList<>(dto.getTables());
         tables.removeIf(table -> table == null || table.getLeftTable() == null || table.getLeftTable().isBlank());
         for (DataCompareTableDTO table : tables) {

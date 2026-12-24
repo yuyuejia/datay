@@ -87,6 +87,9 @@ public class DataCompareTask implements Serializable, TenantAware {
     @Column(name = "job_id", length = 36)
     private String jobId;
 
+    @Column(name = "cron", length = 100)
+    private String cron;
+
     @Column(name = "status", length = 50)
     private String status;
 
@@ -274,6 +277,14 @@ public class DataCompareTask implements Serializable, TenantAware {
 
     public void setJobId(String jobId) {
         this.jobId = jobId;
+    }
+
+    public String getCron() {
+        return cron;
+    }
+
+    public void setCron(String cron) {
+        this.cron = cron;
     }
 
     public String getStatus() {

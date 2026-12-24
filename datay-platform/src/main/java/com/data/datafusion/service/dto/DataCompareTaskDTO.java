@@ -52,6 +52,8 @@ public class DataCompareTaskDTO implements Serializable {
 
     private String jobId;
 
+    private String cron;
+
     private String status;
 
     private String lastStatus;
@@ -228,6 +230,14 @@ public class DataCompareTaskDTO implements Serializable {
 
     public void setJobId(String jobId) {
         this.jobId = jobId;
+    }
+
+    public String getCron() {
+        return cron;
+    }
+
+    public void setCron(String cron) {
+        this.cron = cron;
     }
 
     public String getStatus() {

@@ -68,7 +68,17 @@
         <el-table-column label="最近执行" width="170">
           <template #default="scope">{{ formatDate(scope.row.lastRunTime || scope.row.lastResult?.createTime) || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="280">
+        <el-table-column label="调度" width="140">
+          <template #default="scope">
+            <div class="schedule-cell">
+              <el-tag :type="isScheduled(scope.row) ? 'success' : 'info'" size="small" effect="plain">
+                {{ isScheduled(scope.row) ? '已上线' : '未上线' }}
+              </el-tag>
+              <div class="schedule-cron">{{ scope.row.cron || '未设置 Cron' }}</div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" fixed="right" width="360">
           <template #default="scope">
             <el-button type="primary" size="small" @click="goEdit(scope.row)">编辑</el-button>
             <el-button
@@ -80,6 +90,16 @@
             >
               立即执行
             </el-button>
+            <el-button
+              v-if="isScheduled(scope.row)"
+              type="warning"
+              size="small"
+              :loading="schedulingId === scope.row.id"
+              @click="offlineTask(scope.row)"
+            >
+              下线
+            </el-button>
+            <el-button v-else type="primary" plain size="small" @click="openSchedule(scope.row)">上线</el-button>
             <el-button type="info" plain size="small" @click="openResults(scope.row)">结果</el-button>
             <el-button type="danger" plain size="small" @click="deleteTask(scope.row)">删除</el-button>
           </template>
@@ -99,6 +119,18 @@
         @size-change="handleSizeChange"
       />
     </div>
+
+    <TaskOnlineModal
+      ref="scheduleModal"
+      title="上线比对任务"
+      :task-name="scheduleTask?.taskName"
+      :job-id="scheduleTask?.jobId || ''"
+      :cron="scheduleTask?.cron || ''"
+      :loading="isScheduleSubmitting"
+      :show-policy="false"
+      :show-dependencies="false"
+      @confirm="confirmOnline"
+    />
 
     <el-dialog v-model="resultsDialogVisible" :title="resultsDialogTitle" width="86%" destroy-on-close>
       <div v-if="activeResult" class="result-summary">
@@ -331,6 +363,15 @@
 }
 .config-keys {
   color: var(--el-text-color-secondary);
+}
+.schedule-cell {
+  line-height: 1.5;
+}
+.schedule-cron {
+  margin-top: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  word-break: break-all;
 }
 .result-summary {
   margin-bottom: 16px;

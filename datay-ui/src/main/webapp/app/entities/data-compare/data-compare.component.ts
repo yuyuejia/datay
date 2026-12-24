@@ -4,6 +4,8 @@ import axios from 'axios';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import DataCompareService, { type IDataCompareResult, type IDataCompareTableResult, type IDataCompareTask } from './data-compare.service';
 import DataSourceService from '@/entities/data-source/data-source.service';
+import TaskOnlineModal from '@/components/TaskOnlineModal.vue';
+import type { ITaskOnlineConfirmPayload } from '@/shared/model/task-dependency.model';
 
 const STATUS_LABELS: Record<string, string> = {
   APPENDING: '排队中',
@@ -18,6 +20,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default defineComponent({
   name: 'DataCompare',
+  components: { TaskOnlineModal },
   setup() {
     const router = useRouter();
     const service = new DataCompareService();
@@ -30,7 +33,12 @@ export default defineComponent({
     const total = ref(0);
     const isFetching = ref(false);
     const executingId = ref<string | null>(null);
+    const schedulingId = ref<string | null>(null);
     const dataSourceNames = ref<Record<string, string>>({});
+
+    const scheduleModal = ref<any>(null);
+    const scheduleTask = ref<IDataCompareTask | null>(null);
+    const isScheduleSubmitting = ref(false);
 
     const instanceQueryId = ref('');
     const resultsDialogVisible = ref(false);
@@ -103,6 +111,8 @@ export default defineComponent({
       task.lastResult?.status === 'APPENDING' ||
       task.lastResult?.status === 'RUNNING';
 
+    const isScheduled = (task: IDataCompareTask) => task.status === 'ONLINE';
+
     const loadDataSources = async () => {
       try {
         const res = await dataSourceService.retrieve({ page: 0, size: 2000, sort: ['id,asc'] });
@@ -173,6 +183,49 @@ export default defineComponent({
         ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || e?.message || '执行失败');
       } finally {
         executingId.value = null;
+      }
+    };
+
+    const openSchedule = (task: IDataCompareTask) => {
+      scheduleTask.value = task;
+      scheduleModal.value?.show({ jobId: task.jobId || '', cron: task.cron || '' });
+    };
+
+    const confirmOnline = async (payload: ITaskOnlineConfirmPayload) => {
+      if (!scheduleTask.value?.id) return;
+      isScheduleSubmitting.value = true;
+      try {
+        await service.online(scheduleTask.value.id, payload.cron);
+        ElMessage.success('任务已上线调度');
+        scheduleModal.value?.hide();
+        await retrieveTasks();
+      } catch (e: any) {
+        ElMessage.error(e?.response?.data?.detail || e?.message || '上线失败');
+      } finally {
+        isScheduleSubmitting.value = false;
+      }
+    };
+
+    const offlineTask = async (task: IDataCompareTask) => {
+      if (!task.id) return;
+      try {
+        await ElMessageBox.confirm(`确定要将比对任务「${task.taskName}」下线吗？下线后将取消定时调度。`, '下线确认', {
+          confirmButtonText: '确认下线',
+          cancelButtonText: '取消',
+          type: 'warning',
+        });
+      } catch {
+        return;
+      }
+      schedulingId.value = task.id;
+      try {
+        await service.offline(task.id);
+        ElMessage.success('任务已下线');
+        await retrieveTasks();
+      } catch (e: any) {
+        ElMessage.error(e?.response?.data?.detail || e?.message || '下线失败');
+      } finally {
+        schedulingId.value = null;
       }
     };
 
@@ -417,6 +470,10 @@ export default defineComponent({
       total,
       isFetching,
       executingId,
+      schedulingId,
+      scheduleModal,
+      scheduleTask,
+      isScheduleSubmitting,
       instanceQueryId,
       resultsDialogVisible,
       selectedTask,
@@ -440,11 +497,15 @@ export default defineComponent({
       statusText,
       formatDate,
       isTaskRunning,
+      isScheduled,
       retrieveTasks,
       handlePageChange,
       handleSizeChange,
       goEdit,
       executeTask,
+      openSchedule,
+      confirmOnline,
+      offlineTask,
       deleteTask,
       openResults,
       selectHistoryResult,

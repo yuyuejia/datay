@@ -6,6 +6,7 @@ import com.data.datafusion.config.StatusStorageConfig;
 import com.data.datafusion.domain.Job;
 import com.data.datafusion.domain.JobDepend;
 import com.data.datafusion.domain.JobInstance;
+import com.data.datafusion.job.DataCompareTaskContextAssembler;
 import com.data.datafusion.job.DataQualityTaskContextAssembler;
 import com.data.datafusion.job.JobContextContributor;
 import com.data.datafusion.job.TaskConstants;
@@ -643,6 +644,10 @@ public class JobInstanceService {
         } else if (TaskConstants.TASK_TYPE_DATA_QUALITY.equals(job.getType())) {
             jobInstance.setJobContext(
                 DataQualityTaskContextAssembler.assemble(job.getJobContext(), jobInstance.getInstanceCode())
+            );
+        } else if (TaskConstants.TASK_TYPE_DATA_COMPARE.equals(job.getType())) {
+            jobInstance.setJobContext(
+                DataCompareTaskContextAssembler.assemble(job.getJobContext(), jobInstance.getInstanceCode())
             );
         } else {
             jobInstance.setJobContext(assembleJobContext(job.getJobContext(), job.getType(), jobInstance.getInstanceCode()));
