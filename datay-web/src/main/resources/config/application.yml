@@ -342,6 +342,14 @@ development:
     # 留空时自动探测本机地址，并排除 docker / br- / veth / virbr / cni 等内部网卡。
     # 多网卡、容器或 NAT 环境建议显式绑定为 master 可达的地址。
     ip: ${DEVELOPMENT_WORKER_IP:}
+  # 集群节点心跳注册（用于集群管理页面查看 master / worker 状态）
+  cluster:
+    # 节点心跳上报间隔（毫秒）
+    heartbeat-interval-ms: ${DEVELOPMENT_CLUSTER_HEARTBEAT_INTERVAL_MS:5000}
+    # 超过该时间未收到心跳判定为离线（毫秒），建议不小于心跳间隔的 3 倍
+    offline-timeout-ms: ${DEVELOPMENT_CLUSTER_OFFLINE_TIMEOUT_MS:15000}
+    # 离线节点在注册表中的保留时间（毫秒），超过后自动清理
+    retention-ms: ${DEVELOPMENT_CLUSTER_RETENTION_MS:1800000}
   # 实时任务启动对账：master 启动后检查数据库中的 RUNNING 实例是否仍在执行节点运行
   stream:
     recovery:

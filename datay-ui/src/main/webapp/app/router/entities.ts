@@ -139,6 +139,7 @@ const AppPackageDetails = () =>
   import("@/entities/app-package/app-package-details.vue");
 
 const AlertCenter = () => import("@/entities/alert-center/alert-center.vue");
+const ClusterManagement = () => import("@/entities/cluster/cluster.vue");
 
 // jhipster-needle-add-entity-to-router-import - JHipster will import entities to the router here
 
@@ -763,6 +764,12 @@ export default {
       name: "AlertCenter",
       component: AlertCenter,
       meta: { listPage: true, authorities: [Authority.USER] },
+    },
+    {
+      path: "cluster",
+      name: "ClusterManagement",
+      component: ClusterManagement,
+      meta: { listPage: true, authorities: [Authority.ADMIN] },
     },
     // jhipster-needle-add-entity-to-router - JHipster will add entities to the router here
   ],

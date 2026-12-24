@@ -142,7 +142,7 @@
             <a
               href="javascript:void(0)"
               class="nav-link dropdown-toggle"
-              :class="{ 'is-active': subIsActive(['/job-instance', '/alert-center']) }"
+              :class="{ 'is-active': subIsActive(['/job-instance', '/alert-center', '/cluster']) }"
             >
               <span class="no-bold">任务运维</span>
             </a>
@@ -153,6 +153,9 @@
                 </el-dropdown-item>
                 <el-dropdown-item command="/alert-center">
                   <span>告警中心</span>
+                </el-dropdown-item>
+                <el-dropdown-item v-if="hasAnyAuthority('ROLE_ADMIN') && authenticated" command="/cluster">
+                  <span>集群管理</span>
                 </el-dropdown-item>
               </el-dropdown-menu>
             </template>

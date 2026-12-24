@@ -65,6 +65,7 @@ export default defineComponent({
       () => store.activeProfiles.indexOf("prod") > -1,
     );
     const authenticated = computed(() => store.authenticated);
+    const isAdmin = computed(() => (store.account?.authorities ?? []).includes('ROLE_ADMIN'));
 
     const extensionFeatures: Ref<Record<string, boolean>> = ref({});
     const isExtensionVisible = (item: MenuItemContribution) =>
@@ -232,6 +233,7 @@ export default defineComponent({
           children: [
             { label: '任务实例', route: '/job-instance' },
             { label: '告警中心', route: '/alert-center' },
+            ...(isAdmin.value ? [{ label: '集群管理', route: '/cluster' }] : []),
           ],
         },
         {

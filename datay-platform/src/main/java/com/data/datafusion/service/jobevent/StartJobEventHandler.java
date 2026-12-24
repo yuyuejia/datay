@@ -37,6 +37,9 @@ public class StartJobEventHandler implements Runnable {
     // 任务跟踪映射：instanceCode -> 任务执行信息
     public static final Map<String, TaskExecutionInfo> runningTasks = new ConcurrentHashMap<>();
 
+    // 当前进程内的任务执行处理器，用于向集群管理页面提供线程池运行指标
+    private static volatile StartJobEventHandler runtimeInstance;
+
     // 获取当前执行节点的ip和端口信息（优先使用 development.worker.ip，未配置时自动探测）
     public static final String EXECNODE = WorkerNodeAddress.currentExecNode();
 
@@ -55,8 +58,47 @@ public class StartJobEventHandler implements Runnable {
             new PriorityBlockingQueue<>(queueCapacity, PrioritizedFutureTask::compare),
             new ThreadPoolExecutor.CallerRunsPolicy()
         );
+        runtimeInstance = this;
         log.info("任务执行线程池初始化: threadCount={}, queueCapacity={}", workerThreadCount, queueCapacity);
     }
+
+    /**
+     * 当前节点任务执行线程池的运行指标快照，供集群管理页面展示。
+     *
+     * <p>master 独立部署等未创建执行处理器的节点返回配置容量与 0 负载。</p>
+     */
+    public static WorkerRuntimeStats runtimeStats() {
+        WorkerExecutionProperties properties = WorkerExecutionProperties.get();
+        StartJobEventHandler handler = runtimeInstance;
+        if (handler == null) {
+            return new WorkerRuntimeStats(
+                0,
+                0,
+                0,
+                properties.getThreadCount(),
+                properties.getQueueCapacity(),
+                runningTasks.size()
+            );
+        }
+        ThreadPoolExecutor executor = handler.jobExecutor;
+        return new WorkerRuntimeStats(
+            executor.getActiveCount(),
+            executor.getPoolSize(),
+            executor.getQueue().size(),
+            handler.workerThreadCount,
+            handler.queueCapacity,
+            runningTasks.size()
+        );
+    }
+
+    public record WorkerRuntimeStats(
+        int activeThreads,
+        int poolSize,
+        int queueSize,
+        int threadCount,
+        int queueCapacity,
+        int runningTasks
+    ) {}
 
     @Override
     public void run() {

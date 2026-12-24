@@ -25,6 +25,16 @@ describe('Tab Config', () => {
     expect(findTabDefinitionByPath('/alert-center')?.name).toBe('AlertCenter');
   });
 
+  it('should register the cluster management page as a closable tab', () => {
+    expect(TAB_DEFINITIONS.ClusterManagement).toEqual({
+      path: '/cluster',
+      title: '集群管理',
+      componentName: 'ClusterManagement',
+      closable: true,
+    });
+    expect(findTabDefinitionByPath('/cluster')?.name).toBe('ClusterManagement');
+  });
+
   it('should register data migration as a closable tab under the integration menu', () => {
     expect(TAB_DEFINITIONS.DataSync).toEqual({
       path: '/data-sync',
