@@ -655,6 +655,9 @@ public class DataApiExecuteService {
             headers.putAll(configuredHeaders);
         }
 
+        int timeout = clampTimeout(config.getIntValue("timeout", DEFAULT_HTTP_TIMEOUT));
+        boolean sslVerify = config.getBooleanValue("sslVerify", true);
+
         JSONObject preProcess = config.getJSONObject("preProcess");
         Map<String, Object> preProcessDebug = null;
         if (preProcess != null && preProcess.getBooleanValue("enabled", false)) {
@@ -673,16 +676,13 @@ public class DataApiExecuteService {
                     preProcessDebug.put("durationMs", elapsedMs(preProcessStartNanos));
                 }
             } else {
-                context.put("token", resolvePreProcessToken(api, preProcess, context, !debug));
+                context.put("token", resolvePreProcessToken(api, preProcess, context, !debug, sslVerify));
             }
         }
 
         url = substitutePlaceholders(url, context, "请求地址");
         body = substitutePlaceholders(body, context, "请求体");
         headers = substituteHeaders(headers, context);
-
-        int timeout = clampTimeout(config.getIntValue("timeout", DEFAULT_HTTP_TIMEOUT));
-        boolean sslVerify = config.getBooleanValue("sslVerify", true);
 
         long upstreamStartNanos = System.nanoTime();
         HttpResponse<String> response = sendHttpRequest(method, url, headers, body, timeout, sslVerify);
@@ -713,7 +713,13 @@ public class DataApiExecuteService {
         }
     }
 
-    private String resolvePreProcessToken(DataApiDTO api, JSONObject preProcess, Map<String, Object> context, boolean useCache) {
+    private String resolvePreProcessToken(
+        DataApiDTO api,
+        JSONObject preProcess,
+        Map<String, Object> context,
+        boolean useCache,
+        boolean mainSslVerify
+    ) {
         int ttlSeconds = useCache ? Math.max(0, preProcess.getIntValue("cacheTtlSeconds", 0)) : 0;
         String cacheKey = api.getId() + "|" + preProcess.toJSONString();
         if (ttlSeconds > 0) {
@@ -740,7 +746,8 @@ public class DataApiExecuteService {
         JSONObject resolvedHeaders = substituteHeaders(headers, context);
 
         int timeout = clampTimeout(preProcess.getIntValue("timeout", DEFAULT_HTTP_TIMEOUT));
-        boolean sslVerify = preProcess.getBooleanValue("sslVerify", true);
+        // 前置取 Token 同样受主请求的 SSL 证书校验配置影响；旧配置单独关闭过前置校验证书时继续生效。
+        boolean sslVerify = mainSslVerify && preProcess.getBooleanValue("sslVerify", true);
 
         HttpResponse<String> response = sendHttpRequest(method, resolvedUrl, resolvedHeaders, resolvedBody, timeout, sslVerify);
         if (response.statusCode() < 200 || response.statusCode() >= 300) {

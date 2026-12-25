@@ -242,7 +242,7 @@
           </el-col>
           <el-col :span="8">
             <el-form-item label="SSL 校验">
-              <el-checkbox v-model="apiConfig.sslVerify">启用 SSL 证书校验</el-checkbox>
+              <el-checkbox v-model="apiConfig.sslVerify">启用 SSL 证书校验（主请求与前置请求）</el-checkbox>
             </el-form-item>
           </el-col>
         </el-row>

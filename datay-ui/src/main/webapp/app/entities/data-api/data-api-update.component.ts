@@ -698,7 +698,7 @@ export default defineComponent({
             headers: preHeaders,
             body: config.preProcess.body || '',
             tokenPath: config.preProcess.tokenPath || '',
-            sslVerify: config.preProcess.sslVerify !== false,
+            sslVerify: config.sslVerify !== false && config.preProcess.sslVerify !== false,
             cacheTtlSeconds: Number(config.preProcess.cacheTtlSeconds) || 0,
             timeout: Number(config.preProcess.timeout) || undefined,
           };
