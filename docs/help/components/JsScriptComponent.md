@@ -83,4 +83,5 @@ function process(flowFile, context) {
 - 单次执行默认 5 秒超时，可通过 `datay.js-script.timeout-ms` 系统属性调整；
 - 脚本最大 100000 字符，单个 FlowFile 序列化输出上限 16 MiB 字符；
 - 支持 Rhino ES6 常用语法，不支持访问 Java/Node.js API；
-- 配置界面支持手写、默认模板、结构校验以及 AI 代码生成助手（可携带上游调试数据）。
+- 配置界面支持手写、默认模板、结构校验以及 AI 代码生成助手（可携带上游调试数据）；
+- JS 脚本的 `context` 不暴露 `ExecutionContext`，暂不支持读取全局变量；需要读取全局变量请使用 [JavaScriptComponent](JavaScriptComponent.md)（JAVA脚本）。

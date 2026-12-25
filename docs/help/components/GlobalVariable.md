@@ -74,6 +74,17 @@ ${tenantId}
 
 因此如果上游数据或属性中已经存在同名 `token` 字段，会优先使用上游数据。建议全局变量使用不易冲突的名称，例如 `authToken`、`apiToken`。
 
+## 在 JAVA 脚本组件中读取
+
+`JavaScriptComponent`（JAVA脚本）的脚本源码不会做 `${变量名}` 动态替换，需要从 `context` 取出 `ExecutionContext` 主动读取：
+
+```java
+ExecutionContext executionContext = (ExecutionContext) context.get("executionContext");
+Object token = executionContext == null ? null : executionContext.getGlobalVariable("token");
+```
+
+脚本中也可以通过 `executionContext.putGlobalVariable("name", value)` 写入全局变量供下游 `${name}` 引用。详见 [JavaScriptComponent 文档](JavaScriptComponent.md)。
+
 ## 使用示例：HTTP 认证后取数
 
 ```text

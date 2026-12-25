@@ -38,6 +38,7 @@ ETL 组件是 DataY Core 数据处理流程中的节点。在 DataY Web 的可�
 | `RouteOnAttribute` | 属性路由，按 FlowFile 属性名 / 属性值 / 数据项与连线标签匹配自动分流，未匹配走 `other` 兜底 | [RouteOnAttribute](components/RouteOnAttribute.md) |
 | `TextSplitter` | 将文本切分为 chunk，生成确定性 chunk_id 与元数据 | [TextSplitter](components/TextSplitter.md) |
 | `EmbeddingComponent` | 按批调用 OpenAI 兼容 Embedding 接口，生成向量字段 | [EmbeddingComponent](components/EmbeddingComponent.md) |
+| `JavaScriptComponent` | JAVA 脚本组件，运行时动态编译执行自定义 Java 代码处理数据、属性与表元数据 | [JavaScriptComponent](components/JavaScriptComponent.md) |
 | `JsScriptComponent` | JS 脚本组件，在受限沙箱中执行自定义 JavaScript 处理数据、属性与表元数据 | [JsScriptComponent](components/JsScriptComponent.md) |
 
 ## 输出组件
@@ -64,7 +65,7 @@ ETL 组件是 DataY Core 数据处理流程中的节点。在 DataY Web 的可�
 以下组件在引擎中内置可用，文档仍在完善中：
 
 - **输入**：`JdbcInput`
-- **处理**：`DuckDBSql`、`SqlTask`、`JavaScriptComponent`、`JsScriptComponent`
+- **处理**：`DuckDBSql`、`SqlTask`
 - **输出**：`DuckDBWrite`、`DuckLakeWrite`
 - **路由**：`HashRouter`、`RandomRouter`
 - **其他**：`GenerateFlowFile`

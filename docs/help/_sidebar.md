@@ -64,6 +64,8 @@
   - [DataFormatConvert 格式转换](components/DataFormatConvert.md)
   - [SplitRecord 记录拆分](components/SplitRecord.md)
   - [GlobalVariable 全局变量](components/GlobalVariable.md)
+  - [JavaScriptComponent JAVA脚本](components/JavaScriptComponent.md)
+  - [JsScriptComponent JS脚本](components/JsScriptComponent.md)
   - [DataQualityCheck 数据质量检核](components/DataQualityCheck.md)
   - [JDBCLookup 跨库关联](components/JDBCLookup.md)
   - [Join 关联](components/Join.md)
