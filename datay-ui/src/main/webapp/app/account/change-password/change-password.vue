@@ -1,10 +1,18 @@
 <template>
-  <div>
-    <div class="alert alert-success" role="alert" v-if="success"><strong>密码修改成功!</strong></div>
-    <div class="alert alert-danger" role="alert" v-if="error"><strong>发生错误!</strong> 密码无法被修改.</div>
-    <div class="alert alert-danger" role="alert" v-if="doNotMatch">您输入的密码和确认密码不匹配!</div>
+  <div class="change-password-panel">
+    <el-alert v-if="success" class="password-alert" type="success" show-icon :closable="false" title="密码修改成功!" />
+    <el-alert
+      v-if="error"
+      class="password-alert"
+      type="error"
+      show-icon
+      :closable="false"
+      title="发生错误!"
+      description="密码无法被修改."
+    />
+    <el-alert v-if="doNotMatch" class="password-alert" type="error" show-icon :closable="false" title="您输入的密码和确认密码不匹配!" />
 
-    <el-form label-width="110px" @submit.prevent="changePassword()">
+    <el-form class="password-form" label-position="top" @submit.prevent="changePassword()">
       <el-form-item label="当前密码" :error="fieldError(v$.resetPassword.currentPassword, '请输入当前密码')">
         <el-input
           type="password"
@@ -37,7 +45,7 @@
           data-cy="confirmPassword"
         />
       </el-form-item>
-      <el-form-item>
+      <div class="password-actions">
         <el-button
           type="primary"
           native-type="submit"
@@ -47,9 +55,31 @@
           >保存</el-button
         >
         <el-button @click="resetForm()" :disabled="isSaving">重置</el-button>
-      </el-form-item>
+      </div>
     </el-form>
   </div>
 </template>
 
 <script lang="ts" src="./change-password.component.ts"></script>
+
+<style scoped>
+.change-password-panel {
+  max-width: 480px;
+}
+
+.password-alert {
+  margin-bottom: 16px;
+  border-radius: 6px;
+}
+
+.password-form :deep(.el-form-item) {
+  margin-bottom: 18px;
+}
+
+.password-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+</style>

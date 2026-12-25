@@ -10,11 +10,54 @@ import { useStore } from '@/store';
 import AccessTokenService, { type IAccessToken, type ICreatedAccessToken } from './access-token.service';
 
 const ACCOUNT_TAB = 'account';
+const TOKEN_TAB = 'access-token';
 const PASSWORD_TAB = 'password';
 
 const MAX_ACCESS_TOKENS = 20;
 
-const resolveTab = (tab: unknown): string => (tab === PASSWORD_TAB ? PASSWORD_TAB : ACCOUNT_TAB);
+const resolveTab = (tab: unknown): string => {
+  if (tab === PASSWORD_TAB) {
+    return PASSWORD_TAB;
+  }
+  if (tab === TOKEN_TAB || tab === 'token') {
+    return TOKEN_TAB;
+  }
+  return ACCOUNT_TAB;
+};
+
+/** 降级复制：非 HTTPS 环境下 navigator.clipboard 不可用或被拒绝时使用。 */
+const copyTextWithTextarea = (text: string): boolean => {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '-9999px';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  textarea.setSelectionRange(0, text.length);
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {
+    copied = false;
+  }
+  document.body.removeChild(textarea);
+  return copied;
+};
+
+const copyText = async (text: string): Promise<boolean> => {
+  if (window.isSecureContext && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // 权限被拒绝或非安全上下文，继续走降级方案
+    }
+  }
+  return copyTextWithTextarea(text);
+};
 
 const tokenErrorMessage = (error: any): string => {
   const data = error?.response?.data;
@@ -240,11 +283,10 @@ export default defineComponent({
       if (!this.createdToken) {
         return;
       }
-      try {
-        await navigator.clipboard.writeText(this.createdToken);
+      if (await copyText(this.createdToken)) {
         this.tokenCopied = true;
         ElMessage.success('已复制');
-      } catch {
+      } else {
         this.tokenCopied = false;
         ElMessage.error('复制失败，请手动选择复制');
       }
