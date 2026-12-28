@@ -178,6 +178,61 @@ describe('DataQuery 左侧表树分页与搜索', () => {
   }, 30000);
 });
 
+describe('DataQuery 复制表 SELECT', () => {
+  it('非安全上下文下 navigator.clipboard 不可用时降级到 execCommand 并提示成功', async () => {
+    const showSuccess = vitest.fn();
+    const showError = vitest.fn();
+    const textareaValues: string[] = [];
+    const execCommand = vitest.fn(() => {
+      const textarea = document.querySelector('textarea');
+      if (textarea) textareaValues.push((textarea as HTMLTextAreaElement).value);
+      return true;
+    });
+    const originalExecCommand = document.execCommand;
+    document.execCommand = execCommand as unknown as typeof document.execCommand;
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+
+    try {
+      const dataSourceService = {
+        find: vitest.fn().mockResolvedValue({ id: 'ds-mysql', name: 'MySQL', type: 'MYSQL' }),
+        getCatalogs: vitest.fn().mockResolvedValue({ data: [] }),
+        getSchemas: vitest.fn().mockResolvedValue({ data: ['db'] }),
+      } as unknown as DataSourceService;
+      const dataQueryService = { executeQuery: vitest.fn() } as unknown as DataQueryService;
+
+      const wrapper = mount(DataQuery, {
+        global: {
+          stubs: { 'font-awesome-icon': true, DataQueryAi: true, TableLineage: true, 'router-link': true },
+          provide: {
+            dataSourceService: () => dataSourceService,
+            dataQueryService: () => dataQueryService,
+            alertService: { showHttpError: vitest.fn(), showError, showWarning: vitest.fn(), showSuccess },
+          },
+        },
+      });
+      await flushPromises();
+      await flushPromises();
+
+      await wrapper.vm.copyTableSql({ type: 'table', name: 'orders', schema: 'db' }, 'select');
+
+      expect(execCommand).toHaveBeenCalledWith('copy');
+      expect(textareaValues[0]).toContain('SELECT');
+      expect(textareaValues[0]).toContain('orders');
+      expect(showSuccess).toHaveBeenCalledWith('查询语句已复制');
+      expect(showError).not.toHaveBeenCalled();
+      wrapper.unmount();
+    } finally {
+      document.execCommand = originalExecCommand;
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        delete (navigator as any).clipboard;
+      }
+    }
+  });
+});
+
 describe('DataQuery InfluxDB 数据预览', () => {
   it('预览 SQL 只引用 measurement，不拼接数据库/Schema 限定', async () => {
     const executeQuery = vitest

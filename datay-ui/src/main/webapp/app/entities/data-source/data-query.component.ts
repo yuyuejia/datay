@@ -512,6 +512,46 @@ export default defineComponent({
       e.preventDefault();
     };
 
+    /**
+     * 降级复制：非 HTTPS（非安全上下文）或 navigator.clipboard 不可用时使用。
+     */
+    const copyTextWithTextarea = (text: string): boolean => {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.top = '-9999px';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      textarea.setSelectionRange(0, text.length);
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+      document.body.removeChild(textarea);
+      return copied;
+    };
+
+    /**
+     * 复制文本到系统剪贴板。非 HTTPS 部署环境下 navigator.clipboard 不可用，
+     * 本地 localhost 开发属于安全上下文所以不会暴露该问题。
+     */
+    const copyTextToClipboard = async (text: string): Promise<boolean> => {
+      if (window.isSecureContext && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          // 权限被拒绝等情况继续走降级方案
+        }
+      }
+      return copyTextWithTextarea(text);
+    };
+
     /** 复制当前 SQL，便于在其它工具中复用。 */
     const copySql = async () => {
       const text = sqlCode.value || '';
@@ -519,21 +559,9 @@ export default defineComponent({
         alertService.showWarning('请输入 SQL 语句');
         return;
       }
-      try {
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(text);
-        } else {
-          const textarea = document.createElement('textarea');
-          textarea.value = text;
-          textarea.style.position = 'fixed';
-          textarea.style.opacity = '0';
-          document.body.appendChild(textarea);
-          textarea.select();
-          document.execCommand('copy');
-          document.body.removeChild(textarea);
-        }
+      if (await copyTextToClipboard(text)) {
         alertService.showSuccess('SQL 已复制');
-      } catch {
+      } else {
         alertService.showError('复制失败，请手动选择复制');
       }
     };
@@ -1013,10 +1041,9 @@ export default defineComponent({
     };
 
     const copyToClipboard = async (text: string, successMessage: string) => {
-      try {
-        await navigator.clipboard.writeText(text);
+      if (await copyTextToClipboard(text)) {
         alertService.showSuccess(successMessage);
-      } catch {
+      } else {
         alertService.showError('复制失败，请手动复制');
       }
     };
