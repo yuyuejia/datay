@@ -41,9 +41,10 @@ public class DatabaseConverter {
         converters.put("tdengine", new TdengineConverter());
         converters.put("trino", new TrinoConverter());
         converters.put("sqlserver", new SqlServerConverter());
-        // 协议兼容别名：MariaDB/StarRocks/OceanBase/PolarDB 复用 MySQL 方言；GaussDB 复用 PostgreSQL 方言
+        // 协议兼容别名：MariaDB/OceanBase/PolarDB 复用 MySQL 方言；StarRocks 有独立建表语法；
+        // GaussDB 复用 PostgreSQL 方言
         converters.put("mariadb", converters.get("mysql"));
-        converters.put("starrocks", converters.get("mysql"));
+        converters.put("starrocks", new StarRocksConverter());
         converters.put("oceanbase", converters.get("mysql"));
         converters.put("polardb", converters.get("mysql"));
         converters.put("gaussdb", converters.get("postgresql"));

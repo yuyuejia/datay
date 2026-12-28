@@ -891,7 +891,7 @@ public class MysqlConverter implements TypeConverter {
             // 其他类型不添加长度（如TEXT/BLOB等）
             sb.append(column.getType());
         }
-        if (supportsCharacterSet(typeUpper)) {
+        if (supportsColumnCharacterSet() && supportsCharacterSet(typeUpper)) {
             // 保留 MySQL 源列字符集/排序规则，避免目标默认 utf8mb4 扩大索引 key 长度
             String characterSet = safeCharsetIdentifier(column.getCharacterSet());
             if (characterSet != null) {
@@ -949,6 +949,15 @@ public class MysqlConverter implements TypeConverter {
             return true;
         }
         return SUPPORTED_INDEX_TYPES.contains(indexType.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /**
+     * 目标方言是否支持列级 {@code CHARACTER SET / COLLATE} 子句。
+     *
+     * <p>MySQL 方言支持；继承自 MySQL 但语法不同的目标（如 SQLite）需覆盖为 {@code false}。</p>
+     */
+    protected boolean supportsColumnCharacterSet() {
+        return true;
     }
 
     private static boolean supportsCharacterSet(String typeUpper) {

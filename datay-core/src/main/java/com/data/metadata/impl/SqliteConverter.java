@@ -27,6 +27,14 @@ public class SqliteConverter extends MysqlConverter {
         return value;
     }
 
+    /**
+     * SQLite 列定义不支持 MySQL 的 {@code CHARACTER SET / COLLATE} 子句。
+     */
+    @Override
+    protected boolean supportsColumnCharacterSet() {
+        return false;
+    }
+
     @Override
     public String generateTableDDL(TableMeta table) {
         StringBuilder ddl = new StringBuilder("CREATE TABLE ");
