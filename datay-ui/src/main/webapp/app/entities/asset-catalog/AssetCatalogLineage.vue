@@ -17,6 +17,7 @@ import { ref, watch } from 'vue';
 
 import LineageGraph from '@/shared/lineage/LineageGraph.vue';
 import DataSourceService from '@/entities/data-source/data-source.service';
+import { resolveTableSchema } from '@/entities/data-source/data-source-schema';
 import DataModelService from '@/entities/data-model/data-model.service';
 import MetricService from '@/entities/metric/metric.service';
 import type { DataMapAssetDetail, DataMapNode } from '@/entities/data-map/data-map.service';
@@ -76,7 +77,11 @@ const loadTableLineage = async (node: DataMapAssetDetail['node']) => {
   if (!node.dataSourceId || !node.table) {
     return false;
   }
-  const lineage = await dataSourceService.getTableLineage(node.dataSourceId, node.schema || '', node.table);
+  const schema = await resolveTableSchema(dataSourceService, node.dataSourceId, node.schema);
+  if (!schema) {
+    return false;
+  }
+  const lineage = await dataSourceService.getTableLineage(node.dataSourceId, schema, node.table);
   nodes.value = lineage?.nodes || [];
   edges.value = lineage?.edges || [];
   rootId.value = lineage?.currentTableId || node.id;

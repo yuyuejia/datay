@@ -125,6 +125,7 @@ import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import DataSourceService from '@/entities/data-source/data-source.service';
+import { resolveTableSchema } from '@/entities/data-source/data-source-schema';
 import { DATA_MAP_TYPE_LABELS } from './data-map-graph-option';
 import type { DataMapAssetDetail, DataMapEdge, DataMapNode } from './data-map.service';
 
@@ -214,12 +215,14 @@ watch(
     }
     fieldsLoading.value = true;
     try {
-      const response = await dataSourceService.getFields(
-        node.dataSourceId,
-        node.schema || '',
-        node.table,
-        node.meta?.catalog as string | undefined,
-      );
+      const schema = await resolveTableSchema(dataSourceService, node.dataSourceId, node.schema);
+      if (requestId !== fieldsRequestId) {
+        return;
+      }
+      if (!schema) {
+        throw new Error('无法确定表的 Schema，字段信息加载失败');
+      }
+      const response = await dataSourceService.getFields(node.dataSourceId, schema, node.table, node.meta?.catalog as string | undefined);
       if (requestId !== fieldsRequestId) {
         return;
       }

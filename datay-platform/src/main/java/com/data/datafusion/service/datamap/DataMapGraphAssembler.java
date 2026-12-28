@@ -813,6 +813,17 @@ public class DataMapGraphAssembler {
         if (dataSourceId == null || dataSourceId.isBlank() || table == null || table.isBlank()) {
             return null;
         }
+        catalog = blankToNull(catalog);
+        schema = blankToNull(schema);
+        if (schema == null) {
+            // SQL 中未写 schema 的表引用应归并到已存在的同名表，或数据源的默认 schema，
+            // 避免同一张表被拆成带 schema 与不带 schema 的两个节点。
+            String existingId = findTableByDataSourceAndName(context, dataSourceId, table);
+            if (existingId != null) {
+                return mergeTableNode(context, existingId, metadataStatus, comment);
+            }
+            schema = defaultSchema(context, dataSourceId);
+        }
         String exactKey = exactKey(dataSourceId, catalog, schema, table);
         String looseKey = looseKey(dataSourceId, schema, table);
         String existingId = context.tableByExactKey.get(exactKey);
@@ -820,14 +831,7 @@ public class DataMapGraphAssembler {
             existingId = context.tableByLooseKey.get(looseKey);
         }
         if (existingId != null) {
-            DataMapNodeDTO existing = context.nodes.get(existingId);
-            if (existing != null && comment != null && !comment.isBlank()) {
-                Map<String, Object> meta = new LinkedHashMap<>(existing.meta());
-                meta.put("comment", comment);
-                meta.put("metadataStatus", metadataStatus);
-                context.nodes.put(existingId, replaceDescription(existing, comment, meta));
-            }
-            return existingId;
+            return mergeTableNode(context, existingId, metadataStatus, comment);
         }
         String schemaNodeId = null;
         if (schema != null && !schema.isBlank()) {
@@ -864,6 +868,43 @@ public class DataMapGraphAssembler {
             addEdge(context, schemaNodeId, id, "CONTAINS", "包含表", "CONFIG");
         }
         return id;
+    }
+
+    private String mergeTableNode(BuildContext context, String existingId, String metadataStatus, String comment) {
+        DataMapNodeDTO existing = context.nodes.get(existingId);
+        if (existing != null && comment != null && !comment.isBlank()) {
+            Map<String, Object> meta = new LinkedHashMap<>(existing.meta());
+            meta.put("comment", comment);
+            meta.put("metadataStatus", metadataStatus);
+            context.nodes.put(existingId, replaceDescription(existing, comment, meta));
+        }
+        return existingId;
+    }
+
+    private String findTableByDataSourceAndName(BuildContext context, String dataSourceId, String table) {
+        String preferredSchema = defaultSchema(context, dataSourceId);
+        String fallbackId = null;
+        for (DataMapNodeDTO node : context.nodes.values()) {
+            if (!DataMapAssetTypes.TABLE.equals(node.type()) || !dataSourceId.equals(node.dataSourceId())) {
+                continue;
+            }
+            if (!TableRef.same(node.table(), table)) {
+                continue;
+            }
+            if (preferredSchema != null && TableRef.same(node.schema(), preferredSchema)) {
+                return node.id();
+            }
+            if (fallbackId != null) {
+                return null;
+            }
+            fallbackId = node.id();
+        }
+        return fallbackId;
+    }
+
+    private String defaultSchema(BuildContext context, String dataSourceId) {
+        DataSource dataSource = context.dataSources.get(dataSourceId);
+        return dataSource == null ? null : blankToNull(dataSource.getSchemaName());
     }
 
     private String ensureSchema(BuildContext context, String dataSourceId, String catalog, String schema) {
@@ -1065,6 +1106,10 @@ public class DataMapGraphAssembler {
 
     private String normalize(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private String joinTable(String catalog, String schema, String table) {
