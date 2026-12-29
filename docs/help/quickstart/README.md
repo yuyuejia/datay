@@ -217,6 +217,43 @@ java -jar target/datay-web-*.jar
 
 详细角色说明与 `docker compose` 示例见[任务调度与实例](guide/scheduler.md)。
 
+### 4. Docker 启动（单机，H2）
+
+无需在宿主机安装 Java，挂载构建好的 JAR 与运行目录即可。以下命令在仓库根目录执行：
+
+```bash
+# 准备本地 JAR（已下载官方包可改成 -v "$PWD/datay-web.jar:/app/datay-web.jar:ro"）
+JAR=$(ls datay-web/target/datay-web-*.jar | head -n 1)
+
+mkdir -p data log drivers duckdb-extensions
+
+docker run -d --name datay \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -w /app \
+  -v "$PWD/$JAR:/app/datay-web.jar:ro" \
+  -v "$PWD/data:/app/data" \
+  -v "$PWD/log:/app/log" \
+  -v "$PWD/drivers:/app/drivers" \
+  -v "$PWD/duckdb-extensions:/app/duckdb-extensions:ro" \
+  -v datay-h2:/app/target \
+  -e TZ=Asia/Shanghai \
+  -e DATAY_AI_API_KEY=sk-xxxxxxxxx \
+  eclipse-temurin:17-jre \
+  java -Xms512m -Xmx2g --add-opens=java.base/java.nio=ALL-UNNAMED -jar /app/datay-web.jar
+
+# 验证服务并查看日志
+curl -s http://localhost:8080/management/health
+docker logs -f datay
+```
+
+说明：
+
+- `DATAY_AI_API_KEY` 可不配置，未配置时 AI 助手自动降级；也可按需追加 `DATAY_AI_BASE_URL`、`DATAY_AI_MODEL` 等环境变量；
+- 运行数据持久化：`data`（DuckDB / DuckLake / 上传文件）、`log`（任务日志）、`drivers`（JDBC 驱动）、`datay-h2` 卷（H2 元数据库）；
+- 停止/删除容器：`docker rm -f datay`；重置本地平台数据时一并删除 H2 卷：`docker volume rm datay-h2`；
+- 如需在 Docker 中运行 ETL 的 docker 执行模式，参见[任务调度与实例](guide/scheduler.md)中的 ETL 任务执行模式说明。
+
 ## 开发模式
 
 前后端分离启动，适合二次开发。前端 Vite 开发服务器监听 **9000**，并把 `/api`、`/management` 等请求代理到后端 **8080**。
