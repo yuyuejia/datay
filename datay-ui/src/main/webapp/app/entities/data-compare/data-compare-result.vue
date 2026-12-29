@@ -42,12 +42,19 @@
         </el-button>
         <el-button
           type="primary"
-          :disabled="!activeResult || !(selectedTable?.resultPath || activeResult.resultPath)"
-          @click="downloadResult(activeResult, selectedTable)"
+          :disabled="!activeResult || !hasDownloadableResult || downloadingResult"
+          :loading="downloadingResult"
+          @click="downloadResult(activeResult)"
         >
           下载差异文件
         </el-button>
-        <el-button :disabled="!activeResult?.jobInstanceId" @click="downloadSummary(activeResult, selectedTable)"> 下载汇总文件 </el-button>
+        <el-button
+          :disabled="!activeResult?.jobInstanceId || !hasDownloadableSummary || downloadingSummary"
+          :loading="downloadingSummary"
+          @click="downloadSummary(activeResult)"
+        >
+          下载汇总文件
+        </el-button>
         <el-button :disabled="!activeResult?.jobId || !activeResult?.instanceCode" @click="openLog(activeResult)"> 查看日志 </el-button>
       </div>
     </div>

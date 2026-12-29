@@ -1,6 +1,8 @@
 package com.data.datafusion.web.rest;
 
 import com.data.datafusion.service.DataCompareCompensationService;
+import com.data.datafusion.service.DataCompareResultFilePackager;
+import com.data.datafusion.service.DataCompareResultFilePackager.PackagedFile;
 import com.data.datafusion.service.DataCompareResultService;
 import com.data.datafusion.service.dto.DataCompareCompensationDTO;
 import com.data.datafusion.service.dto.DataCompareCompensationPreviewDTO;
@@ -8,9 +10,11 @@ import com.data.datafusion.service.dto.DataCompareCompensationRequest;
 import com.data.datafusion.service.dto.DataCompareResultDTO;
 import com.data.datafusion.service.dto.DataCompareTableResultDTO;
 import com.data.file.FileStorageStrategy;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,14 +45,18 @@ public class DataCompareResultResource {
 
     private final FileStorageStrategy fileStorageStrategy;
 
+    private final DataCompareResultFilePackager filePackager;
+
     public DataCompareResultResource(
         DataCompareResultService resultService,
         DataCompareCompensationService compensationService,
-        FileStorageStrategy fileStorageStrategy
+        FileStorageStrategy fileStorageStrategy,
+        DataCompareResultFilePackager filePackager
     ) {
         this.resultService = resultService;
         this.compensationService = compensationService;
         this.fileStorageStrategy = fileStorageStrategy;
+        this.filePackager = filePackager;
     }
 
     @GetMapping("/{id}")
@@ -145,6 +153,71 @@ public class DataCompareResultResource {
             .findByJobInstanceId(jobInstanceId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到任务执行实例对应的数据比对结果: " + jobInstanceId));
         return download(result, true, tableIndex);
+    }
+
+    /**
+     * 按 JobInstance.id 下载本次执行所有表的差异结果文件，按表打包为 ZIP。
+     */
+    @GetMapping("/by-instance-id/{jobInstanceId}/download/all")
+    public void downloadAllResultsByInstanceId(
+        @PathVariable("jobInstanceId") String jobInstanceId,
+        HttpServletResponse response
+    ) {
+        DataCompareResultDTO result = resultService
+            .findByJobInstanceId(jobInstanceId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到任务执行实例对应的数据比对结果: " + jobInstanceId));
+        downloadAllAsZip(result, false, response);
+    }
+
+    /**
+     * 按 JobInstance.id 下载本次执行所有表的汇总文件，按表打包为 ZIP。
+     */
+    @GetMapping("/by-instance-id/{jobInstanceId}/summary/all")
+    public void downloadAllSummariesByInstanceId(
+        @PathVariable("jobInstanceId") String jobInstanceId,
+        HttpServletResponse response
+    ) {
+        DataCompareResultDTO result = resultService
+            .findByJobInstanceId(jobInstanceId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到任务执行实例对应的数据比对结果: " + jobInstanceId));
+        downloadAllAsZip(result, true, response);
+    }
+
+    private void downloadAllAsZip(DataCompareResultDTO result, boolean summary, HttpServletResponse response) {
+        List<PackagedFile> files = filePackager.resolveFiles(result, summary);
+        if (files.isEmpty()) {
+            throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                summary ? "未找到可下载的数据比对汇总文件" : "未找到可下载的数据比对差异文件"
+            );
+        }
+        String fileName = (summary ? "summary_" : "diff_result_") + safeFileToken(result.getJobInstanceId()) + ".zip";
+        response.setContentType("application/zip");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, attachmentHeader(fileName));
+        try {
+            filePackager.writeZip(files, response.getOutputStream());
+        } catch (Exception e) {
+            LOG.error("打包下载数据比对结果文件失败: jobInstanceId={}, summary={}", result.getJobInstanceId(), summary, e);
+            if (!response.isCommitted()) {
+                throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    summary ? "下载数据比对汇总文件失败" : "下载数据比对差异文件失败",
+                    e
+                );
+            }
+        }
+    }
+
+    private static String safeFileToken(String value) {
+        if (value == null || value.isBlank()) {
+            return "unknown";
+        }
+        return value.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    private static String attachmentHeader(String fileName) {
+        String encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
+        return "attachment; filename=\"" + encoded + "\"; filename*=UTF-8''" + encoded;
     }
 
     private ResponseEntity<Resource> download(DataCompareResultDTO result, boolean summary, int tableIndex) {

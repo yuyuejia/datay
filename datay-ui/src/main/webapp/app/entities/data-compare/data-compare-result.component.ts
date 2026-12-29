@@ -98,6 +98,8 @@ export default defineComponent({
     const latestResultId = ref<string | null>(null);
     const isLoading = ref(false);
     const loadError = ref('');
+    const downloadingResult = ref(false);
+    const downloadingSummary = ref(false);
 
     const selectedTableIndex = ref(0);
     const activeCategory = ref<DiffCategory>('VALUE_DIFF');
@@ -138,6 +140,20 @@ export default defineComponent({
     const selectedTable = computed<IDataCompareTableResult | null>(
       () => tables.value.find(item => (item.index ?? 0) === selectedTableIndex.value) || tables.value[0] || null,
     );
+    const hasDownloadableResult = computed<boolean>(() => {
+      if (!activeResult.value) return false;
+      if (tables.value.length > 1) {
+        return tables.value.some(table => Boolean(table.resultPath));
+      }
+      return Boolean(selectedTable.value?.resultPath || activeResult.value.resultPath);
+    });
+    const hasDownloadableSummary = computed<boolean>(() => {
+      if (!activeResult.value?.jobInstanceId) return false;
+      if (tables.value.length > 1) {
+        return tables.value.some(table => Boolean(table.summaryPath));
+      }
+      return Boolean(selectedTable.value?.summaryPath || activeResult.value.summaryPath);
+    });
     const currentCategory = computed<CategoryMeta>(() => CATEGORY_MAP[activeCategory.value]);
     const summarySource = computed<any>(() => selectedTable.value || activeResult.value || null);
 
@@ -550,19 +566,33 @@ export default defineComponent({
     };
 
     const downloadResult = async (result: IDataCompareResult, table?: IDataCompareTableResult) => {
+      downloadingResult.value = true;
       try {
-        await service.downloadResultFile(result, table || selectedTable.value || undefined);
+        if (!table && (result.tables || []).length > 1) {
+          await service.downloadAllResultFiles(result);
+        } else {
+          await service.downloadResultFile(result, table || selectedTable.value || undefined);
+        }
       } catch (e: any) {
         ElMessage.error(e?.response?.data?.detail || e?.message || '下载差异文件失败');
+      } finally {
+        downloadingResult.value = false;
       }
     };
 
     const downloadSummary = async (result: IDataCompareResult, table?: IDataCompareTableResult) => {
       if (!result.jobInstanceId) return;
+      downloadingSummary.value = true;
       try {
-        await service.downloadSummaryFile(result.jobInstanceId, table || selectedTable.value || undefined);
+        if (!table && (result.tables || []).length > 1) {
+          await service.downloadAllSummaryFiles(result.jobInstanceId);
+        } else {
+          await service.downloadSummaryFile(result.jobInstanceId, table || selectedTable.value || undefined);
+        }
       } catch (e: any) {
         ElMessage.error(e?.response?.data?.detail || e?.message || '下载汇总文件失败');
+      } finally {
+        downloadingSummary.value = false;
       }
     };
 
@@ -787,6 +817,10 @@ export default defineComponent({
       loadError,
       selectedTableIndex,
       selectedTable,
+      hasDownloadableResult,
+      hasDownloadableSummary,
+      downloadingResult,
+      downloadingSummary,
       activeCategory,
       currentCategory,
       detailLoading,

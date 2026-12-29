@@ -261,6 +261,22 @@ export default class DataCompareService {
     await this.downloadBlob(this.getSummaryDownloadUrl(jobInstanceId), `summary_${jobInstanceId}.csv`);
   }
 
+  async downloadAllResultFiles(result: IDataCompareResult): Promise<void> {
+    if (!result?.jobInstanceId) {
+      throw new Error('结果实例为空');
+    }
+    const url = this.apiUrl(`${resultApiUrl}/by-instance-id/${encodeURIComponent(result.jobInstanceId)}/download/all`);
+    await this.downloadBlob(url, `diff_result_${result.jobInstanceId}.zip`);
+  }
+
+  async downloadAllSummaryFiles(jobInstanceId: string): Promise<void> {
+    if (!jobInstanceId) {
+      throw new Error('结果实例为空');
+    }
+    const url = this.apiUrl(`${resultApiUrl}/by-instance-id/${encodeURIComponent(jobInstanceId)}/summary/all`);
+    await this.downloadBlob(url, `summary_${jobInstanceId}.zip`);
+  }
+
   /**
    * 结果文件接口受 JWT 保护，必须通过 axios 携带 Authorization 下载，
    * 不能使用 window.open。
