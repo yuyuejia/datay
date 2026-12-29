@@ -92,15 +92,58 @@
           </div>
         </div>
 
+        <div class="data-map-filter-bar">
+          <el-input
+            v-model="graphKeyword"
+            size="small"
+            clearable
+            placeholder="过滤节点名"
+            class="data-map-filter-keyword"
+          />
+          <el-select
+            v-model="graphTypes"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            size="small"
+            placeholder="节点类型（全部）"
+            class="data-map-filter-types"
+          >
+            <el-option v-for="type in availableTypes" :key="type" :label="typeLabel(type)" :value="type" />
+          </el-select>
+          <el-select
+            v-model="graphSchema"
+            size="small"
+            clearable
+            filterable
+            placeholder="全部 Schema"
+            class="data-map-filter-schema"
+          >
+            <el-option v-for="schema in availableSchemas" :key="schema" :label="schema" :value="schema" />
+          </el-select>
+          <el-select v-model="maxNodes" size="small" class="data-map-filter-limit">
+            <el-option label="渲染上限 500" :value="500" />
+            <el-option label="渲染上限 1000" :value="1000" />
+            <el-option label="渲染上限 2000" :value="2000" />
+            <el-option label="渲染上限 5000" :value="5000" />
+            <el-option label="不限制" :value="0" />
+          </el-select>
+          <el-switch v-model="showUnmodeledTables" size="small" active-text="显示未建模物理表" />
+          <span class="data-map-filter-hint">
+            已渲染 {{ renderGraph.nodes.length }}/{{ graph.nodes.length }} 节点
+            <template v-if="hiddenNodeCount > 0">（过滤隐藏 {{ hiddenNodeCount }}）</template>
+          </span>
+        </div>
+
         <el-alert v-if="graphError" :title="graphError" type="error" :closable="false" show-icon class="data-map-graph-error" />
         <div v-else class="data-map-graph-wrap">
           <DataMapGraph
             ref="graphRef"
-            :nodes="graph.nodes"
-            :links="graph.links"
+            :nodes="renderGraph.nodes"
+            :links="renderGraph.links"
             :categories="graph.categories"
             :loading="graphLoading"
-            :truncated="graph.truncated"
+            :truncated="renderGraph.truncated"
             :layout="layout"
             :show-labels="showLabels"
             :focus-mode="scope === 'subgraph'"
@@ -191,6 +234,148 @@ const detail = ref<DataMapAssetDetailType | null>(null);
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let graphRequestSeq = 0;
+
+// —— 渲染治理：类型/Schema/关键词筛选 + 渲染上限 + 隐藏未建模末端物理表 ——
+const graphKeyword = ref('');
+const graphTypes = ref<string[]>([]);
+const graphSchema = ref('');
+/** 默认渲染上限：超限按“层级权重 + 连接度”保留主干，避免力导向布局卡死浏览器 */
+const maxNodes = ref(2000);
+/** 默认隐藏没有图关联（建模/指标）的末端物理表 */
+const showUnmodeledTables = ref(false);
+
+const MODEL_LINKED_TYPES = new Set([
+  'DATA_MODEL',
+  'MODEL_FIELD',
+  'METRIC',
+  'DATASET',
+  'DASHBOARD',
+  'DATA_API',
+  'ETL_TASK',
+  'DATA_SYNC',
+  'QUALITY_TASK',
+]);
+const TYPE_RENDER_WEIGHT: Record<string, number> = {
+  DATASOURCE: 0,
+  SCHEMA: 1,
+  DATA_MODEL: 2,
+  ETL_TASK: 3,
+  DATA_SYNC: 3,
+  DATASET: 3,
+  DASHBOARD: 3,
+  DATA_API: 3,
+  QUALITY_TASK: 3,
+  METRIC: 4,
+  MODEL_FIELD: 5,
+  TABLE: 6,
+  COLUMN: 7,
+};
+
+const availableTypes = computed(() => Array.from(new Set(graph.value.nodes.map(node => node.type))));
+const availableSchemas = computed(() =>
+  Array.from(new Set(graph.value.nodes.map(node => node.schema).filter(Boolean) as string[])),
+);
+
+const renderGraph = computed(() => {
+  const source = graph.value;
+  let nodes = source.nodes;
+  let links = source.links;
+  const typeOf = new Map<string, string>(source.nodes.map(node => [node.id, node.type]));
+  const dropIds = (removed: Set<string>) => {
+    if (!removed.size) {
+      return;
+    }
+    nodes = nodes.filter(node => !removed.has(node.id));
+    links = links.filter(link => !removed.has(link.source) && !removed.has(link.target));
+  };
+
+  // 1) 隐藏没有建模/指标关联的末端物理表，其字段一并隐藏
+  if (!showUnmodeledTables.value) {
+    const linkedTables = new Set<string>();
+    for (const link of links) {
+      const sourceType = typeOf.get(link.source);
+      const targetType = typeOf.get(link.target);
+      if (sourceType === 'TABLE' && targetType && MODEL_LINKED_TYPES.has(targetType)) {
+        linkedTables.add(link.source);
+      }
+      if (targetType === 'TABLE' && sourceType && MODEL_LINKED_TYPES.has(sourceType)) {
+        linkedTables.add(link.target);
+      }
+    }
+    const removed = new Set(
+      nodes.filter(node => node.type === 'TABLE' && !linkedTables.has(node.id)).map(node => node.id),
+    );
+    if (removed.size) {
+      const neighbors = new Map<string, string[]>();
+      const addNeighbor = (a: string, b: string) => {
+        const list = neighbors.get(a);
+        if (list) {
+          list.push(b);
+        } else {
+          neighbors.set(a, [b]);
+        }
+      };
+      for (const link of links) {
+        addNeighbor(link.source, link.target);
+        addNeighbor(link.target, link.source);
+      }
+      for (const node of nodes) {
+        if (node.type !== 'COLUMN') {
+          continue;
+        }
+        const list = neighbors.get(node.id) || [];
+        if (list.length && list.every(id => removed.has(id))) {
+          removed.add(node.id);
+        }
+      }
+      dropIds(removed);
+    }
+  }
+
+  // 2) 类型筛选
+  if (graphTypes.value.length) {
+    const allowed = new Set(graphTypes.value);
+    dropIds(new Set(nodes.filter(node => !allowed.has(node.type)).map(node => node.id)));
+  }
+  // 3) Schema 筛选
+  if (graphSchema.value) {
+    dropIds(new Set(nodes.filter(node => node.schema !== graphSchema.value).map(node => node.id)));
+  }
+  // 4) 关键词过滤（节点名 / 限定名，即时生效）
+  const keyword = graphKeyword.value.trim().toLowerCase();
+  if (keyword) {
+    dropIds(
+      new Set(
+        nodes
+          .filter(
+            node =>
+              !(node.name || '').toLowerCase().includes(keyword) &&
+              !(node.qualifiedName || '').toLowerCase().includes(keyword),
+          )
+          .map(node => node.id),
+      ),
+    );
+  }
+
+  // 5) 渲染上限：数据源/Schema/模型/指标等主干优先，字段最后
+  let capped = false;
+  if (maxNodes.value > 0 && nodes.length > maxNodes.value) {
+    capped = true;
+    const kept = [...nodes]
+      .sort(
+        (a, b) =>
+          (TYPE_RENDER_WEIGHT[a.type] ?? 8) - (TYPE_RENDER_WEIGHT[b.type] ?? 8) ||
+          (b.degree || 0) - (a.degree || 0),
+      )
+      .slice(0, maxNodes.value);
+    const keptIds = new Set(kept.map(node => node.id));
+    dropIds(new Set(nodes.filter(node => !keptIds.has(node.id)).map(node => node.id)));
+  }
+
+  return { nodes, links, truncated: source.truncated || capped };
+});
+
+const hiddenNodeCount = computed(() => graph.value.nodes.length - renderGraph.value.nodes.length);
 
 const typeLabel = (type: string) => typeLabels.value[type] || DATA_MAP_TYPE_LABELS[type] || type;
 const typeColor = (type: string) => DATA_MAP_TYPE_COLORS[type] || '#64748b';
@@ -644,5 +829,36 @@ onBeforeUnmount(() => {
     width: 340px;
     flex-basis: 340px;
   }
+}
+
+.data-map-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 0 2px;
+}
+
+.data-map-filter-keyword {
+  width: 170px;
+}
+
+.data-map-filter-types {
+  width: 220px;
+}
+
+.data-map-filter-schema {
+  width: 170px;
+}
+
+.data-map-filter-limit {
+  width: 150px;
+}
+
+.data-map-filter-hint {
+  margin-left: auto;
+  font-size: 12px;
+  color: #94a3b8;
+  white-space: nowrap;
 }
 </style>
