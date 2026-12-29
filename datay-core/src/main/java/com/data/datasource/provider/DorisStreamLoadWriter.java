@@ -8,20 +8,25 @@ import com.data.metadata.ColumnMeta;
 import com.data.metadata.TableMeta;
 import com.data.metadata.util.DBUtils;
 import org.apache.commons.codec.binary.Base64;
+import org.apache.http.Header;
 import org.apache.http.HttpHeaders;
+import org.apache.http.config.SocketConfig;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpPut;
 import org.apache.http.entity.ByteArrayEntity;
 import org.apache.http.entity.ContentType;
 import org.apache.http.impl.client.CloseableHttpClient;
-import org.apache.http.impl.client.DefaultRedirectStrategy;
 import org.apache.http.impl.client.HttpClients;
+import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 import org.apache.http.util.EntityUtils;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.zip.Deflater;
+import java.util.zip.GZIPOutputStream;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -41,7 +46,8 @@ import java.util.Objects;
  *
  * <p>从 {@code DorisStreamLoad} 组件中抽取的可复用写入能力，供组件本身和
  * {@link DorisDataSourceProvider} 共用，使 {@code StreamJdbcOutput} 在 Doris
- * 目标下自动走 Stream Load。</p>
+ * 目标下自动走 Stream Load。StarRocks 通过 {@link StarRocksStreamLoadWriter}
+ * 复用同一套 HTTP 写入流程，并适配其 {@code columns:...,__op='delete'} 删除语法。</p>
  *
  * <p>支持的事件类型：</p>
  * <ul>
@@ -51,7 +57,7 @@ import java.util.Objects;
  *   <li>{@code DELETE}：{@code merge_type=DELETE}，仅提交主键列，按 Key 匹配删除。</li>
  * </ul>
  */
-public final class DorisStreamLoadWriter {
+public class DorisStreamLoadWriter {
 
     public static final DorisStreamLoadWriter INSTANCE = new DorisStreamLoadWriter();
 
@@ -70,12 +76,37 @@ public final class DorisStreamLoadWriter {
     private static final ThreadLocal<ReusableBuffer> BATCH_BUFFER =
         ThreadLocal.withInitial(() -> new ReusableBuffer(256 * 1024));
 
+    /** Stream Load 重定向次数上限，避免异常 Location 导致死循环。 */
+    private static final int MAX_REDIRECTS = 5;
+
+    /** Stream Load 并发连接上限：默认每路由 2 条连接会限制多线程/多任务并行写入吞吐。 */
+    private static final int MAX_CONNECTIONS = 128;
+    private static final int MAX_CONNECTIONS_PER_ROUTE = 64;
+
+    /**
+     * 开启 gzip 压缩的请求体阈值。小批量直接发送避免压缩开销；
+     * 大批量压缩后明显减少网络传输与 FE/BE 读取字节数。
+     */
+    private static final int GZIP_THRESHOLD_BYTES = 64 * 1024;
+
+    /** 压缩输出缓冲按线程复用，避免每批分配大对象。 */
+    private static final ThreadLocal<ReusableBuffer> GZIP_BUFFER =
+        ThreadLocal.withInitial(() -> new ReusableBuffer(64 * 1024));
+
     /**
      * 复用同一个 HttpClient 和连接池。Stream Load 可能会被多个组件/任务并发调用。
      */
     private volatile CloseableHttpClient httpClient;
 
-    private DorisStreamLoadWriter() {}
+    private final String productName;
+
+    protected DorisStreamLoadWriter() {
+        this("Doris");
+    }
+
+    protected DorisStreamLoadWriter(String productName) {
+        this.productName = productName == null || productName.isBlank() ? "Doris" : productName;
+    }
 
     /**
      * 当前目标表与事件类型是否支持 Stream Load 写入。
@@ -86,6 +117,13 @@ public final class DorisStreamLoadWriter {
     public boolean supports(TableMeta table, String eventType) {
         if (table == null || eventType == null) {
             return false;
+        }
+        if (table.columns() != null) {
+            for (ColumnMeta column : table.columns()) {
+                if (!supportsColumnType(column)) {
+                    return false;
+                }
+            }
         }
         String type = eventType.trim().toUpperCase(Locale.ROOT);
         switch (type) {
@@ -118,10 +156,10 @@ public final class DorisStreamLoadWriter {
                         JSONArray records, String eventType, Map<String, String> columnMapping, Log log)
         throws IOException {
         if (records == null || records.isEmpty()) {
-            return "Doris StreamLoad（无数据）";
+            return productName + " StreamLoad（无数据）";
         }
         if (targetTable == null) {
-            throw new IllegalArgumentException("Doris StreamLoad 写入缺少目标表元数据");
+            throw new IllegalArgumentException(productName + " StreamLoad 写入缺少目标表元数据");
         }
         String type = eventType == null ? "INSERT" : eventType.trim().toUpperCase(Locale.ROOT);
         switch (type) {
@@ -147,13 +185,13 @@ public final class DorisStreamLoadWriter {
         throws IOException {
         if (getPrimaryKeyColumns(targetTable).isEmpty()) {
             throw new IOException(
-                "Doris StreamLoad DELETE 要求目标表存在主键（UNIQUE KEY），表：" +
+                productName + " StreamLoad DELETE 要求目标表存在主键（PRIMARY/UNIQUE KEY），表：" +
                 targetTable.getSchema() + "." + targetTable.getTable()
             );
         }
         TablePlan plan = buildTablePlan(datasource, targetTable, sourceTable, records, columnMapping, true, log);
         if (!plan.passthrough && plan.columns.isEmpty()) {
-            throw new IOException("Doris StreamLoad DELETE 无法匹配到任何主键列，表：" +
+            throw new IOException(productName + " StreamLoad DELETE 无法匹配到任何主键列，表：" +
                 targetTable.getSchema() + "." + targetTable.getTable());
         }
         LoadStats stats = executeStreamLoad(datasource, targetTable, records, plan, "DELETE", log);
@@ -204,44 +242,133 @@ public final class DorisStreamLoadWriter {
 
     private String describe(String mode, int submitted, LoadStats stats, int requests) {
         return String.format(
-            "Doris StreamLoad（模式=%s, 提交=%d, 写入=%d, 过滤=%d, 请求=%d）",
-            mode, submitted, stats.loadedRows, stats.filteredRows, requests
+            "%s StreamLoad（模式=%s, 提交=%d, 写入=%d, 过滤=%d, 请求=%d）",
+            productName, mode, submitted, stats.loadedRows, stats.filteredRows, requests
         );
     }
 
     private LoadStats executeStreamLoad(DatasourceInfo datasource, TableMeta targetTable, JSONArray records,
                                         TablePlan plan, String mergeType, Log log) throws IOException {
-        HttpPut put = new HttpPut(plan.streamLoadUrl);
+        ReusableBuffer body = buildBatchBody(records, plan);
+        byte[] payload = body.array();
+        int payloadLength = body.size();
+        boolean gzip = supportsGzipCompression() && payloadLength >= GZIP_THRESHOLD_BYTES;
+        if (gzip) {
+            ReusableBuffer compressed = gzip(payload, payloadLength);
+            payload = compressed.array();
+            payloadLength = compressed.size();
+        }
+        String url = plan.streamLoadUrl;
+        int redirects = 0;
+        while (true) {
+            HttpPut put = buildStreamLoadRequest(
+                url, plan, mergeType, payload, payloadLength, gzip, redirects == 0
+            );
+            try (CloseableHttpResponse response = getHttpClient().execute(put)) {
+                final int statusCode = response.getStatusLine().getStatusCode();
+                Header location = response.getFirstHeader(HttpHeaders.LOCATION);
+                if (isRedirect(statusCode) && location != null && !location.getValue().isBlank()) {
+                    if (++redirects > MAX_REDIRECTS) {
+                        throw new IOException("Stream load redirect 次数过多, url=" + plan.streamLoadUrl);
+                    }
+                    EntityUtils.consumeQuietly(response.getEntity());
+                    url = URI.create(url).resolve(location.getValue().trim()).toString();
+                    continue;
+                }
+                String loadResult = "";
+                if (response.getEntity() != null) {
+                    loadResult = EntityUtils.toString(response.getEntity());
+                }
+                // statusCode 200 只代表 FE/BE 服务可用，Doris 的 Stream Load 失败（如 data quality、
+                // publish timeout、label 冲突）同样会返回 200，真正的结果在响应体的 Status 字段里。
+                if (statusCode != 200) {
+                    throw new IOException(
+                        String.format("Stream load failed, statusCode=%s load result=%s", statusCode, loadResult)
+                    );
+                }
+                return validateResponse(loadResult, records.size(), targetTable, log);
+            }
+        }
+    }
+
+    private HttpPut buildStreamLoadRequest(String url, TablePlan plan, String mergeType,
+                                           byte[] payload, int payloadLength, boolean gzip, boolean firstHop)
+        throws IOException {
+        HttpPut put = new HttpPut(url);
         put.setHeader(HttpHeaders.EXPECT, "100-continue");
         put.setHeader(HttpHeaders.AUTHORIZATION, plan.authorization);
         put.setHeader("format", "json");
         put.setHeader("read_json_by_line", "true");
-        // 不能开启 fuzzy_parse：Doris 会按 JSON key 的位置而不是字段名解析，
+        if (gzip) {
+            put.setHeader(HttpHeaders.CONTENT_ENCODING, "gzip");
+        }
+        // 不能开启 fuzzy_parse：Doris/StarRocks 会按 JSON key 的位置而不是字段名解析，
         // 而 LEFT JOIN 产生的 NULL 列在 JSON 中会被省略，导致后续字段整体左移。
-        // 不允许 Doris 静默过滤行：一旦有行被过滤，说明数据质量或目标表结构有问题，
+        // 不允许静默过滤行：一旦有行被过滤，说明数据质量或目标表结构有问题，
         // 必须让批次失败，而不是把少写的数据当成写入成功。
         put.setHeader("max_filter_ratio", "0");
+        if (firstHop) {
+            // FE 对 Stream Load 返回 307 重定向到 BE，且可能未读取请求体就回复；
+            // 配合 Expect: 100-continue 时连接复用会造成下一条请求报文错位，这里让首跳连接不复用。
+            put.setHeader(HttpHeaders.CONNECTION, "close");
+        }
         if (mergeType != null) {
-            put.setHeader("merge_type", mergeType);
+            List<String> deleteColumns = new ArrayList<>(plan.columns.size());
+            for (ColumnPlan column : plan.columns) {
+                deleteColumns.add(column.targetName);
+            }
+            applyDeleteHeaders(put, deleteColumns, mergeType);
         }
-        ReusableBuffer body = buildBatchBody(records, plan);
-        put.setEntity(new ByteArrayEntity(body.array(), 0, body.size(), ContentType.APPLICATION_JSON));
+        put.setEntity(new ByteArrayEntity(payload, 0, payloadLength, ContentType.APPLICATION_JSON));
+        return put;
+    }
 
-        try (CloseableHttpResponse response = getHttpClient().execute(put)) {
-            String loadResult = "";
-            if (response.getEntity() != null) {
-                loadResult = EntityUtils.toString(response.getEntity());
-            }
-            final int statusCode = response.getStatusLine().getStatusCode();
-            // statusCode 200 只代表 FE/BE 服务可用，Doris 的 Stream Load 失败（如 data quality、
-            // publish timeout、label 冲突）同样会返回 200，真正的结果在响应体的 Status 字段里。
-            if (statusCode != 200) {
-                throw new IOException(
-                    String.format("Stream load failed, statusCode=%s load result=%s", statusCode, loadResult)
-                );
-            }
-            return validateResponse(loadResult, records.size(), targetTable, log);
+    /**
+     * 使用 BEST_SPEED 级别压缩请求体：大 JSON Lines 文本压缩比高，低级别已能显著减小体积。
+     */
+    private ReusableBuffer gzip(byte[] data, int length) throws IOException {
+        ReusableBuffer out = GZIP_BUFFER.get();
+        out.reset();
+        try (FastGzipOutputStream gzip = new FastGzipOutputStream(out)) {
+            gzip.write(data, 0, length);
         }
+        return out;
+    }
+
+    private static final class FastGzipOutputStream extends GZIPOutputStream {
+
+        private FastGzipOutputStream(ByteArrayOutputStream out) throws IOException {
+            super(out, 8192);
+            def.setLevel(Deflater.BEST_SPEED);
+        }
+    }
+
+    private boolean isRedirect(int statusCode) {
+        return statusCode == 301 || statusCode == 302 || statusCode == 303 ||
+            statusCode == 307 || statusCode == 308;
+    }
+
+    /**
+     * 写入删除语义请求头。Doris 使用 {@code merge_type=DELETE}；StarRocks
+     * 需要在 {@code columns} 中声明 {@code __op='delete'}，由子类覆写。
+     */
+    protected void applyDeleteHeaders(HttpPut put, List<String> targetColumns, String mergeType) throws IOException {
+        put.setHeader("merge_type", mergeType);
+    }
+
+    /**
+     * 目标字段类型是否支持 Stream Load 写入。不支持的类型由 Provider 回退通用 JDBC 写入。
+     */
+    protected boolean supportsColumnType(ColumnMeta column) {
+        return true;
+    }
+
+    /**
+     * 是否允许对大请求体使用 gzip。Doris 2.x 的 JSON Stream Load 不支持压缩请求体，
+     * StarRocks 支持 Content-Encoding: gzip，因此仅由 StarRocks 子类开启。
+     */
+    protected boolean supportsGzipCompression() {
+        return false;
     }
 
     /**
@@ -282,11 +409,20 @@ public final class DorisStreamLoadWriter {
             }
             writer.writeName(column.targetName);
             writer.writeColon();
-            ValueKind.write(writer, column.kind, column.rawType, value);
+            if (!writeCustomValue(writer, column.rawType, value)) {
+                ValueKind.write(writer, column.kind, column.rawType, value);
+            }
         }
         writer.endObject();
         writer.writeRaw('\n');
         writer.flushTo(buffer);
+    }
+
+    /**
+     * 目标方言对特定列值的自定义 JSON 序列化入口。返回 {@code true} 表示已写入。
+     */
+    protected boolean writeCustomValue(JSONWriter writer, String rawType, Object value) {
+        return false;
     }
 
     private CloseableHttpClient getHttpClient() {
@@ -295,15 +431,17 @@ public final class DorisStreamLoadWriter {
             synchronized (this) {
                 client = this.httpClient;
                 if (client == null) {
+                    PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager();
+                    connectionManager.setMaxTotal(MAX_CONNECTIONS);
+                    connectionManager.setDefaultMaxPerRoute(MAX_CONNECTIONS_PER_ROUTE);
+                    connectionManager.setDefaultSocketConfig(
+                        SocketConfig.custom().setTcpNoDelay(true).build()
+                    );
                     client = HttpClients
                         .custom()
-                        .setRedirectStrategy(new DefaultRedirectStrategy() {
-                            @Override
-                            protected boolean isRedirectable(String method) {
-                                return true;
-                            }
-                        })
-                        // 避免 Doris/网络异常时永久挂起；正常单批远小于 5 分钟。
+                        .setConnectionManager(connectionManager)
+                        .disableRedirectHandling()
+                        // 避免 Doris/StarRocks/网络异常时永久挂起；正常单批远小于 5 分钟。
                         .setDefaultRequestConfig(
                             RequestConfig.custom()
                                 .setConnectTimeout(30_000)
@@ -399,7 +537,7 @@ public final class DorisStreamLoadWriter {
             schema = datasource.getDbschema();
         }
         if (schema == null || schema.isBlank()) {
-            throw new IllegalArgumentException("Doris Stream Load 缺少目标 schema");
+            throw new IllegalArgumentException(productName + " Stream Load 缺少目标 schema");
         }
         return buildEndpoint(datasource, log) + "/api/" + schema + "/" + targetTable.getTable() + "/_stream_load";
     }
@@ -433,19 +571,19 @@ public final class DorisStreamLoadWriter {
                     httpPort = queryPort - 1000;
                 }
             } catch (NumberFormatException ignored) {
-                // 解析失败时使用 Doris 默认 FE HTTP 端口
+                // 解析失败时使用默认 FE HTTP 端口（Doris/StarRocks 均为 8030）
             }
         }
         if (host == null || host.isBlank()) {
             throw new IllegalArgumentException(
-                "Doris 数据源缺少主机信息，无法推导 Stream Load 地址，请配置 extraParams.fe_endpoint"
+                productName + " 数据源缺少主机信息，无法推导 Stream Load 地址，请配置 extraParams.fe_endpoint"
             );
         }
         host = host.trim();
         String derived = "http://" + host + ":" + httpPort;
         if (log != null) {
             log.warn(
-                "Doris 数据源未配置 extraParams.fe_endpoint，回退使用 " + derived +
+                productName + " 数据源未配置 extraParams.fe_endpoint，回退使用 " + derived +
                 "，如 FE HTTP 端口不是 " + httpPort + "，请在数据源扩展参数中配置 fe_endpoint"
             );
         }

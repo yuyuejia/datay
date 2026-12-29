@@ -1,10 +1,12 @@
 package com.data.datasource.provider;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.data.metadata.ColumnMeta;
 import com.data.metadata.TableMeta;
+import com.data.metadata.impl.StarRocksConverter;
 import org.junit.jupiter.api.Test;
 
 class StarRocksDataSourceProviderTest {
@@ -27,6 +29,11 @@ class StarRocksDataSourceProviderTest {
 
         assertTrue(table.columns().get(0).isPrimaryKey(), "id 应为 PRIMARY KEY 列");
         assertFalse(table.columns().get(1).isPrimaryKey(), "name 不是主键列");
+        assertEquals(
+            "PRIMARY",
+            table.getOptions().get(StarRocksConverter.OPTION_TABLE_MODEL),
+            "应记录表模型供 Stream Load 判断删除语义"
+        );
     }
 
     @Test
@@ -47,6 +54,11 @@ class StarRocksDataSourceProviderTest {
 
         assertTrue(table.columns().get(0).isPrimaryKey(), "id 应为 UNIQUE KEY 列");
         assertTrue(table.columns().get(1).isPrimaryKey(), "tenant_id 应为 UNIQUE KEY 列");
+        assertEquals(
+            "UNIQUE",
+            table.getOptions().get(StarRocksConverter.OPTION_TABLE_MODEL),
+            "UNIQUE KEY 模型不具备 Stream Load __op='delete' 语义"
+        );
     }
 
     @Test

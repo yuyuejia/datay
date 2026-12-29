@@ -77,7 +77,7 @@ datay/
 
 - **内嵌 DuckDB**，列存 + 向量化 + 无锁并发，单机就能跑出分布式数仓的性能
 - 与维度建模、指标管理打通，原子指标 / 衍生指标统一口径
-- 支持 Doris / ClickHouse 流式加载，需要大规模查询可随时外挂
+- 支持 Doris / StarRocks / ClickHouse 流式加载，需要大规模查询可随时外挂
 - 支持 DuckLake 与 Apache Polaris（Iceberg REST Catalog），低成本构建数据湖
 
 <img src="datay-web/docs/images/ducklake表健康监控.png" width="820" alt="DuckLake 表健康监控：文件、快照、健康分与维护建议">

@@ -10,7 +10,7 @@ StreamJdbcOutput 是一个JDBC输出组件，用于将数据写入到关系型�
 - **自动表创建**: 当目标表不存在时，自动根据源表结构创建目标表
 - **智能事件处理**: 支持自动识别和处理INSERT、UPDATE、DELETE等事件类型
 - **主键识别**: 自动识别主键列，优化UPDATE和DELETE操作
-- **Doris 目标专用写入**: 目标数据源为 Doris 时自动复用 Stream Load（`DorisStreamLoad`）写入能力，不再走逐行 JDBC 批量写入
+- **Doris / StarRocks 目标专用写入**: 目标数据源为 Doris 或 StarRocks 时自动复用 Stream Load 写入能力，不再走逐行 JDBC 批量写入。StarRocks 使用 `columns:...,__op='delete'` 执行主键删除，包含二进制列或 UNIQUE KEY 表的更新/删除会回退通用 JDBC 写入；未配置 `extraParams.fe_endpoint` 时按查询端口推导 FE HTTP 端口（默认 `查询端口 - 1000`，StarRocks/Doris 均为 8030）；StarRocks 目标超过 64 KB 的批次自动使用 gzip 压缩请求体（Doris 2.x 的 JSON Stream Load 不支持压缩，保持明文），HTTP 连接池支持多线程并发写入
 
 ## 配置参数说明
 

@@ -110,6 +110,24 @@ class DorisStreamLoadWriterTest {
     }
 
     @Test
+    void largeBatchDoesNotUseGzipBecauseDorisJsonStreamLoadDoesNotSupportIt() throws Exception {
+        JSONArray rows = new JSONArray();
+        String payload = "x".repeat(100);
+        for (int i = 1; i <= 800; i++) {
+            JSONObject row = new JSONObject();
+            row.put("id", i);
+            row.put("name", payload + i);
+            rows.add(row);
+        }
+
+        DorisStreamLoadWriter.INSTANCE.write(datasource, table, null, rows, "INSERT", null, null);
+
+        CapturedRequest request = requests.get(0);
+        assertNull(request.headers.getFirst("Content-Encoding"));
+        assertTrue(request.body.contains("\"id\":800"));
+    }
+
+    @Test
     void textTargetDecodesByteArrayAsUtf8InsteadOfJsonArray() throws Exception {
         JSONArray rows = new JSONArray();
         JSONObject record = new JSONObject();
