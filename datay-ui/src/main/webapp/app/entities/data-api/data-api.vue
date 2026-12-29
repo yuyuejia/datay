@@ -225,8 +225,10 @@
             <tr v-else-if="docApi.sourceType === 'SQL'">
               <th>SQL 参数</th>
               <td>
-                SQL 中形如 <code>$&#123;param&#125;</code> 的占位符会在调用时按同名参数绑定，未传参数时按 SQL NULL
-                处理；<code>pageNum</code>（默认 1）、<code>pageSize</code>（默认 1000，最大 10000）用于分页；服务仅支持只读查询。
+                SQL 中形如 <code>$&#123;param&#125;</code> 的占位符会在调用时按同名参数作为预编译参数绑定，未传参数时按 SQL NULL 处理；形如
+                <code>#&#123;param&#125;</code>
+                的占位符会原样替换为传入文本（适用于表名等场景），未传或空值时替换为空文本；<code>pageNum</code>（默认
+                1）、<code>pageSize</code>（默认 1000，最大 10000）用于分页；服务仅支持只读查询。
               </td>
             </tr>
             <tr v-else-if="docApi.sourceType === 'DATASET'">

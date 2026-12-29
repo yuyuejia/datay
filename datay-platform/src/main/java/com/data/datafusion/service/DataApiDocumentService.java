@@ -299,8 +299,19 @@ public class DataApiDocumentService {
 
     private DocumentParts buildSqlParts(DataApiDTO api) {
         List<DataApiDocumentDTO.Parameter> parameters = new ArrayList<>();
-        for (String name : DataApiExecuteService.extractParameterNames(api.getSqlText())) {
-            parameters.add(new DataApiDocumentDTO.Parameter(name, "query", "string", false, sqlParameterDescription(name), ""));
+        for (DataApiExecuteService.SqlPlaceholder placeholder : new LinkedHashSet<>(
+            DataApiExecuteService.extractSqlPlaceholders(api.getSqlText())
+        )) {
+            parameters.add(
+                new DataApiDocumentDTO.Parameter(
+                    placeholder.name(),
+                    "query",
+                    "string",
+                    false,
+                    sqlParameterDescription(placeholder),
+                    ""
+                )
+            );
         }
         return new DocumentParts(
             parameters,
@@ -797,8 +808,11 @@ public class DataApiDocumentService {
             : "按该字段等值过滤";
     }
 
-    private static String sqlParameterDescription(String name) {
-        return "SQL 占位符 `${" + name + "}`，未传时按 SQL NULL 绑定";
+    private static String sqlParameterDescription(DataApiExecuteService.SqlPlaceholder placeholder) {
+        if (placeholder.textReplacement()) {
+            return "SQL 文本替换占位符 `#{" + placeholder.name() + "}`，原样替换为传入值，未传或空值时替换为空文本";
+        }
+        return "SQL 占位符 `${" + placeholder.name() + "}`，未传时按 SQL NULL 绑定";
     }
 
     private static String datasetParameterDescription(String name) {

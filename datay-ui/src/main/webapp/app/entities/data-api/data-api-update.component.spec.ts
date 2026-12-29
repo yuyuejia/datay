@@ -238,6 +238,21 @@ describe('Component Tests', () => {
         expect(comp.debugResult?.code).toBe(0);
       });
 
+      it('Should detect SQL text replacement placeholders', async () => {
+        const wrapper = shallowMount(DataApiUpdate, { global: mountOptions });
+        comp = wrapper.vm;
+        comp.dataApi = {
+          sourceType: 'SQL',
+          dataSourceId: 1,
+          sqlText: 'select * from #{tableName} where id = ${id}',
+        };
+
+        comp.openDebug();
+        await comp.$nextTick();
+
+        expect(comp.debugParams.map(param => param.name)).toEqual(['tableName', 'id', 'pageNum', 'pageSize']);
+      });
+
       it('Should detect API placeholders and skip token', async () => {
         const wrapper = shallowMount(DataApiUpdate, { global: mountOptions });
         comp = wrapper.vm;

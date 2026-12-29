@@ -71,6 +71,20 @@ class DataApiDocumentServiceTest {
     }
 
     @Test
+    void shouldBuildSqlDocumentWithTextReplacementParameterDescription() {
+        DataApiDTO api = baseApi(DataApi.SOURCE_TYPE_SQL, "order_sql", "SQL 查询");
+        api.setSqlText("select * from #{tableName} where id = ${id}");
+
+        DataApiDocumentDTO document = service.buildDocument(api, "");
+
+        assertThat(document.parameters())
+            .extracting(DataApiDocumentDTO.Parameter::name)
+            .containsExactly("tableName", "id", "pageNum", "pageSize");
+        assertThat(document.parameters().get(0).description()).contains("文本替换").contains("#{tableName}");
+        assertThat(document.parameters().get(1).description()).contains("SQL NULL").contains("${id}");
+    }
+
+    @Test
     void shouldBuildApiDocumentFromConfiguredPlaceholdersWithoutInternalToken() {
         DataApiDTO api = baseApi(DataApi.SOURCE_TYPE_API, "order_api", "已有接口");
         api.setApiConfig(

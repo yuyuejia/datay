@@ -64,7 +64,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>复用用户的 {@code mcp_token} 鉴权：令牌所属用户默认租户下配置的“数据服务”才会被解析和执行。
  * 表来源类型支持按列等值过滤与分页；SQL 来源类型把 {@code ${param}} 占位符替换为预编译参数后只读分页执行
- * （未传的参数按 SQL {@code NULL} 绑定）；分析数据集来源复用数据集查询链路，并继承 Token 用户的行级数据权限。</p>
+ * （未传的参数按 SQL {@code NULL} 绑定），{@code #{param}} 占位符按原样文本替换（未传或空值替换为空文本）；
+ * 分析数据集来源复用数据集查询链路，并继承 Token 用户的行级数据权限。</p>
  */
 @Service
 @SkipTenantFilter
@@ -75,6 +76,25 @@ public class DataApiExecuteService {
     private static final String PLACEHOLDER_PREFIX = "${";
 
     private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}");
+
+    /**
+     * 自定义 SQL 占位符：{@code ${param}} 为预编译参数，{@code #{param}} 为原样文本替换参数。
+     */
+    private static final Pattern SQL_PLACEHOLDER_PATTERN = Pattern.compile(
+        "\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}|#\\{([A-Za-z_][A-Za-z0-9_]*)\\}"
+    );
+
+    /** SQL 占位符定义，{@code textReplacement} 为 {@code true} 表示 {@code #{param}} 文本替换。 */
+    public record SqlPlaceholder(String name, boolean textReplacement) {
+
+        /** 返回原始占位符文本，如 {@code ${id}} 或 {@code #{tableName}}。 */
+        public String expression() {
+            return (textReplacement ? "#{" : "${") + name + "}";
+        }
+    }
+
+    /** 自定义 SQL 渲染结果：替换占位符后的 SQL 以及按出现顺序排列的预编译参数名。 */
+    record RenderedSql(String sql, List<String> bindParameterNames) {}
 
     private static final int DEFAULT_PAGE_SIZE = 20;
 
@@ -372,10 +392,10 @@ public class DataApiExecuteService {
     }
 
     /**
-     * 提取模板中引用的参数名，形如 {@code ${startDate}}。
+     * 提取模板中引用的参数名，支持 {@code ${param}} 与 {@code #{param}} 两种占位符。
      *
      * <p>SQL 语句与 API 配置（URL / 请求头 / 请求体）共用同一套占位符语法，
-     * 因此管理类工具可以据此告诉 Agent「调这个服务需要传哪些参数」。
+     * 因此管理类工具可以据此告诉 Agent「调这个服务需要传哪些参数」。</p>
      *
      * @param templates 待扫描的模板文本，允许为 {@code null}。
      * @return 去重后按首次出现顺序排列的参数名。
@@ -384,16 +404,34 @@ public class DataApiExecuteService {
         LinkedHashSet<String> names = new LinkedHashSet<>();
         if (templates != null) {
             for (String template : templates) {
-                if (template == null || template.isEmpty()) {
-                    continue;
-                }
-                Matcher matcher = PLACEHOLDER_PATTERN.matcher(template);
-                while (matcher.find()) {
-                    names.add(matcher.group(1));
+                for (SqlPlaceholder placeholder : extractSqlPlaceholders(template)) {
+                    names.add(placeholder.name());
                 }
             }
         }
         return new ArrayList<>(names);
+    }
+
+    /**
+     * 按出现顺序提取模板中的 SQL 占位符定义（含占位符类型），允许重复。
+     *
+     * @param template 待扫描的模板文本，允许为 {@code null}。
+     * @return 占位符定义列表。
+     */
+    public static List<SqlPlaceholder> extractSqlPlaceholders(String template) {
+        List<SqlPlaceholder> placeholders = new ArrayList<>();
+        if (template == null || template.isEmpty()) {
+            return placeholders;
+        }
+        Matcher matcher = SQL_PLACEHOLDER_PATTERN.matcher(template);
+        while (matcher.find()) {
+            if (matcher.group(1) != null) {
+                placeholders.add(new SqlPlaceholder(matcher.group(1), false));
+            } else {
+                placeholders.add(new SqlPlaceholder(matcher.group(2), true));
+            }
+        }
+        return placeholders;
     }
 
     // ------------------------------------------------------------------ table
@@ -490,25 +528,17 @@ public class DataApiExecuteService {
      * 或传入空值时，按 SQL {@code NULL} 绑定，而不是报错，便于 {@code param IS NULL}、
      * {@code COALESCE(param, ...)} 等写法在缺参时继续执行。</p>
      *
+     * <p>{@code #{param}} 占位符不做预编译，调用方传入的值会原样替换为 SQL 文本
+     * （适用于表名等无法用 JDBC 参数绑定的位置）；未传或空值时替换为空文本。</p>
+     *
      * <p>默认按 {@code pageNum}/{@code pageSize} 分页执行，SQL 会被包裹一层子查询后追加分页条件，
      * 同时查询总行数并随响应返回。</p>
      */
     private Map<String, Object> invokeFromSql(DataApiDTO api, DatasourceInfo datasourceInfo, Map<String, Object> params) {
-        String originalSql = api.getSqlText();
-        List<String> placeholderNames = new ArrayList<>();
-        StringBuilder parsedSql = new StringBuilder();
-        Matcher matcher = PLACEHOLDER_PATTERN.matcher(originalSql);
-        int lastEnd = 0;
-        while (matcher.find()) {
-            parsedSql.append(originalSql, lastEnd, matcher.start());
-            placeholderNames.add(matcher.group(1));
-            parsedSql.append("?");
-            lastEnd = matcher.end();
-        }
-        parsedSql.append(originalSql.substring(lastEnd));
+        RenderedSql rendered = renderSql(api.getSqlText(), params);
 
         List<Object> bindValues = new ArrayList<>();
-        for (String name : placeholderNames) {
+        for (String name : rendered.bindParameterNames()) {
             Object value = params.get(name);
             if (value == null || toStringValue(value).isEmpty()) {
                 // 未传参（或传空值）时以 SQL NULL 绑定，交由 SQL 自身的逻辑处理。
@@ -529,7 +559,7 @@ public class DataApiExecuteService {
         }
         int offset = (pageNum - 1) * pageSize;
 
-        String sql = stripTrailingSemicolon(parsedSql.toString());
+        String sql = stripTrailingSemicolon(rendered.sql());
         try (Connection connection = DBUtils.getConnection(datasourceInfo)) {
             String dbType = resolveDbType(datasourceInfo);
 
@@ -568,6 +598,32 @@ public class DataApiExecuteService {
             LOG.error("Failed to execute sql data api {}: {}", api.getCode(), sql, e);
             throw new DataApiAccessException(500, "服务执行失败：" + e.getMessage());
         }
+    }
+
+    /**
+     * 渲染自定义 SQL 模板：{@code ${param}} 转为 JDBC {@code ?} 占位符并记录参数名，
+     * {@code #{param}} 用调用参数值原样文本替换（未传或空值替换为空文本）。
+     */
+    static RenderedSql renderSql(String template, Map<String, Object> params) {
+        String originalSql = template == null ? "" : template;
+        Map<String, Object> actualParams = params == null ? Map.of() : params;
+        List<String> bindParameterNames = new ArrayList<>();
+        StringBuilder parsedSql = new StringBuilder();
+        Matcher matcher = SQL_PLACEHOLDER_PATTERN.matcher(originalSql);
+        int lastEnd = 0;
+        while (matcher.find()) {
+            parsedSql.append(originalSql, lastEnd, matcher.start());
+            if (matcher.group(1) != null) {
+                bindParameterNames.add(matcher.group(1));
+                parsedSql.append("?");
+            } else {
+                String value = toStringValue(actualParams.get(matcher.group(2)));
+                parsedSql.append(value == null ? "" : value);
+            }
+            lastEnd = matcher.end();
+        }
+        parsedSql.append(originalSql.substring(lastEnd));
+        return new RenderedSql(parsedSql.toString(), bindParameterNames);
     }
 
     private static String stripTrailingSemicolon(String sql) {

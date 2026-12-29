@@ -72,14 +72,14 @@ const parseHeadersSafely = (text: string): Record<string, string> => {
   }
 };
 
-const PLACEHOLDER_PATTERN = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+const PLACEHOLDER_PATTERN = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|#\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
 /** 前置脚本里通过 params.xxx / params['xxx'] 读取的调用参数。 */
 const SCRIPT_PARAM_PATTERN = /\bparams\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"]([^'"]+)['"]\s*\])/g;
 
 type PreProcessMode = 'none' | 'http' | 'script';
 
-/** 从配置文本中提取 ${param} 占位符名称。 */
+/** 从配置文本中提取 ${param} / #{param} 占位符名称。 */
 const extractPlaceholderNames = (...texts: Array<string | null | undefined>): string[] => {
   const names = new Set<string>();
   texts.forEach(text => {
@@ -89,7 +89,7 @@ const extractPlaceholderNames = (...texts: Array<string | null | undefined>): st
     PLACEHOLDER_PATTERN.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = PLACEHOLDER_PATTERN.exec(text)) !== null) {
-      names.add(match[1]);
+      names.add(match[1] || match[2]);
     }
   });
   return Array.from(names);
