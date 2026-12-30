@@ -39,6 +39,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Savepoint;
+import java.sql.Statement;
 import java.sql.Types;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -338,11 +339,7 @@ public class DataCompareCompensationService {
         record.setMessage("正在执行补偿...");
         record = compensationRepository.save(record);
 
-        long successCount = 0;
-        long skippedCount = 0;
-        long failedCount = 0;
-        long processedCount = 0;
-        List<Map<String, Object>> failures = new ArrayList<>();
+        ExecutionProgress progress = new ExecutionProgress();
         RowProcessor processor = null;
         try {
             DataCompareCompensationRequest request = JSONUtil.toBean(record.getRequestPayload(), DataCompareCompensationRequest.class);
@@ -382,99 +379,111 @@ public class DataCompareCompensationService {
                     }
                     foundRowIds.add(rowId);
                     CsvRow row = new CsvRow(rowId, header, values);
-                    Savepoint savepoint = null;
-                    boolean rowSavepoint = false;
                     try {
-                        savepoint = processor.setSavepoint();
-                        rowSavepoint = savepoint != null;
                         RowOutcome outcome = processor.process(row);
                         if (outcome == RowOutcome.SUCCESS) {
-                            successCount++;
-                        } else {
-                            skippedCount++;
-                        }
-                        if (!rowSavepoint) {
-                            // 不支持保存点的方言（如 DuckDB）逐行提交，失败时只回滚当前行。
-                            processor.commit();
+                            progress.successCount++;
+                        } else if (outcome == RowOutcome.SKIPPED) {
+                            progress.skippedCount++;
                         }
                     } catch (Exception rowError) {
-                        if (rowSavepoint) {
-                            processor.rollbackTo(savepoint);
-                        } else {
-                            processorRollbackQuietly(processor);
-                        }
-                        failedCount++;
-                        addFailure(failures, row, rootMessage(rowError));
+                        progress.failedCount++;
+                        addFailure(progress.failures, row, rootMessage(rowError));
                     }
-                    processedCount++;
                     sinceCommit++;
-                    if (sinceCommit >= EXECUTE_BATCH_SIZE) {
-                        if (rowSavepoint) {
-                            processor.commit();
-                        }
+                    if (processor.pendingCount() >= EXECUTE_BATCH_SIZE || sinceCommit >= EXECUTE_BATCH_SIZE) {
+                        flushProcessor(processor, progress);
+                        processor.commit();
                         sinceCommit = 0;
-                        record.setSuccessCount(successCount);
-                        record.setSkippedCount(skippedCount);
-                        record.setFailedCount(failedCount);
+                        applyCounts(record, progress);
                         record = compensationRepository.save(record);
                     }
                     if (selectedRowIds != null && rowId >= maxSelectedRowId) {
                         break;
                     }
                 }
+                flushProcessor(processor, progress);
                 processor.commit();
             }
 
             if (selectedRowIds != null) {
                 List<Long> missing = selectedRowIds.stream().filter(id -> !foundRowIds.contains(id)).sorted().toList();
                 for (Long missingId : missing) {
-                    failedCount++;
+                    progress.failedCount++;
                     Map<String, Object> failure = new LinkedHashMap<>();
                     failure.put("rowId", missingId);
                     failure.put("message", "选中数据在结果文件中不存在或不属于当前差异分类");
-                    if (failures.size() < MAX_FAILURE_DETAILS) {
-                        failures.add(failure);
+                    if (progress.failures.size() < MAX_FAILURE_DETAILS) {
+                        progress.failures.add(failure);
                     }
                 }
             }
         } catch (Exception fatal) {
             LOG.error("数据比对补偿执行中断: recordId={}", recordId, fatal);
             processorRollbackQuietly(processor);
-            long remaining = Math.max(0, safeLong(record.getTotalCount()) - successCount - skippedCount - failedCount);
-            failedCount += remaining;
+            long remaining = Math.max(
+                0,
+                safeLong(record.getTotalCount()) - progress.successCount - progress.skippedCount - progress.failedCount
+            );
+            progress.failedCount += remaining;
             Map<String, Object> failure = new LinkedHashMap<>();
             failure.put("rowId", "-");
             failure.put("message", "执行中断: " + rootMessage(fatal));
-            if (failures.size() < MAX_FAILURE_DETAILS) {
-                failures.add(failure);
+            if (progress.failures.size() < MAX_FAILURE_DETAILS) {
+                progress.failures.add(failure);
             }
             record.setMessage("执行中断: " + rootMessage(fatal));
         } finally {
             closeQuietly(processor);
         }
 
-        long actualTotal = successCount + skippedCount + failedCount;
+        long actualTotal = progress.successCount + progress.skippedCount + progress.failedCount;
         record.setTotalCount(actualTotal > 0 ? actualTotal : safeLong(record.getTotalCount()));
-        record.setSuccessCount(successCount);
-        record.setSkippedCount(skippedCount);
-        record.setFailedCount(failedCount);
+        applyCounts(record, progress);
         record.setEndTime(ZonedDateTime.now());
-        record.setFailureDetail(failures.isEmpty() ? null : JSON.toJSONString(failures));
-        if (failedCount > 0 && (successCount + skippedCount) > 0) {
+        record.setFailureDetail(progress.failures.isEmpty() ? null : JSON.toJSONString(progress.failures));
+        if (progress.failedCount > 0 && (progress.successCount + progress.skippedCount) > 0) {
             record.setStatus(DataCompareCompensation.STATUS_PARTIAL_SUCCESS);
             if (record.getMessage() == null || "正在执行补偿...".equals(record.getMessage())) {
-                record.setMessage("补偿部分成功：成功 " + successCount + " 条，跳过 " + skippedCount + " 条，失败 " + failedCount + " 条");
+                record.setMessage(
+                    "补偿部分成功：成功 " +
+                    progress.successCount +
+                    " 条，跳过 " +
+                    progress.skippedCount +
+                    " 条，失败 " +
+                    progress.failedCount +
+                    " 条"
+                );
             }
-        } else if (failedCount > 0) {
+        } else if (progress.failedCount > 0) {
             record.setStatus(DataCompareCompensation.STATUS_FAILED);
             if (record.getMessage() == null || "正在执行补偿...".equals(record.getMessage())) {
-                record.setMessage("补偿失败：失败 " + failedCount + " 条");
+                record.setMessage("补偿失败：失败 " + progress.failedCount + " 条");
             }
         } else {
             record.setStatus(DataCompareCompensation.STATUS_SUCCESS);
-            record.setMessage("补偿完成：成功 " + successCount + " 条，跳过 " + skippedCount + " 条");
+            record.setMessage("补偿完成：成功 " + progress.successCount + " 条，跳过 " + progress.skippedCount + " 条");
         }
         compensationRepository.save(record);
+    }
+
+    private void flushProcessor(RowProcessor processor, ExecutionProgress progress) {
+        for (WriteResult result : processor.flush()) {
+            if (result.outcome() == RowOutcome.SUCCESS) {
+                progress.successCount++;
+            } else if (result.outcome() == RowOutcome.SKIPPED) {
+                progress.skippedCount++;
+            } else {
+                progress.failedCount++;
+                addFailure(progress.failures, result.row(), result.message());
+            }
+        }
+    }
+
+    private void applyCounts(DataCompareCompensation record, ExecutionProgress progress) {
+        record.setSuccessCount(progress.successCount);
+        record.setSkippedCount(progress.skippedCount);
+        record.setFailedCount(progress.failedCount);
     }
 
     private CompensationContext prepareContext(String resultId, DataCompareCompensationRequest request) {
@@ -1313,6 +1322,41 @@ public class DataCompareCompensationService {
     private enum RowOutcome {
         SUCCESS,
         SKIPPED,
+        QUEUED,
+        FAILED,
+    }
+
+    private static final class ExecutionProgress {
+        long successCount;
+        long skippedCount;
+        long failedCount;
+        final List<Map<String, Object>> failures = new ArrayList<>();
+    }
+
+    private record WriteResult(CsvRow row, RowOutcome outcome, String message) {}
+
+    private static final class BoundParameter {
+        final ColumnMeta column;
+        final Object value;
+        final boolean rawString;
+
+        BoundParameter(ColumnMeta column, Object value, boolean rawString) {
+            this.column = column;
+            this.value = value;
+            this.rawString = rawString;
+        }
+    }
+
+    private static final class PendingWrite {
+        final CsvRow row;
+        final String sql;
+        final List<BoundParameter> parameters;
+
+        PendingWrite(CsvRow row, String sql, List<BoundParameter> parameters) {
+            this.row = row;
+            this.sql = sql;
+            this.parameters = parameters;
+        }
     }
 
     private static final class CompensationContext {
@@ -1428,7 +1472,7 @@ public class DataCompareCompensationService {
     }
 
     /**
-     * 执行阶段的行处理器：保持源/目标连接与预编译语句，按行执行补偿。
+     * 执行阶段的行处理器：保持源/目标连接与预编译语句，按批缓冲并执行补偿写入。
      */
     private final class RowProcessor implements AutoCloseable {
         private final CompensationContext ctx;
@@ -1443,6 +1487,7 @@ public class DataCompareCompensationService {
         private final String targetDbType;
         private final Map<String, PreparedStatement> sourceStatements = new HashMap<>();
         private final Map<String, PreparedStatement> targetStatements = new HashMap<>();
+        private final List<PendingWrite> pendingWrites = new ArrayList<>();
         private boolean savepointsSupported;
 
         RowProcessor(CompensationContext ctx) throws Exception {
@@ -1493,9 +1538,24 @@ public class DataCompareCompensationService {
             return switch (ctx.action) {
                 case ACTION_INSERT -> processInsert(row, keyValues);
                 case ACTION_UPDATE -> processUpdate(row, keyValues);
-                case ACTION_DELETE -> processDelete(keyValues);
+                case ACTION_DELETE -> processDelete(row, keyValues);
                 default -> throw new IllegalStateException("不支持的补偿动作: " + ctx.action);
             };
+        }
+
+        int pendingCount() {
+            return pendingWrites.size();
+        }
+
+        private void enqueue(CsvRow row, String sql, List<BoundParameter> parameters) {
+            pendingWrites.add(new PendingWrite(row, sql, parameters));
+        }
+
+        private BoundParameter keyParameter(ColumnMeta column, String keyValue) {
+            if (ctx.trimWhitespace || ctx.ignoreCase) {
+                return new BoundParameter(column, keyValue, true);
+            }
+            return new BoundParameter(column, parseCsvValue(column, keyValue), false);
         }
 
         private RowOutcome processInsert(CsvRow row, List<String> keyValues) throws Exception {
@@ -1534,14 +1594,13 @@ public class DataCompareCompensationService {
                 throw new IllegalStateException("目标表已存在相同主键的数据且内容不一致");
             }
             String sql = KeyDmlSqlBuilder.insert(targetDbType, targetMeta, insertPlan.targetColumns);
-            PreparedStatement ps = statement(targetConnection, targetStatements, sql);
-            ps.clearParameters();
+            List<BoundParameter> parameters = new ArrayList<>();
             for (int i = 0; i < insertPlan.targetColumns.size(); i++) {
                 Object value = normalizeFromSource(sourceDbType, insertPlan.sourceColumns.get(i), sourceValues.get(i));
-                DatabaseConverter.bindParameter(targetDbType, ps, i + 1, insertPlan.targetColumns.get(i), value);
+                parameters.add(new BoundParameter(insertPlan.targetColumns.get(i), value, false));
             }
-            ps.executeUpdate();
-            return RowOutcome.SUCCESS;
+            enqueue(row, sql, parameters);
+            return RowOutcome.QUEUED;
         }
 
         private RowOutcome processUpdate(CsvRow row, List<String> keyValues) throws Exception {
@@ -1596,19 +1655,19 @@ public class DataCompareCompensationService {
                 ctx.trimWhitespace,
                 ctx.ignoreCase
             );
-            PreparedStatement ps = statement(targetConnection, targetStatements, sql);
-            ps.clearParameters();
-            int index = 1;
+            List<BoundParameter> parameters = new ArrayList<>();
             for (int i = 0; i < targetUpdateColumns.size(); i++) {
                 Object value = normalizeFromSource(sourceDbType, sourceUpdateColumns.get(i), sourceRows.get(0).get(i));
-                DatabaseConverter.bindParameter(targetDbType, ps, index++, targetUpdateColumns.get(i), value);
+                parameters.add(new BoundParameter(targetUpdateColumns.get(i), value, false));
             }
-            bindKeyParameters(ps, index, targetKeyColumns, keyValues, targetDbType, ctx);
-            int affected = ps.executeUpdate();
-            return affected == 0 ? RowOutcome.SKIPPED : RowOutcome.SUCCESS;
+            for (int i = 0; i < targetKeyColumns.size(); i++) {
+                parameters.add(keyParameter(targetKeyColumns.get(i), keyValues.get(i)));
+            }
+            enqueue(row, sql, parameters);
+            return RowOutcome.QUEUED;
         }
 
-        private RowOutcome processDelete(List<String> keyValues) throws Exception {
+        private RowOutcome processDelete(CsvRow row, List<String> keyValues) throws Exception {
             List<List<Object>> targetRows = queryRows(
                 targetConnection,
                 targetStatements,
@@ -1631,11 +1690,147 @@ public class DataCompareCompensationService {
                 ctx.trimWhitespace,
                 ctx.ignoreCase
             );
-            PreparedStatement ps = statement(targetConnection, targetStatements, sql);
+            List<BoundParameter> parameters = new ArrayList<>();
+            for (int i = 0; i < targetKeyColumns.size(); i++) {
+                parameters.add(keyParameter(targetKeyColumns.get(i), keyValues.get(i)));
+            }
+            enqueue(row, sql, parameters);
+            return RowOutcome.QUEUED;
+        }
+
+        /**
+         * 执行已缓冲的写操作：优先使用 JDBC batch，整批失败时回滚到批前状态并逐条重放以定位失败行。
+         */
+        List<WriteResult> flush() {
+            if (pendingWrites.isEmpty()) {
+                return Collections.emptyList();
+            }
+            List<PendingWrite> batch = new ArrayList<>(pendingWrites);
+            pendingWrites.clear();
+            Savepoint batchSavepoint = null;
+            try {
+                batchSavepoint = setSavepoint();
+                List<WriteResult> results = executeBatch(batch);
+                if (batchSavepoint == null) {
+                    // 不支持保存点的方言（如 DuckDB）按批提交，失败时整批回滚后逐条重放。
+                    targetConnection.commit();
+                }
+                return results;
+            } catch (Exception batchError) {
+                LOG.warn(
+                    "数据补偿批量执行失败，回退为逐条执行: action={}, batchSize={}, error={}",
+                    ctx.action,
+                    batch.size(),
+                    rootMessage(batchError)
+                );
+                if (batchSavepoint != null) {
+                    rollbackTo(batchSavepoint);
+                } else {
+                    rollbackQuietly();
+                }
+                return executeIndividually(batch);
+            }
+        }
+
+        private List<WriteResult> executeBatch(List<PendingWrite> batch) throws SQLException {
+            Map<String, List<Integer>> groups = new LinkedHashMap<>();
+            for (int i = 0; i < batch.size(); i++) {
+                groups.computeIfAbsent(batch.get(i).sql, key -> new ArrayList<>()).add(i);
+            }
+            WriteResult[] results = new WriteResult[batch.size()];
+            for (Map.Entry<String, List<Integer>> entry : groups.entrySet()) {
+                PreparedStatement ps = statement(targetConnection, targetStatements, entry.getKey());
+                ps.clearParameters();
+                ps.clearBatch();
+                try {
+                    for (Integer index : entry.getValue()) {
+                        bindWrite(ps, batch.get(index));
+                        ps.addBatch();
+                    }
+                    int[] counts = ps.executeBatch();
+                    for (int i = 0; i < entry.getValue().size(); i++) {
+                        int count = i < counts.length ? counts[i] : Statement.SUCCESS_NO_INFO;
+                        if (count == Statement.EXECUTE_FAILED) {
+                            throw new SQLException("批量执行包含失败语句: " + entry.getKey());
+                        }
+                        int index = entry.getValue().get(i);
+                        results[index] = new WriteResult(batch.get(index).row, outcomeFor(count), null);
+                    }
+                } finally {
+                    clearBatchQuietly(ps);
+                }
+            }
+            List<WriteResult> ordered = new ArrayList<>(results.length);
+            Collections.addAll(ordered, results);
+            return ordered;
+        }
+
+        private List<WriteResult> executeIndividually(List<PendingWrite> batch) {
+            List<WriteResult> results = new ArrayList<>(batch.size());
+            for (PendingWrite write : batch) {
+                Savepoint savepoint = null;
+                boolean rowSavepoint = false;
+                try {
+                    savepoint = setSavepoint();
+                    rowSavepoint = savepoint != null;
+                    int affected = executeWrite(write);
+                    RowOutcome outcome = outcomeFor(affected);
+                    if (!rowSavepoint) {
+                        // 不支持保存点的方言逐行提交，失败时只回滚当前行。
+                        targetConnection.commit();
+                    }
+                    results.add(new WriteResult(write.row, outcome, null));
+                } catch (Exception rowError) {
+                    if (rowSavepoint) {
+                        rollbackTo(savepoint);
+                    } else {
+                        rollbackQuietly();
+                    }
+                    results.add(new WriteResult(write.row, RowOutcome.FAILED, rootMessage(rowError)));
+                }
+            }
+            return results;
+        }
+
+        private int executeWrite(PendingWrite write) throws SQLException {
+            PreparedStatement ps = statement(targetConnection, targetStatements, write.sql);
+            bindWrite(ps, write);
+            return ps.executeUpdate();
+        }
+
+        private void bindWrite(PreparedStatement ps, PendingWrite write) throws SQLException {
             ps.clearParameters();
-            bindKeyParameters(ps, 1, targetKeyColumns, keyValues, targetDbType, ctx);
-            int affected = ps.executeUpdate();
-            return affected == 0 ? RowOutcome.SKIPPED : RowOutcome.SUCCESS;
+            for (int i = 0; i < write.parameters.size(); i++) {
+                BoundParameter parameter = write.parameters.get(i);
+                if (parameter.rawString) {
+                    ps.setString(i + 1, (String) parameter.value);
+                } else {
+                    DatabaseConverter.bindParameter(targetDbType, ps, i + 1, parameter.column, parameter.value);
+                }
+            }
+        }
+
+        private RowOutcome outcomeFor(int count) {
+            if (!ACTION_INSERT.equals(ctx.action) && count == 0) {
+                return RowOutcome.SKIPPED;
+            }
+            return RowOutcome.SUCCESS;
+        }
+
+        private void clearBatchQuietly(PreparedStatement ps) {
+            try {
+                ps.clearBatch();
+            } catch (Exception ignored) {
+                // ignore
+            }
+        }
+
+        private void rollbackQuietly() {
+            try {
+                targetConnection.rollback();
+            } catch (Exception e) {
+                LOG.debug("回滚补偿批次失败: {}", e.getMessage());
+            }
         }
 
         private List<List<Object>> queryRows(
