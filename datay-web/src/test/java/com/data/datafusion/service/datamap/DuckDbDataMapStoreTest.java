@@ -84,6 +84,20 @@ class DuckDbDataMapStoreTest {
             assertThat(returnedIds).contains(edge.target());
         });
 
+        DataMapGraphDTO unlimited = store.fullGraph(
+            "1",
+            new DataMapStore.GraphQuery(
+                Set.of(),
+                null,
+                true,
+                DataMapStore.GraphQuery.UNLIMITED,
+                DataMapStore.GraphQuery.UNLIMITED
+            )
+        );
+        assertThat(unlimited.nodes()).hasSize(4);
+        assertThat(unlimited.links()).hasSize(3);
+        assertThat(unlimited.truncated()).isFalse();
+
         DataMapGraphDTO subgraph = store.subgraph("1", table.id(), "both", 1, Set.of(), 100, true);
         assertThat(subgraph.nodes()).extracting(DataMapNodeDTO::id).contains(source.id(), table.id(), column.id(), etl.id());
         assertThat(subgraph.nodes()).filteredOn(node -> node.id().equals(table.id())).extracting(DataMapNodeDTO::layer).contains(0);

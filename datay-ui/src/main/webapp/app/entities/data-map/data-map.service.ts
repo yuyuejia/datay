@@ -113,6 +113,7 @@ export default class DataMapService {
     dataSourceId?: string;
     includeColumns?: boolean;
     limit?: number;
+    unlimited?: boolean;
   }): Promise<DataMapGraph> {
     return axios.get(`${baseApiUrl}/graph`, { params }).then(res => res.data);
   }

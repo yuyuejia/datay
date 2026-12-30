@@ -109,7 +109,8 @@ public class DataMapQueryService {
         String types,
         String dataSourceId,
         Boolean includeColumns,
-        Integer limit
+        Integer limit,
+        boolean unlimited
     ) {
         String tenantId = requireTenantId();
         String tenantCode = indexService.currentTenantCode();
@@ -121,10 +122,19 @@ public class DataMapQueryService {
                 throw new IllegalArgumentException("聚焦模式需要提供 rootId");
             }
             int safeDepth = depth == null || depth <= 0 ? Math.min(2, properties.getMaxDepth()) : Math.min(depth, properties.getMaxDepth());
-            int maxNodes = limit == null || limit <= 0 ? properties.getMaxSubgraphNodes() : Math.min(limit, properties.getMaxSubgraphNodes());
+            int maxNodes = unlimited
+                ? DataMapStore.GraphQuery.UNLIMITED
+                : limit == null || limit <= 0
+                    ? properties.getMaxSubgraphNodes()
+                    : Math.min(limit, properties.getMaxSubgraphNodes());
             return store.subgraph(tenantId, id, direction, safeDepth, parseTypes(types), maxNodes, withColumns);
         }
-        int maxNodes = limit == null || limit <= 0 ? properties.getMaxFullNodes() : Math.min(limit, properties.getMaxFullNodes());
+        int maxNodes = unlimited
+            ? DataMapStore.GraphQuery.UNLIMITED
+            : limit == null || limit <= 0
+                ? properties.getMaxFullNodes()
+                : Math.min(limit, properties.getMaxFullNodes());
+        int maxEdges = unlimited ? DataMapStore.GraphQuery.UNLIMITED : properties.getMaxFullEdges();
         return store.fullGraph(
             tenantId,
             new DataMapStore.GraphQuery(
@@ -132,7 +142,7 @@ public class DataMapQueryService {
                 blankToNull(dataSourceId),
                 withColumns,
                 maxNodes,
-                properties.getMaxFullEdges()
+                maxEdges
             )
         );
     }

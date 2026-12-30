@@ -75,7 +75,10 @@ public interface DataMapStore {
 
     record SearchPage(List<DataMapSearchItemDTO> items, long total, Map<String, List<DataMapFacetDTO>> facets, long tookMs) {}
 
-    record GraphQuery(Set<String> types, String dataSourceId, boolean includeColumns, int maxNodes, int maxEdges) {}
+    record GraphQuery(Set<String> types, String dataSourceId, boolean includeColumns, int maxNodes, int maxEdges) {
+        /** 节点数或边数使用该值时不做截断；用于客户端自行筛选和限制渲染规模。 */
+        public static final int UNLIMITED = -1;
+    }
 
     final class Status {
         public static final String EMPTY = "EMPTY";

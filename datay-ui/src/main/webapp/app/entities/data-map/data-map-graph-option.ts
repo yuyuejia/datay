@@ -162,7 +162,7 @@ export function buildDataMapGraphOption(context: DataMapGraphOptionContext): Rec
           edgeLength: largeGraph ? [70, 170] : [55, 150],
           gravity: 0.08,
           friction: 0.6,
-          layoutAnimation: false,
+          layoutAnimation: largeGraph,
         },
         roam: true,
         draggable: true,

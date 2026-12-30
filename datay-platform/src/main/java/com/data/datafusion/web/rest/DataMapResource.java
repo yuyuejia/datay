@@ -77,10 +77,13 @@ public class DataMapResource {
         @RequestParam(value = "types", required = false) String types,
         @RequestParam(value = "dataSourceId", required = false) String dataSourceId,
         @RequestParam(value = "includeColumns", required = false) Boolean includeColumns,
-        @RequestParam(value = "limit", required = false) Integer limit
+        @RequestParam(value = "limit", required = false) Integer limit,
+        @RequestParam(value = "unlimited", required = false, defaultValue = "false") boolean unlimited
     ) {
         try {
-            return ResponseEntity.ok(queryService.graph(scope, rootId, direction, depth, types, dataSourceId, includeColumns, limit));
+            return ResponseEntity.ok(
+                queryService.graph(scope, rootId, direction, depth, types, dataSourceId, includeColumns, limit, unlimited)
+            );
         } catch (IllegalArgumentException | IllegalStateException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }

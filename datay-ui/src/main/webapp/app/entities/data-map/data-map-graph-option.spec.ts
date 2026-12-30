@@ -39,6 +39,7 @@ describe('data map graph option', () => {
     expect(option.series[0].categories[1].name).toBe('物理表');
     expect(option.series[0].data[1].itemStyle.color).toBe(DATA_MAP_TYPE_COLORS.TABLE);
     expect(option.series[0].data[1].label.show).toBe(false);
+    expect(option.series[0].force.layoutAnimation).toBe(false);
   });
 
   it('shows labels in focus mode', () => {
@@ -69,5 +70,7 @@ describe('data map graph option', () => {
     expect(option.series[0].data[0].label.show).toBe(false);
     expect(option.series[0].edgeSymbol).toEqual(['none', 'none']);
     expect(option.series[0].animation).toBe(false);
+    // 大图力导向布局分帧执行，避免同步迭代阻塞主线程。
+    expect(option.series[0].force.layoutAnimation).toBe(true);
   });
 });

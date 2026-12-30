@@ -335,8 +335,10 @@ public class DuckDbDataMapStore implements DataMapStore {
         ensureSchemaQuietly();
         String filter = buildNodeFilter(tenantId, query.types(), query.dataSourceId(), query.includeColumns(), true);
         List<Object> filterParams = filterParams(tenantId, query.types(), query.dataSourceId(), query.includeColumns());
-        int nodeLimit = Math.max(0, query.maxNodes());
-        int edgeLimit = Math.max(0, query.maxEdges());
+        boolean unlimitedNodes = query.maxNodes() == DataMapStore.GraphQuery.UNLIMITED;
+        boolean unlimitedEdges = query.maxEdges() == DataMapStore.GraphQuery.UNLIMITED;
+        int nodeLimit = unlimitedNodes ? 0 : Math.max(0, query.maxNodes());
+        int edgeLimit = unlimitedEdges ? 0 : Math.max(0, query.maxEdges());
         try (Connection connection = connect()) {
             // 一次请求复用同一个 DuckDB 连接，避免多次建连开销。
             long totalNodes = queryCount(connection, "SELECT COUNT(*) FROM " + TABLE_NODE + filter, filterParams);
@@ -363,32 +365,42 @@ public class DuckDbDataMapStore implements DataMapStore {
                 "schema_name, table_name, degree, status, updated_at FROM " +
                 TABLE_NODE +
                 filter +
-                " ORDER BY degree DESC, updated_at DESC, name ASC LIMIT ?";
+                " ORDER BY degree DESC, updated_at DESC, name ASC" +
+                (unlimitedNodes ? "" : " LIMIT ?");
             List<Object> nodeParams = new ArrayList<>(filterParams);
-            nodeParams.add(nodeLimit + 1);
+            if (!unlimitedNodes) {
+                nodeParams.add(nodeLimit + 1);
+            }
             List<DataMapNodeDTO> nodes = readGraphNodes(connection, nodeSql, nodeParams);
-            boolean nodeTruncated = nodes.size() > nodeLimit;
+            boolean nodeTruncated = !unlimitedNodes && nodes.size() > nodeLimit;
             if (nodeTruncated) {
                 nodes = new ArrayList<>(nodes.subList(0, nodeLimit));
             }
 
             // 边查询直接下推到 SQL，只取当前返回节点集合两端都在图内的关系，避免先截断全量边再过滤导致丢边。
-            String edgeSql =
-                "WITH selected_nodes AS (" +
+            String selectedNodesSql =
                 "SELECT node_id FROM " +
                 TABLE_NODE +
                 filter +
-                " ORDER BY degree DESC, updated_at DESC, name ASC LIMIT ?" +
+                (unlimitedNodes ? "" : " ORDER BY degree DESC, updated_at DESC, name ASC LIMIT ?");
+            String edgeSql =
+                "WITH selected_nodes AS (" +
+                selectedNodesSql +
                 ") SELECT e.edge_id, e.source_id, e.target_id, e.relation, e.label, e.confidence FROM " +
                 TABLE_EDGE +
                 " e JOIN selected_nodes s ON s.node_id = e.source_id JOIN selected_nodes t ON t.node_id = e.target_id " +
-                "WHERE e.tenant_id = ? ORDER BY e.edge_id LIMIT ?";
+                "WHERE e.tenant_id = ? ORDER BY e.edge_id" +
+                (unlimitedEdges ? "" : " LIMIT ?");
             List<Object> edgeParams = new ArrayList<>(filterParams);
-            edgeParams.add(nodeLimit);
+            if (!unlimitedNodes) {
+                edgeParams.add(nodeLimit);
+            }
             edgeParams.add(tenantId);
-            edgeParams.add(edgeLimit + 1);
+            if (!unlimitedEdges) {
+                edgeParams.add(edgeLimit + 1);
+            }
             List<DataMapEdgeDTO> links = readEdges(connection, edgeSql, edgeParams);
-            boolean edgeTruncated = links.size() > edgeLimit;
+            boolean edgeTruncated = !unlimitedEdges && links.size() > edgeLimit;
             if (edgeTruncated) {
                 links = new ArrayList<>(links.subList(0, edgeLimit));
             }
@@ -439,6 +451,7 @@ public class DuckDbDataMapStore implements DataMapStore {
         Deque<String> queue = new ArrayDeque<>();
         layers.put(rootId, 0);
         queue.add(rootId);
+        boolean unlimitedNodes = maxNodes == DataMapStore.GraphQuery.UNLIMITED;
         boolean truncated = false;
         while (!queue.isEmpty()) {
             String current = queue.poll();
@@ -450,7 +463,7 @@ public class DuckDbDataMapStore implements DataMapStore {
                 if (layers.containsKey(adjacent.nodeId())) {
                     continue;
                 }
-                if (layers.size() >= maxNodes) {
+                if (!unlimitedNodes && layers.size() >= maxNodes) {
                     truncated = true;
                     break;
                 }
