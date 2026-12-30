@@ -195,6 +195,26 @@ class DatayHarnessExecutorTest {
     }
 
     @Test
+    void shouldMarkStructuredToolErrorAsMcpError() {
+        stubValidUserAndTenant("ROLE_USER");
+        when(toolRegistry.find("datasource_list")).thenReturn(
+            Optional.of(
+                DatayHarnessTool.read(
+                    "datasource_list",
+                    "list",
+                    Map.of(),
+                    (args, context) -> Map.of("error", "维度模型不存在")
+                )
+            )
+        );
+
+        CallToolResult result = executor.invoke("datasource_list", context("mcp_7_x"), Map.of());
+
+        assertThat(result.isError()).isTrue();
+        assertThat(text(result)).contains("\"error\"").contains("维度模型不存在");
+    }
+
+    @Test
     void shouldHonourTenantHeaderWhenTenantBelongsToUser() {
         stubValidUserAndTenant("ROLE_USER");
         Tenant other = new Tenant();

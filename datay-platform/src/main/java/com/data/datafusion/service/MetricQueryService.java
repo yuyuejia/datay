@@ -546,7 +546,10 @@ public class MetricQueryService {
         Set<String> seenTimeFields = new LinkedHashSet<>();
         for (DataModel factModel : context.factModels) {
             String timeField = factModel.getTimeFieldName();
-            if (timeField != null && !timeField.isBlank() && seenTimeFields.add(timeField)) {
+            String factTable = physicalTableName(factModel);
+            // 时间字段按“物理事实表 + 字段名”区分，避免不同事实表同名时间字段被误去重。
+            String timeFieldKey = factTable + "#" + timeField;
+            if (timeField != null && !timeField.isBlank() && seenTimeFields.add(timeFieldKey)) {
                 String fieldType = context.factFields
                     .getOrDefault(factModel.getId(), List.of())
                     .stream()
@@ -557,7 +560,7 @@ public class MetricQueryService {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("fieldName", timeField);
                 item.put("fieldType", fieldType);
-                item.put("factTable", physicalTableName(factModel));
+                item.put("factTable", factTable);
                 timeFields.add(item);
             }
         }

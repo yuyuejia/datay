@@ -131,6 +131,38 @@ class MetricMcpToolExecutorTest {
         assertThat(SecurityUtils.getCurrentUserAuthorities()).isEmpty();
     }
 
+    @Test
+    void shouldMarkStructuredToolErrorAsMcpError() {
+        stubValidUserAndTenant();
+        AiTool tool = new AiTool() {
+            @Override
+            public String name() {
+                return "metric_query_guide";
+            }
+
+            @Override
+            public String description() {
+                return "guide";
+            }
+
+            @Override
+            public Map<String, Object> parametersSchema() {
+                return Map.of("type", "object");
+            }
+
+            @Override
+            public Object execute(Map<String, Object> arguments, AiToolContext context) {
+                return Map.of("error", "时间范围非法：起始时间不能晚于结束时间");
+            }
+        };
+        when(toolRegistry.find("metric_query_guide")).thenReturn(Optional.of(tool));
+
+        CallToolResult result = executor.invoke("metric_query_guide", context("mcp_7_x"), Map.of());
+
+        assertThat(result.isError()).isTrue();
+        assertThat(text(result)).contains("\"error\"").contains("时间范围非法");
+    }
+
     private void stubValidUserAndTenant() {
         User user = new User();
         user.setId(7L);

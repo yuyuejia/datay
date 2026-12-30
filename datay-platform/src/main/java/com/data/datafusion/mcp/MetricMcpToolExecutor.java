@@ -163,10 +163,23 @@ public class MetricMcpToolExecutor {
 
     private CallToolResult jsonResult(Object value) {
         try {
-            return CallToolResult.builder().textContent(List.of(objectMapper.writeValueAsString(value))).build();
+            String json = objectMapper.writeValueAsString(value);
+            return CallToolResult.builder().isError(isToolError(value)).textContent(List.of(json)).build();
         } catch (Exception e) {
             return errorResult("结果序列化失败: " + e.getMessage());
         }
+    }
+
+    /**
+     * 工具层把业务失败包装为 {@code {"error": "..."}}；MCP 协议层必须标记为 isError，
+     * 以便客户端区分“查询失败”和“查询成功但 0 行”。
+     */
+    private boolean isToolError(Object value) {
+        if (!(value instanceof Map<?, ?> map)) {
+            return false;
+        }
+        Object error = map.get("error");
+        return error != null && !String.valueOf(error).isBlank();
     }
 
     private CallToolResult errorResult(String message) {

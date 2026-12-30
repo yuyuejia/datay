@@ -384,6 +384,51 @@ class MetricQueryServiceTest {
     }
 
     @Test
+    void shouldKeepTimeFieldsForDifferentFactTablesWithSameFieldName() {
+        DataModel orderFact = new DataModel();
+        orderFact.setId("3100");
+        orderFact.setModelType("DWD");
+        orderFact.setName("销售订单事实表");
+        orderFact.setSchemaName("main");
+        orderFact.setTableName("fact_sales_order");
+        orderFact.setTimeFieldName("create_time");
+
+        factModel.setTimeFieldName("create_time");
+
+        ModelField factCreateTime = new ModelField();
+        factCreateTime.setFieldName("create_time");
+        factCreateTime.setFieldType("TIMESTAMP");
+        ModelField orderCreateTime = new ModelField();
+        orderCreateTime.setFieldName("create_time");
+        orderCreateTime.setFieldType("TIMESTAMP");
+
+        Metric orderMetric = atomic("2700", "order_amount_metric", "SUM(order_amount)");
+        orderMetric.setFactModelId("3100");
+
+        when(dataModelRepository.findById("3101")).thenReturn(Optional.of(factModel));
+        when(dataModelRepository.findById("3100")).thenReturn(Optional.of(orderFact));
+        when(modelFieldRepository.findByModelIdOrderBySortOrderAsc("3101")).thenReturn(List.of(factCreateTime));
+        when(modelFieldRepository.findByModelIdOrderBySortOrderAsc("3100")).thenReturn(List.of(orderCreateTime));
+        when(metricRepository.findAll()).thenReturn(List.of(salesAmount, orderMetric));
+        when(metricRepository.findByCode("order_amount_metric")).thenReturn(Optional.of(orderMetric));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount", "order_amount_metric"));
+
+        Map<String, Object> meta = metricQueryService.queryMeta(dto);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> timeFields = (List<Map<String, Object>>) meta.get("timeFields");
+
+        assertThat(timeFields).hasSize(2);
+        assertThat(timeFields)
+            .extracting(item -> item.get("factTable"))
+            .containsExactly("main.fact_sales_order_item", "main.fact_sales_order");
+        assertThat(timeFields)
+            .extracting(item -> item.get("fieldName"))
+            .containsOnly("create_time");
+    }
+
+    @Test
     void shouldBuildMultiFactSqlWithCommonDimensions() {
         DataModel orderFact = new DataModel();
         orderFact.setId("3100");
