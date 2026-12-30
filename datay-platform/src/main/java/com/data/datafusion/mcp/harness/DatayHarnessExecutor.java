@@ -194,10 +194,24 @@ public class DatayHarnessExecutor {
 
     private CallToolResult jsonResult(Object value) {
         try {
-            return CallToolResult.builder().textContent(List.of(objectMapper.writeValueAsString(value))).build();
+            CallToolResult.Builder builder = CallToolResult
+                .builder()
+                .textContent(List.of(objectMapper.writeValueAsString(value)));
+            if (hasErrorPayload(value)) {
+                builder.isError(true);
+            }
+            return builder.build();
         } catch (Exception e) {
             return errorResult("结果序列化失败: " + e.getMessage());
         }
+    }
+
+    private static boolean hasErrorPayload(Object value) {
+        if (!(value instanceof Map<?, ?> map) || !map.containsKey("error")) {
+            return false;
+        }
+        Object error = map.get("error");
+        return error != null && !String.valueOf(error).isBlank();
     }
 
     private CallToolResult errorResult(String message) {

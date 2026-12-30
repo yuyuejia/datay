@@ -131,6 +131,54 @@ class MetricMcpToolExecutorTest {
         assertThat(SecurityUtils.getCurrentUserAuthorities()).isEmpty();
     }
 
+    @Test
+    void shouldMarkErrorPayloadAsMcpError() {
+        stubValidUserAndTenant();
+        AiTool tool = stubTool(Map.of("error", "指标查询失败: 时间格式无效"));
+        when(toolRegistry.find("query_metric_data")).thenReturn(Optional.of(tool));
+
+        CallToolResult result = executor.invoke("query_metric_data", context("mcp_7_x"), Map.of());
+
+        assertThat(result.isError()).isTrue();
+        assertThat(text(result)).contains("指标查询失败");
+    }
+
+    @Test
+    void shouldKeepZeroRowResultAsSuccess() {
+        stubValidUserAndTenant();
+        AiTool tool = stubTool(Map.of("columns", java.util.List.of("sales_amount"), "rows", java.util.List.of()));
+        when(toolRegistry.find("query_metric_data")).thenReturn(Optional.of(tool));
+
+        CallToolResult result = executor.invoke("query_metric_data", context("mcp_7_x"), Map.of());
+
+        assertThat(result.isError()).isFalse();
+        assertThat(text(result)).contains("\"rows\":[]");
+    }
+
+    private static AiTool stubTool(Object payload) {
+        return new AiTool() {
+            @Override
+            public String name() {
+                return "query_metric_data";
+            }
+
+            @Override
+            public String description() {
+                return "query";
+            }
+
+            @Override
+            public Map<String, Object> parametersSchema() {
+                return Map.of("type", "object");
+            }
+
+            @Override
+            public Object execute(Map<String, Object> arguments, AiToolContext context) {
+                return payload;
+            }
+        };
+    }
+
     private void stubValidUserAndTenant() {
         User user = new User();
         user.setId(7L);

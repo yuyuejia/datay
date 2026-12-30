@@ -102,11 +102,14 @@ public class MetricQueryAssistant implements AiAssistant {
         sb.append("   若仍不确定该值属于哪个字段（城市/省份/大区），用 sample_dimension_values 抽样确认；\n");
         sb.append("   同一字段的多个取值优先用 IN（英文逗号分隔），单值用 EQ。\n");
         sb.append("5. 识别整体时间范围：把「最近一周/上个月/近30天/今年/本季度」等换算为 yyyy-MM-dd 的 start/end，作为 timeRange 限定整体区间；\n");
-        sb.append("   「最近一周」指含今天在内的最近 7 天。若用户未提时间或要求「全部/历史」，可不传 timeRange。\n");
-        sb.append("6. 用 query_metric_data 执行查询获取数据。\n\n");
+        sb.append("   「最近一周」指含今天在内的最近 7 天。自然日区间优先使用 yyyy-MM-dd；仅当用户明确要求时分截断（如「某日 10:00 到 12:00」）时才用 yyyy-MM-dd HH:mm:ss。\n");
+        sb.append("   若用户未提时间或要求「全部/历史」，可不传 timeRange。\n");
+        sb.append("6. 用 query_metric_data 执行查询获取数据。\n");
+        sb.append("   结果为空时必须核对返回的 sql 与 effectiveTimeRange 起止边界，警惕纯日期打到 DATETIME/TIMESTAMP 字段只命中零点的陷阱；未核对前禁止直接回答 0。\n\n");
         sb.append("硬性约束：\n");
         sb.append("- 所有指标编码、维度编码、字段名必须来自工具返回的真实元数据，严禁编造。\n");
         sb.append("- 只做只读查询，不得生成任何写操作。\n");
+        sb.append("- 结果为空时未核对 sql/effectiveTimeRange 前禁止直接回答 0。\n");
         sb.append("- 最终回答用简体中文，使用 Markdown 表格展示数据；数据以用户所问口径的主查询为准，不要输出 SQL。\n");
         return sb.toString();
     }

@@ -236,6 +236,41 @@ class DatayHarnessExecutorTest {
         assertThat(text(result)).contains("无权访问指定租户");
     }
 
+    @Test
+    void shouldMarkErrorPayloadAsMcpError() {
+        stubValidUserAndTenant("ROLE_USER");
+        when(toolRegistry.find("datasource_get")).thenReturn(
+            Optional.of(
+                DatayHarnessTool.read("datasource_get", "get", Map.of(), (args, context) -> Map.of("error", "数据源不存在"))
+            )
+        );
+
+        CallToolResult result = executor.invoke("datasource_get", context("mcp_7_x"), Map.of());
+
+        assertThat(result.isError()).isTrue();
+        assertThat(text(result)).contains("数据源不存在");
+    }
+
+    @Test
+    void shouldKeepNormalResultWithEmptyRowsAsSuccess() {
+        stubValidUserAndTenant("ROLE_USER");
+        when(toolRegistry.find("datasource_list")).thenReturn(
+            Optional.of(
+                DatayHarnessTool.read(
+                    "datasource_list",
+                    "list",
+                    Map.of(),
+                    (args, context) -> Map.of("rows", List.of(), "total", 0)
+                )
+            )
+        );
+
+        CallToolResult result = executor.invoke("datasource_list", context("mcp_7_x"), Map.of());
+
+        assertThat(result.isError()).isFalse();
+        assertThat(text(result)).contains("\"total\":0");
+    }
+
     private void stubValidUserAndTenant(String authority) {
         User user = new User();
         user.setId(7L);

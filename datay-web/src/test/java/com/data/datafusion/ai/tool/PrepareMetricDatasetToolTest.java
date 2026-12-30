@@ -207,6 +207,106 @@ class PrepareMetricDatasetToolTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void shouldNotReuseHalfDayDatasetForFullDayRequest() {
+        AnalysisDatasetService service = mock(AnalysisDatasetService.class);
+        when(service.validateDefinition(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        AnalysisDatasetDTO existing = new AnalysisDatasetDTO();
+        existing.setId("ds-half-day");
+        existing.setType(AnalysisDataset.TYPE_METRIC);
+        existing.setDefinition(
+            "{\"metricQuery\":{\"metricCodes\":[\"sales_amount\"],\"timeRange\":" +
+            "{\"start\":\"2026-12-29 00:00:00\",\"end\":\"2026-12-29 12:00:00\"}}}"
+        );
+        when(service.findAllSimple()).thenReturn(List.of(existing));
+        PrepareMetricDatasetTool tool = new PrepareMetricDatasetTool(service, new ObjectMapper());
+        AiToolContext context = new AiToolContext(null, null, "", null);
+
+        Map<String, Object> result = (Map<String, Object>) tool.execute(
+            Map.of(
+                "name",
+                "全天销售",
+                "metricQuery",
+                Map.of(
+                    "metricCodes",
+                    List.of("sales_amount"),
+                    "timeRange",
+                    Map.of("start", "2026-12-29", "end", "2026-12-29")
+                )
+            ),
+            context
+        );
+
+        assertThat(result).containsEntry("draft", true);
+    }
+
+    @Test
+    void shouldReusePureDateDatasetForSameDayRequest() {
+        AnalysisDatasetService service = mock(AnalysisDatasetService.class);
+        when(service.validateDefinition(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        AnalysisDatasetDTO existing = new AnalysisDatasetDTO();
+        existing.setId("ds-day");
+        existing.setType(AnalysisDataset.TYPE_METRIC);
+        existing.setDefinition(
+            "{\"metricQuery\":{\"metricCodes\":[\"sales_amount\"],\"timeRange\":" +
+            "{\"start\":\"2026-12-29\",\"end\":\"2026-12-29\"}}}"
+        );
+        when(service.findAllSimple()).thenReturn(List.of(existing));
+        PrepareMetricDatasetTool tool = new PrepareMetricDatasetTool(service, new ObjectMapper());
+
+        Object result = tool.execute(
+            Map.of(
+                "name",
+                "当日销售",
+                "metricQuery",
+                Map.of(
+                    "metricCodes",
+                    List.of("sales_amount"),
+                    "timeRange",
+                    Map.of("start", "2026-12-29", "end", "2026-12-29")
+                )
+            ),
+            new AiToolContext(null, null, "", null)
+        );
+
+        assertThat(result).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP).containsEntry("refId", "ds-day");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldNotReuseDatasetWithUnparseableTimeRange() {
+        AnalysisDatasetService service = mock(AnalysisDatasetService.class);
+        when(service.validateDefinition(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        AnalysisDatasetDTO existing = new AnalysisDatasetDTO();
+        existing.setId("ds-invalid");
+        existing.setType(AnalysisDataset.TYPE_METRIC);
+        existing.setDefinition(
+            "{\"metricQuery\":{\"metricCodes\":[\"sales_amount\"],\"timeRange\":" +
+            "{\"start\":\"not-a-date\",\"end\":\"2026-12-31\"}}}"
+        );
+        when(service.findAllSimple()).thenReturn(List.of(existing));
+        PrepareMetricDatasetTool tool = new PrepareMetricDatasetTool(service, new ObjectMapper());
+        AiToolContext context = new AiToolContext(null, null, "", null);
+
+        Map<String, Object> result = (Map<String, Object>) tool.execute(
+            Map.of(
+                "name",
+                "当日销售",
+                "metricQuery",
+                Map.of(
+                    "metricCodes",
+                    List.of("sales_amount"),
+                    "timeRange",
+                    Map.of("start", "2026-12-29", "end", "2026-12-29")
+                )
+            ),
+            context
+        );
+
+        assertThat(result).containsEntry("draft", true);
+    }
+
+    @Test
     void shouldRejectMissingMetricCodes() {
         PrepareMetricDatasetTool tool = new PrepareMetricDatasetTool(mock(AnalysisDatasetService.class), new ObjectMapper());
 

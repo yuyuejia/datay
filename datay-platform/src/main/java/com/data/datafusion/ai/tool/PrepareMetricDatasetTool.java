@@ -8,6 +8,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -342,13 +348,20 @@ public class PrepareMetricDatasetTool implements AiTool {
         return fields;
     }
 
+    private static final Pattern DASH_DATE_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
+    private static final Pattern COMPACT_DATE_PATTERN = Pattern.compile("^\\d{8}$");
+    private static final Pattern DATE_TIME_PATTERN = Pattern.compile(
+        "^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?$"
+    );
+    private static final DateTimeFormatter COMPACT_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd");
+
     private boolean timeRangeCovers(Map<String, Object> existing, Map<String, Object> requested) {
-        String existingStart = asString(existing.get("start"));
-        String existingEnd = asString(existing.get("end"));
-        String requestedStart = asString(requested.get("start"));
-        String requestedEnd = asString(requested.get("end"));
-        boolean existingEmpty = isBlank(existingStart) && isBlank(existingEnd);
-        boolean requestedEmpty = isBlank(requestedStart) && isBlank(requestedEnd);
+        String existingStartRaw = asString(existing.get("start"));
+        String existingEndRaw = asString(existing.get("end"));
+        String requestedStartRaw = asString(requested.get("start"));
+        String requestedEndRaw = asString(requested.get("end"));
+        boolean existingEmpty = isBlank(existingStartRaw) && isBlank(existingEndRaw);
+        boolean requestedEmpty = isBlank(requestedStartRaw) && isBlank(requestedEndRaw);
         if (requestedEmpty) {
             // 本次要求全量数据，只有同样未限制时间范围的数据集才能覆盖
             return existingEmpty;
@@ -356,10 +369,55 @@ public class PrepareMetricDatasetTool implements AiTool {
         if (existingEmpty) {
             return true;
         }
-        if (!isBlank(requestedStart) && (isBlank(existingStart) || existingStart.compareTo(requestedStart) > 0)) {
+        LocalDateTime existingStart = normalizeBoundary(existingStartRaw, false);
+        LocalDateTime existingEnd = normalizeBoundary(existingEndRaw, true);
+        LocalDateTime requestedStart = normalizeBoundary(requestedStartRaw, false);
+        LocalDateTime requestedEnd = normalizeBoundary(requestedEndRaw, true);
+        // 任一端点存在但无法解析时，保守地不复用数据集
+        if (
+            (isBlank(existingStartRaw) ? false : existingStart == null) ||
+            (isBlank(existingEndRaw) ? false : existingEnd == null) ||
+            (isBlank(requestedStartRaw) ? false : requestedStart == null) ||
+            (isBlank(requestedEndRaw) ? false : requestedEnd == null)
+        ) {
             return false;
         }
-        return isBlank(requestedEnd) || (!isBlank(existingEnd) && existingEnd.compareTo(requestedEnd) >= 0);
+        if (requestedStart != null && (existingStart == null || existingStart.isAfter(requestedStart))) {
+            return false;
+        }
+        return requestedEnd == null || (existingEnd != null && !existingEnd.isBefore(requestedEnd));
+    }
+
+    /**
+     * 归一化时间范围端点，便于跨精度比较。
+     * 纯日期 start 补 00:00:00.000000，纯日期 end 补 23:59:59.999999；无法解析返回 null。
+     */
+    static LocalDateTime normalizeBoundary(String value, boolean end) {
+        if (isBlank(value)) {
+            return null;
+        }
+        String raw = value.trim();
+        String normalized = raw.replace('T', ' ');
+        try {
+            if (COMPACT_DATE_PATTERN.matcher(raw).matches()) {
+                LocalDate date = LocalDate.parse(raw, COMPACT_DATE_FORMATTER);
+                return date.atTime(end ? java.time.LocalTime.of(23, 59, 59, 999_999_000) : java.time.LocalTime.MIN);
+            }
+            if (DASH_DATE_PATTERN.matcher(raw).matches()) {
+                LocalDate date = LocalDate.parse(raw, DateTimeFormatter.ISO_LOCAL_DATE);
+                return date.atTime(end ? java.time.LocalTime.of(23, 59, 59, 999_999_000) : java.time.LocalTime.MIN);
+            }
+            if (DATE_TIME_PATTERN.matcher(raw).matches()) {
+                String[] parts = normalized.split(" ", 2);
+                return LocalDateTime.of(
+                    LocalDate.parse(parts[0], DateTimeFormatter.ISO_LOCAL_DATE),
+                    java.time.LocalTime.parse(parts[1], DateTimeFormatter.ISO_LOCAL_TIME)
+                );
+            }
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
+        return null;
     }
 
     private static boolean isBlank(String value) {

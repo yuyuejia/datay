@@ -85,6 +85,61 @@ class MetricQueryDataToolTest {
     }
 
     @Test
+    void shouldExposeEffectiveTimeRangeAndZeroRowHint() throws Exception {
+        Map<String, Object> queryResult = new LinkedHashMap<>();
+        queryResult.put("columns", List.of("sales_amount"));
+        queryResult.put("rows", List.of());
+        queryResult.put("sql", "SELECT ... WHERE f.order_time BETWEEN ...");
+        queryResult.put(
+            "effectiveTimeRange",
+            Map.of(
+                "start",
+                "2026-12-29 00:00:00",
+                "end",
+                "2026-12-29 23:59:59.999999",
+                "timeField",
+                "order_time",
+                "fieldType",
+                "DATETIME"
+            )
+        );
+        when(metricQueryService.query(any(MetricQueryDTO.class))).thenReturn(queryResult);
+
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        arguments.put("metricCodes", List.of("sales_amount"));
+        arguments.put("timeRange", Map.of("start", "2026-12-29", "end", "2026-12-29"));
+        Object result = tool.execute(arguments, new AiToolContext(null, null, "当日销售", null));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> modelView = (Map<String, Object>) result;
+        assertThat(modelView).containsEntry("totalRows", 0);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> effective = (Map<String, Object>) modelView.get("effectiveTimeRange");
+        assertThat(effective)
+            .containsEntry("timeField", "order_time")
+            .containsEntry("end", "2026-12-29 23:59:59.999999");
+        assertThat(String.valueOf(modelView.get("hint")))
+            .contains("effectiveTimeRange")
+            .contains("零点");
+    }
+
+    @Test
+    void shouldDescribeDateFormatGuidanceInSchema() {
+        Map<String, Object> schema = tool.parametersSchema();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> properties = (Map<String, Object>) schema.get("properties");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> timeRange = (Map<String, Object>) properties.get("timeRange");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> timeProps = (Map<String, Object>) timeRange.get("properties");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> start = (Map<String, Object>) timeProps.get("start");
+        assertThat(String.valueOf(start.get("description")))
+            .contains("yyyy-MM-dd")
+            .contains("yyyy-MM-dd HH:mm:ss");
+    }
+
+    @Test
     void shouldReturnErrorWhenMetricCodesMissing() throws Exception {
         AiToolContext context = new AiToolContext(null, null, "查询", null);
         Object result = tool.execute(Map.of(), context);

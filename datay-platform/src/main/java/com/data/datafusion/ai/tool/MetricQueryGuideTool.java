@@ -58,8 +58,8 @@ public class MetricQueryGuideTool implements AiTool {
                 "4. 识别分组维度：用户想按什么分组（如「按品类/按地区」）映射为 dimensions；层级维度按某层级汇总时传 levelIndex。",
                 "5. 识别时间粒度：当用户要求「按月/按季/按年/按周/每天」的趋势或分布时，必须使用时间维度（isTimeDimension=true，通常为日期维度）的周期字段作为 dimensions，一次查询完成分组；不要把每个周期当作 timeRange 反复查询。例如按「每月」= dimensions 传 [{dimensionModelCode:\"dim_date\", dimensionFieldNames:[\"year\",\"month\"]}]。",
                 "6. 识别业务限定：把「北京」这类具体值映射到最合适的维度字段；优先用 retrieve_metric_context 的 members 候选，仍不确定时用 sample_dimension_values 抽样确认；同一字段多值优先用 IN（英文逗号分隔），单值用 EQ。",
-                "7. 识别时间范围：把「最近一周/上个月/近30天/今年/本季度」换算为 yyyy-MM-dd 的 start/end 作为 timeRange 限定整体区间；「最近一周」指含今天在内的最近 7 天；未提时间或要求「全部/历史」时可不传 timeRange。",
-                "8. query_metric_data：执行查询获取数据；若结果为空，结合元数据反思过滤值或口径后调整入参重试。"
+                "7. 识别时间范围：把「最近一周/上个月/近30天/今年/本季度」换算为 yyyy-MM-dd 的 start/end 作为 timeRange 限定整体区间；自然日区间优先使用 yyyy-MM-dd，仅当用户明确要求时分截断时才用 yyyy-MM-dd HH:mm:ss；「最近一周」指含今天在内的最近 7 天；未提时间或要求「全部/历史」时可不传 timeRange。",
+                "8. query_metric_data：执行查询获取数据；若结果为空，必须核对返回的 sql 与 effectiveTimeRange 起止边界，警惕纯日期打到 DATETIME/TIMESTAMP 字段只命中零点的陷阱，未核对前禁止直接回答 0，再结合元数据反思过滤值或口径后调整入参重试。"
             )
         );
         result.put(
@@ -67,7 +67,8 @@ public class MetricQueryGuideTool implements AiTool {
             List.of(
                 "所有指标编码、维度编码、字段名必须来自工具返回的真实元数据，严禁编造。",
                 "只做只读查询，不得生成任何写操作。",
-                "最终回答用简体中文，使用 Markdown 表格展示数据，不要输出 SQL。"
+                "最终回答用简体中文，使用 Markdown 表格展示数据，不要输出 SQL。",
+                "未核对 sql/effectiveTimeRange 的起止边界前，禁止将空结果直接回答为 0。"
             )
         );
         return result;

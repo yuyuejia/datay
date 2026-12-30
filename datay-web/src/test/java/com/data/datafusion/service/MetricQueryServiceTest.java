@@ -948,6 +948,166 @@ class MetricQueryServiceTest {
         assertThat(rows.get(0)).containsEntry("sales_amount", 100.0).containsEntry("ecommerce_sales_amount", 400.0);
     }
 
+    @Test
+    void shouldExpandPureDateBoundariesForDateTimeField() {
+        configureFactTimeField("order_time", "DATETIME");
+
+        MetricQueryDTO dto = timeRangeDto("2026-12-29", "2026-12-29");
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains(
+            "f.order_time BETWEEN '2026-12-29 00:00:00' AND '2026-12-29 23:59:59.999999'"
+        );
+    }
+
+    @Test
+    void shouldKeepExplicitTimeBoundaryForDateTimeField() {
+        configureFactTimeField("order_time", "TIMESTAMP");
+
+        MetricQueryDTO dto = timeRangeDto("2026-12-29 08:00:00", "2026-12-29 12:30:00");
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains(
+            "f.order_time BETWEEN '2026-12-29 08:00:00' AND '2026-12-29 12:30:00'"
+        );
+    }
+
+    @Test
+    void shouldKeepDateGranularityForDateField() {
+        configureFactTimeField("order_date", "DATE");
+
+        MetricQueryDTO dto = timeRangeDto("2026-12-29", "2026-12-29");
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("f.order_date BETWEEN '2026-12-29' AND '2026-12-29'");
+    }
+
+    @Test
+    void shouldRejectInvertedOrInvalidTimeRange() {
+        configureFactTimeField("order_time", "DATETIME");
+
+        assertThatThrownBy(() -> metricQueryService.buildSqlFor(timeRangeDto("2026-12-30", "2026-12-29")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("不能晚于");
+        assertThatThrownBy(() -> metricQueryService.buildSqlFor(timeRangeDto("2026/12/29", "2026-12-29")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("格式无效");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldReturnEffectiveTimeRangeInQueryResult() throws Exception {
+        configureFactTimeField("order_time", "DATETIME");
+        factModel.setDataSourceId("source-1");
+        DataSourceDTO dataSource = new DataSourceDTO();
+        dataSource.setId("source-1");
+        dataSource.setType("DUCKDB");
+        dataSource.setUrl("jdbc:duckdb:/tmp/effective-time.duckdb");
+        when(dataSourceService.findOne("source-1")).thenReturn(Optional.of(dataSource));
+        when(dataSourceQueryService.executeQuery(any(), any())).thenReturn(Map.of("columns", List.of(), "rows", List.of()));
+
+        Map<String, Object> result = metricQueryService.query(timeRangeDto("2026-12-29", "2026-12-29"));
+
+        Map<String, Object> effective = (Map<String, Object>) result.get("effectiveTimeRange");
+        assertThat(effective)
+            .containsEntry("start", "2026-12-29 00:00:00")
+            .containsEntry("end", "2026-12-29 23:59:59.999999")
+            .containsEntry("timeField", "order_time")
+            .containsEntry("fieldType", "DATETIME");
+    }
+
+    @Test
+    void shouldNormalizeBusinessFilterBetweenOnDateTimeField() {
+        configureFactTimeField("order_time", "DATETIME");
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+        dto.setFilterConfig(timeFactFilterConfig("order_time", "BETWEEN", "2026-12-29").replace(
+            "\"value\":\"2026-12-29\"",
+            "\"value\":\"2026-12-29\",\"valueEnd\":\"2026-12-29\""
+        ));
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains(
+            "f.order_time BETWEEN '2026-12-29 00:00:00' AND '2026-12-29 23:59:59.999999'"
+        );
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepSameNamedTimeFieldsFromDifferentFactTablesInMeta() {
+        DataModel firstFact = new DataModel();
+        firstFact.setId("3401");
+        firstFact.setName("订单事实");
+        firstFact.setSchemaName("main");
+        firstFact.setTableName("fact_order");
+        firstFact.setTimeFieldName("order_date");
+        DataModel secondFact = new DataModel();
+        secondFact.setId("3402");
+        secondFact.setName("支付事实");
+        secondFact.setSchemaName("main");
+        secondFact.setTableName("fact_payment");
+        secondFact.setTimeFieldName("order_date");
+
+        ModelField firstOrderDate = new ModelField();
+        firstOrderDate.setFieldName("order_date");
+        firstOrderDate.setFieldType("DATETIME");
+        ModelField secondOrderDate = new ModelField();
+        secondOrderDate.setFieldName("order_date");
+        secondOrderDate.setFieldType("TIMESTAMP");
+
+        Metric firstMetric = atomic("2810", "order_metric", "SUM(order_amount)");
+        firstMetric.setFactModelId("3401");
+        Metric secondMetric = atomic("2811", "payment_metric", "SUM(payment_amount)");
+        secondMetric.setFactModelId("3402");
+
+        when(dataModelRepository.findById("3401")).thenReturn(Optional.of(firstFact));
+        when(dataModelRepository.findById("3402")).thenReturn(Optional.of(secondFact));
+        when(modelFieldRepository.findByModelIdOrderBySortOrderAsc("3401")).thenReturn(List.of(firstOrderDate));
+        when(modelFieldRepository.findByModelIdOrderBySortOrderAsc("3402")).thenReturn(List.of(secondOrderDate));
+        when(metricRepository.findAll()).thenReturn(List.of(firstMetric, secondMetric));
+        when(metricRepository.findByCode("order_metric")).thenReturn(Optional.of(firstMetric));
+        when(metricRepository.findByCode("payment_metric")).thenReturn(Optional.of(secondMetric));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("order_metric", "payment_metric"));
+
+        Map<String, Object> meta = metricQueryService.queryMeta(dto);
+        List<Map<String, Object>> timeFields = (List<Map<String, Object>>) meta.get("timeFields");
+        assertThat(timeFields).hasSize(2);
+        assertThat(timeFields)
+            .anySatisfy(item ->
+                assertThat(item)
+                    .containsEntry("factTable", "main.fact_order")
+                    .containsEntry("fieldName", "order_date")
+                    .containsEntry("fieldType", "DATETIME")
+            )
+            .anySatisfy(item ->
+                assertThat(item)
+                    .containsEntry("factTable", "main.fact_payment")
+                    .containsEntry("fieldName", "order_date")
+                    .containsEntry("fieldType", "TIMESTAMP")
+            );
+    }
+
+    private void configureFactTimeField(String fieldName, String fieldType) {
+        factModel.setTimeFieldName(fieldName);
+        ModelField field = new ModelField();
+        field.setFieldName(fieldName);
+        field.setFieldType(fieldType);
+        when(modelFieldRepository.findByModelIdOrderBySortOrderAsc("3101")).thenReturn(List.of(field));
+    }
+
+    private static MetricQueryDTO timeRangeDto(String start, String end) {
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+        MetricQueryTimeRangeDTO timeRange = new MetricQueryTimeRangeDTO();
+        timeRange.setStart(start);
+        timeRange.setEnd(end);
+        dto.setTimeRange(timeRange);
+        return dto;
+    }
+
     private static int countOccurrences(String text, String token) {
         int count = 0;
         int index = text.indexOf(token);
