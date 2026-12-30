@@ -33,6 +33,8 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -63,6 +65,17 @@ public class MetricQueryService {
 
     private static final Pattern FORMULA_REF_PATTERN = Pattern.compile("\\$\\{([A-Za-z0-9_\\-]+)}");
     private static final Pattern NUMBER_PATTERN = Pattern.compile("^-?\\d+(\\.\\d+)?$");
+
+    /** 纯自然日：yyyy-MM-dd。 */
+    private static final Pattern PURE_DATE_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
+
+    /** 日期时间：yyyy-MM-dd HH:mm:ss，兼容 T 分隔与可选小数秒。 */
+    private static final Pattern TIMESTAMP_PATTERN = Pattern.compile(
+        "^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,9})?)?$"
+    );
+
+    /** 数值型日期键：yyyyMMdd。 */
+    private static final Pattern NUMERIC_DATE_PATTERN = Pattern.compile("^\\d{8}$");
 
     /** 事实表别名，避免与维度表字段重名。 */
     private static final String FACT_ALIAS = "f";
@@ -164,6 +177,7 @@ public class MetricQueryService {
         Map<String, Object> result = new LinkedHashMap<>(dataSourceQueryService.executeQuery(plan.dataSource(), effectiveSql));
         result.put("columnLabels", plan.columnLabels());
         result.put("sql", effectiveSql);
+        putEffectiveTimeRange(result, context);
         return result;
     }
 
@@ -211,6 +225,7 @@ public class MetricQueryService {
         Map<String, Object> result = new LinkedHashMap<>(dataSourceQueryService.executeQuery(dataSource, finalSql));
         result.put("columnLabels", columnLabels);
         result.put("sql", finalSql);
+        putEffectiveTimeRange(result, context);
         return result;
     }
 
@@ -757,6 +772,7 @@ public class MetricQueryService {
         context.dataScopes = roleDataScopeService.resolveEffectiveScopes();
 
         context.timeRange = dto.getTimeRange();
+        validateTimeRange(context);
         return context;
     }
 
@@ -1091,6 +1107,7 @@ public class MetricQueryService {
             result.put("columnLabels", plan.columnLabels());
             result.put("sql", finalSql);
             result.put("federated", true);
+            putEffectiveTimeRange(result, context);
             return result;
         }
     }
@@ -1480,8 +1497,10 @@ public class MetricQueryService {
                 List<String> inner = new ArrayList<>();
                 for (MetricFilterCondition condition : scope.getConditions()) {
                     // 层级维度按层级字段过滤时，自然包含该层级下的所有下级成员，无需额外展开
-                    String column = alias + "." + condition.getDimensionFieldName();
-                    String predicate = buildPredicate(condition, column);
+                    String fieldName = condition.getDimensionFieldName();
+                    String column = alias + "." + fieldName;
+                    String fieldType = dimensionFieldType(condition.getDimensionModelId(), fieldName);
+                    String predicate = buildPredicate(condition, column, fieldType);
                     if (predicate != null) {
                         inner.add("(" + predicate + ")");
                     }
@@ -1510,7 +1529,9 @@ public class MetricQueryService {
         }
         for (MetricFilterCondition condition : context.conditions) {
             String column;
+            String fieldType;
             if (isDimensionScoped(condition)) {
+                String dimensionFieldName = condition.getDimensionFieldName();
                 String alias = ensureDimensionJoin(
                     context,
                     resolveDimensionJoinField(dimensionJoin, condition.getDimensionModelId(), condition.getDimensionRole()),
@@ -1518,7 +1539,8 @@ public class MetricQueryService {
                     dimensionAlias,
                     joins
                 );
-                column = alias + "." + condition.getDimensionFieldName();
+                column = alias + "." + dimensionFieldName;
+                fieldType = dimensionFieldType(condition.getDimensionModelId(), dimensionFieldName);
             } else {
                 String factFieldName = condition.getFactFieldName();
                 if (factFieldName == null || !factFieldNames.contains(factFieldName)) {
@@ -1531,8 +1553,9 @@ public class MetricQueryService {
                     continue;
                 }
                 column = FACT_ALIAS + "." + factFieldName;
+                fieldType = factFieldType(context, factModel, factFieldName);
             }
-            String item = buildPredicate(condition, column);
+            String item = buildPredicate(condition, column, fieldType);
             if (item != null) {
                 if (predicate.length() == 0) {
                     predicate.append("(").append(item).append(")");
@@ -1552,23 +1575,24 @@ public class MetricQueryService {
         if (!hasStart && !hasEnd) {
             return "";
         }
-        // 时间过滤字段由事实表模型配置的「时间周期字段」决定；未配置时忽略时间过滤
+        // 时间过滤字段由事实表模型配置的「时间周期字段」决定；未配置时忽略时间过滤并显式告警。
         String timeField = factModel.getTimeFieldName();
         if (timeField == null || timeField.isBlank()) {
+            LOG.warn("事实表未配置时间周期字段，已忽略 timeRange：fact={}", physicalTableName(factModel));
             return "";
         }
-        ModelField timeFieldMeta = context.factFields
-            .getOrDefault(factModel.getId(), List.of())
-            .stream()
-            .filter(f -> timeField.equals(f.getFieldName()))
-            .findFirst()
-            .orElse(null);
+        ModelField timeFieldMeta = findField(context, factModel, timeField);
         if (timeFieldMeta == null) {
+            LOG.warn("事实表时间周期字段元数据缺失，已忽略 timeRange：fact={}, field={}", physicalTableName(factModel), timeField);
             return "";
         }
         String column = FACT_ALIAS + "." + timeField;
-        String start = normalizeTimeValue(timeRange.getStart(), timeFieldMeta.getFieldType());
-        String end = normalizeTimeValue(timeRange.getEnd(), timeFieldMeta.getFieldType());
+        String fieldType = timeFieldMeta.getFieldType();
+        String start = normalizeTimeStart(timeRange.getStart(), fieldType);
+        String end = normalizeTimeEnd(timeRange.getEnd(), fieldType);
+        if (hasStart && hasEnd && start.compareTo(end) > 0) {
+            throw new IllegalArgumentException("时间范围非法：起始时间不能晚于结束时间");
+        }
         if (hasStart && hasEnd) {
             return column + " BETWEEN " + quote(start) + " AND " + quote(end);
         }
@@ -2051,12 +2075,14 @@ public class MetricQueryService {
         List<String> parts = new ArrayList<>();
         for (MetricFilterCondition condition : config.getConditions()) {
             String column;
+            String fieldType;
             boolean dimensionScoped = isDimensionScoped(condition);
             if (dimensionScoped) {
                 String dimensionModelId = condition.getDimensionModelId();
                 if (dimensionModelId == null) {
                     throw new IllegalArgumentException("指标业务限定的维度条件缺少关联维度：" + metric.getCode());
                 }
+                String dimensionFieldName = condition.getDimensionFieldName();
                 String alias = ensureDimensionJoin(
                     context,
                     dimensionJoin == null ? null : dimensionJoin.get(dimensionModelId),
@@ -2064,14 +2090,16 @@ public class MetricQueryService {
                     dimensionAlias,
                     joins
                 );
-                column = alias + "." + condition.getDimensionFieldName();
+                column = alias + "." + dimensionFieldName;
+                fieldType = dimensionFieldType(dimensionModelId, dimensionFieldName);
             } else {
                 if (condition.getFactFieldName() == null || condition.getFactFieldName().isBlank()) {
                     throw new IllegalArgumentException("指标业务限定缺少事实表字段：" + metric.getCode());
                 }
                 column = FACT_ALIAS + "." + condition.getFactFieldName();
+                fieldType = factFieldType(context, factModel, condition.getFactFieldName());
             }
-            String predicate = buildPredicate(condition, column);
+            String predicate = buildPredicate(condition, column, fieldType);
             if (predicate == null) {
                 continue;
             }
@@ -2123,7 +2151,7 @@ public class MetricQueryService {
         return alias;
     }
 
-    private String buildPredicate(MetricFilterCondition condition, String column) {
+    private String buildPredicate(MetricFilterCondition condition, String column, String fieldType) {
         MetricFilterOperator operator = MetricFilterOperator.fromCode(condition.getOperator());
         if (operator == null) {
             throw new IllegalArgumentException("不支持的业务限定运算符：" + condition.getOperator());
@@ -2135,7 +2163,13 @@ public class MetricQueryService {
             if (condition.getValue() == null || condition.getValueEnd() == null) {
                 throw new IllegalArgumentException("BETWEEN 条件需要提供起止值");
             }
-            return column + " BETWEEN " + quote(condition.getValue()) + " AND " + quote(condition.getValueEnd());
+            String fieldName = column.substring(column.lastIndexOf('.') + 1);
+            String start = normalizeConditionValue(condition.getValue(), fieldType, fieldName);
+            String end = normalizeConditionEnd(condition.getValueEnd(), fieldType, fieldName);
+            if (start.compareTo(end) > 0) {
+                throw new IllegalArgumentException("BETWEEN 条件非法：起始值不能晚于结束值：" + fieldName);
+            }
+            return column + " BETWEEN " + quote(start) + " AND " + quote(end);
         }
         if (operator == MetricFilterOperator.IN || operator == MetricFilterOperator.NOT_IN) {
             String[] parts = condition.getValue() == null ? new String[0] : condition.getValue().split(",");
@@ -2165,23 +2199,236 @@ public class MetricQueryService {
     }
 
     /**
-     * 时间过滤取值归一化：数值型时间键（如 yyyyMMdd 的 order_date_sk）会将日期字符串转换为数值形式。
+     * 时间起始值归一化：DATETIME/TIMESTAMP 的纯日期按自然日起点展开，DATE 与数值型日期键保持日期粒度。
      */
-    private String normalizeTimeValue(String value, String fieldType) {
+    private String normalizeTimeStart(String value, String fieldType) {
         if (value == null || value.isBlank()) {
             return value;
         }
         String normalized = value.trim().replace('T', ' ');
-        String datePart = normalized.length() >= 10 ? normalized.substring(0, 10) : normalized;
-        String type = fieldType == null ? "" : fieldType.toUpperCase();
+        String type = fieldType == null ? "" : fieldType.trim().toUpperCase(Locale.ROOT);
+        String datePart = extractDatePart(normalized);
         if ("DATE".equals(type)) {
             return datePart;
         }
         if (isNumericFieldType(type)) {
             return datePart.replace("-", "");
         }
-        // DATETIME / TIMESTAMP 及其它：保留完整日期时间
+        if (NUMERIC_DATE_PATTERN.matcher(normalized).matches() && type.isEmpty()) {
+            // 字段元数据缺失时无法判断是数值日期键还是时间戳，保守保留原值。
+            return normalized;
+        }
+        if ((isPureDate(normalized) || NUMERIC_DATE_PATTERN.matcher(normalized).matches()) && shouldExpandPureDate(type)) {
+            return datePart + " 00:00:00";
+        }
         return normalized;
+    }
+
+    /**
+     * 时间结束值归一化：DATETIME/TIMESTAMP 的纯日期补齐到当日末尾，避免 BETWEEN 只命中零点。
+     */
+    private String normalizeTimeEnd(String value, String fieldType) {
+        if (value == null || value.isBlank()) {
+            return value;
+        }
+        String normalized = value.trim().replace('T', ' ');
+        String type = fieldType == null ? "" : fieldType.trim().toUpperCase(Locale.ROOT);
+        String datePart = extractDatePart(normalized);
+        if ("DATE".equals(type)) {
+            return datePart;
+        }
+        if (isNumericFieldType(type)) {
+            return datePart.replace("-", "");
+        }
+        if (NUMERIC_DATE_PATTERN.matcher(normalized).matches() && type.isEmpty()) {
+            // 字段元数据缺失时无法判断是数值日期键还是时间戳，保守保留原值。
+            return normalized;
+        }
+        if ((isPureDate(normalized) || NUMERIC_DATE_PATTERN.matcher(normalized).matches()) && shouldExpandPureDate(type)) {
+            return datePart + " 23:59:59.999999";
+        }
+        return normalized;
+    }
+
+    private String normalizeConditionValue(String value, String fieldType, String fieldName) {
+        if (!isTemporalField(fieldType, fieldName)) {
+            return value;
+        }
+        return normalizeTimeStart(value, fieldType);
+    }
+
+    private String normalizeConditionEnd(String value, String fieldType, String fieldName) {
+        if (!isTemporalField(fieldType, fieldName)) {
+            return value;
+        }
+        return normalizeTimeEnd(value, fieldType);
+    }
+
+    private void validateTimeRange(QueryContext context) {
+        MetricQueryTimeRangeDTO range = context.timeRange;
+        if (range == null) {
+            return;
+        }
+        boolean hasStart = range.getStart() != null && !range.getStart().isBlank();
+        boolean hasEnd = range.getEnd() != null && !range.getEnd().isBlank();
+        if (!hasStart && !hasEnd) {
+            return;
+        }
+        boolean validated = false;
+        for (DataModel factModel : context.factModels) {
+            ModelField timeFieldMeta = findTimeFieldMeta(context, factModel);
+            String fieldType = timeFieldMeta == null ? null : timeFieldMeta.getFieldType();
+            validateTimeEndpoint(range.getStart(), "start", fieldType);
+            validateTimeEndpoint(range.getEnd(), "end", fieldType);
+            if (hasStart && hasEnd && timeFieldMeta != null) {
+                String start = normalizeTimeStart(range.getStart(), fieldType);
+                String end = normalizeTimeEnd(range.getEnd(), fieldType);
+                if (start.compareTo(end) > 0) {
+                    throw new IllegalArgumentException("时间范围非法：起始时间不能晚于结束时间");
+                }
+            }
+            validated = true;
+        }
+        if (!validated) {
+            validateTimeEndpoint(range.getStart(), "start", null);
+            validateTimeEndpoint(range.getEnd(), "end", null);
+        }
+    }
+
+    private void validateTimeEndpoint(String value, String endpoint, String fieldType) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        String normalized = value.trim().replace('T', ' ');
+        try {
+            if (PURE_DATE_PATTERN.matcher(normalized).matches()) {
+                LocalDate.parse(normalized);
+                return;
+            }
+            if (TIMESTAMP_PATTERN.matcher(normalized).matches()) {
+                LocalDate.parse(normalized.substring(0, 10));
+                return;
+            }
+            if (NUMERIC_DATE_PATTERN.matcher(normalized).matches()) {
+                LocalDate.parse(normalized.substring(0, 4) + "-" + normalized.substring(4, 6) + "-" + normalized.substring(6, 8));
+                return;
+            }
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("时间范围" + endpoint + "不是合法日期：" + value);
+        }
+        boolean numericType = isNumericFieldType(fieldType);
+        if (numericType && normalized.matches("\\d+")) {
+            return;
+        }
+        throw new IllegalArgumentException(
+            "时间范围" + endpoint + "格式错误：" + value + "，支持 yyyy-MM-dd 或 yyyy-MM-dd HH:mm:ss"
+        );
+    }
+
+    private Map<String, Object> effectiveTimeRange(QueryContext context) {
+        MetricQueryTimeRangeDTO range = context.timeRange;
+        if (range == null || isBlank(range.getStart()) && isBlank(range.getEnd())) {
+            return null;
+        }
+        for (DataModel factModel : context.factModels) {
+            ModelField timeFieldMeta = findTimeFieldMeta(context, factModel);
+            if (timeFieldMeta == null) {
+                continue;
+            }
+            String fieldType = timeFieldMeta.getFieldType();
+            Map<String, Object> effective = new LinkedHashMap<>();
+            if (!isBlank(range.getStart())) {
+                effective.put("start", normalizeTimeStart(range.getStart(), fieldType));
+            }
+            if (!isBlank(range.getEnd())) {
+                effective.put("end", normalizeTimeEnd(range.getEnd(), fieldType));
+            }
+            effective.put("timeField", factModel.getTimeFieldName());
+            effective.put("fieldType", fieldType);
+            return effective;
+        }
+        return null;
+    }
+
+    private void putEffectiveTimeRange(Map<String, Object> result, QueryContext context) {
+        Map<String, Object> effective = effectiveTimeRange(context);
+        if (effective != null) {
+            result.put("effectiveTimeRange", effective);
+        }
+    }
+
+    private ModelField findTimeFieldMeta(QueryContext context, DataModel factModel) {
+        String timeField = factModel.getTimeFieldName();
+        if (timeField == null || timeField.isBlank()) {
+            return null;
+        }
+        return findField(context, factModel, timeField);
+    }
+
+    private ModelField findField(QueryContext context, DataModel factModel, String fieldName) {
+        return context.factFields
+            .getOrDefault(factModel.getId(), List.of())
+            .stream()
+            .filter(f -> fieldName.equals(f.getFieldName()))
+            .findFirst()
+            .orElse(null);
+    }
+
+    private String factFieldType(QueryContext context, DataModel factModel, String fieldName) {
+        ModelField field = findField(context, factModel, fieldName);
+        return field == null ? null : field.getFieldType();
+    }
+
+    private String dimensionFieldType(String dimensionModelId, String fieldName) {
+        if (dimensionModelId == null || dimensionModelId.isBlank() || fieldName == null || fieldName.isBlank()) {
+            return null;
+        }
+        List<ModelField> fields = modelFieldRepository.findByModelIdOrderBySortOrderAsc(dimensionModelId);
+        if (fields == null) {
+            return null;
+        }
+        for (ModelField field : fields) {
+            if (field != null && fieldName.equals(field.getFieldName())) {
+                return field.getFieldType();
+            }
+        }
+        return null;
+    }
+
+    private boolean isTemporalField(String fieldType, String fieldName) {
+        String type = fieldType == null ? "" : fieldType.trim().toUpperCase(Locale.ROOT);
+        if (
+            "DATE".equals(type) ||
+            "DATETIME".equals(type) ||
+            "TIMESTAMP".equals(type) ||
+            "TIME".equals(type) ||
+            type.contains("TIMESTAMP") ||
+            type.contains("DATETIME")
+        ) {
+            return true;
+        }
+        String name = fieldName == null ? "" : fieldName.toLowerCase(Locale.ROOT);
+        return name.contains("date") || name.contains("time") || name.contains("day") || name.endsWith("_at");
+    }
+
+    private boolean shouldExpandPureDate(String fieldType) {
+        String type = fieldType == null ? "" : fieldType.trim().toUpperCase(Locale.ROOT);
+        return type.isEmpty() || (!"DATE".equals(type) && !isNumericFieldType(type));
+    }
+
+    private boolean isPureDate(String value) {
+        return PURE_DATE_PATTERN.matcher(value).matches();
+    }
+
+    private String extractDatePart(String value) {
+        if (NUMERIC_DATE_PATTERN.matcher(value).matches()) {
+            return value.substring(0, 4) + "-" + value.substring(4, 6) + "-" + value.substring(6, 8);
+        }
+        return value.length() >= 10 ? value.substring(0, 10) : value;
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     private boolean isNumericFieldType(String fieldType) {

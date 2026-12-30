@@ -58,8 +58,8 @@ public class MetricQueryGuideTool implements AiTool {
                 "4. 识别分组维度：用户想按什么分组（如「按品类/按地区」）映射为 dimensions；层级维度按某层级汇总时传 levelIndex。",
                 "5. 识别时间粒度：当用户要求「按月/按季/按年/按周/每天」的趋势或分布时，必须使用时间维度（isTimeDimension=true，通常为日期维度）的周期字段作为 dimensions，一次查询完成分组；不要把每个周期当作 timeRange 反复查询。例如按「每月」= dimensions 传 [{dimensionModelCode:\"dim_date\", dimensionFieldNames:[\"year\",\"month\"]}]。",
                 "6. 识别业务限定：把「北京」这类具体值映射到最合适的维度字段；优先用 retrieve_metric_context 的 members 候选，仍不确定时用 sample_dimension_values 抽样确认；同一字段多值优先用 IN（英文逗号分隔），单值用 EQ。",
-                "7. 识别时间范围：把「最近一周/上个月/近30天/今年/本季度」换算为 yyyy-MM-dd 的 start/end 作为 timeRange 限定整体区间；「最近一周」指含今天在内的最近 7 天；未提时间或要求「全部/历史」时可不传 timeRange。",
-                "8. query_metric_data：执行查询获取数据；若结果为空，结合元数据反思过滤值或口径后调整入参重试。"
+                "7. 识别时间范围：无时分限定时优先用 yyyy-MM-dd 的 start/end 表示自然日区间；「最近一周/上个月/近30天/今年/本季度」按自然日换算，「最近一周」指含今天在内的最近 7 天；仅当问法含「X 点之前/截至 X 点/最近 2 小时」等时分截断时，再细化为 yyyy-MM-dd HH:mm:ss；未提时间或要求「全部/历史」时可不传 timeRange。",
+                "8. query_metric_data：执行查询获取数据；若结果为空，先核对返回的 sql/effectiveTimeRange 中的时间边界与字段类型，再调整入参重试，禁止未经核实直接回答 0 或回退到无关日期。"
             )
         );
         result.put(

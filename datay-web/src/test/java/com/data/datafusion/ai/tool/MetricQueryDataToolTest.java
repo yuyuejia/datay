@@ -37,6 +37,10 @@ class MetricQueryDataToolTest {
         queryResult.put("rows", List.of(Map.of("city", "北京", "sales_amount", 1000)));
         queryResult.put("affectedRows", 1);
         queryResult.put("sql", "SELECT ...");
+        queryResult.put(
+            "effectiveTimeRange",
+            Map.of("start", "2024-01-01 00:00:00", "end", "2024-01-07 23:59:59.999999")
+        );
         when(metricQueryService.query(any(MetricQueryDTO.class))).thenReturn(queryResult);
 
         Map<String, Object> arguments = new LinkedHashMap<>();
@@ -82,6 +86,26 @@ class MetricQueryDataToolTest {
         Map<String, Object> modelView = (Map<String, Object>) result;
         assertThat(modelView).containsEntry("totalRows", 1);
         assertThat(modelView).containsEntry("sql", "SELECT ...");
+        assertThat(modelView).containsKey("effectiveTimeRange");
+    }
+
+    @Test
+    void shouldReturnTimeBoundaryHintWhenEmpty() throws Exception {
+        Map<String, Object> queryResult = new LinkedHashMap<>();
+        queryResult.put("columns", List.of("order_count"));
+        queryResult.put("rows", List.of());
+        queryResult.put("sql", "SELECT ...");
+        when(metricQueryService.query(any(MetricQueryDTO.class))).thenReturn(queryResult);
+
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        arguments.put("metricCodes", List.of("order_count"));
+        arguments.put("timeRange", Map.of("start", "2026-12-29", "end", "2026-12-29"));
+
+        Object result = tool.execute(arguments, new AiToolContext(null, null, "今天的订单数", null));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> modelView = (Map<String, Object>) result;
+        assertThat(modelView.get("hint")).asString().contains("effectiveTimeRange").contains("DATETIME/TIMESTAMP");
     }
 
     @Test

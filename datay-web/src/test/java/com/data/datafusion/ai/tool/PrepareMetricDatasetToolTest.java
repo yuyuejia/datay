@@ -185,6 +185,40 @@ class PrepareMetricDatasetToolTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void shouldNotReusePartialDayDatasetForFullDayRequest() {
+        AnalysisDatasetService service = mock(AnalysisDatasetService.class);
+        when(service.validateDefinition(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        AnalysisDatasetDTO existing = new AnalysisDatasetDTO();
+        existing.setId("ds-partial-day");
+        existing.setType(AnalysisDataset.TYPE_METRIC);
+        existing.setDefinition(
+            "{\"metricQuery\":{\"metricCodes\":[\"sales_amount\"],\"timeRange\":{\"start\":\"2026-12-29 00:00:00\",\"end\":\"2026-12-29 17:30:00\"}}}"
+        );
+        when(service.findAllSimple()).thenReturn(List.of(existing));
+        PrepareMetricDatasetTool tool = new PrepareMetricDatasetTool(service, new ObjectMapper());
+
+        Object result = tool.execute(
+            Map.of(
+                "name",
+                "全天销售",
+                "metricQuery",
+                Map.of(
+                    "metricCodes",
+                    List.of("sales_amount"),
+                    "timeRange",
+                    Map.of("start", "2026-12-29", "end", "2026-12-29")
+                )
+            ),
+            new AiToolContext(null, null, "", null)
+        );
+
+        Map<String, Object> view = (Map<String, Object>) result;
+        assertThat(view).containsEntry("draft", true);
+        assertThat(view.get("refId")).asString().startsWith(PrepareMetricDatasetTool.DRAFT_PREFIX);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void shouldCreateDraftWhenNoEquivalentDatasetExists() {
         AnalysisDatasetService service = mock(AnalysisDatasetService.class);
         when(service.validateDefinition(any())).thenAnswer(invocation -> invocation.getArgument(0));

@@ -59,10 +59,11 @@ public class MetricQueryDataTool implements AiTool {
             dimensions 每项：{dimensionModelCode, dimensionFieldNames[], levelIndex}；levelIndex 用于层级维度按某层级汇总。
             conditions 每项：{dimensionModelCode, dimensionFieldName, operator, value, valueEnd, logic}，
               operator 取值 EQ/NE/GT/GE/LT/LE/IN/NOT_IN/LIKE/IS_NULL/IS_NOT_NULL/BETWEEN，IN 时 value 用英文逗号分隔多个值，logic 默认 AND。
-            timeRange 为 {start, end}，使用 yyyy-MM-dd 具体日期；查询执行后会返回 columns 与 rows 供你展示。
+            timeRange 为 {start, end}；无时分限定时默认使用 yyyy-MM-dd 表示自然日，需要更细的时间截断时使用 yyyy-MM-dd HH:mm:ss。
+            BETWEEN 为闭区间，纯日期 end 由服务端补齐至当日末尾；查询执行后会返回 columns 与 rows 供你展示。
             重要：按月/季/年/周的趋势或分布，应使用时间维度（isTimeDimension=true）的周期字段（如 dim_date 的 year、month）作为分组维度放入 dimensions，
             由一次查询完成分组；不要用 timeRange 逐个月份反复查询。timeRange 仅用于限定整体统计区间。
-            若结果为空，可结合查询元数据反思过滤值或口径后调整入参重试。
+            若结果为空，先核对返回的 sql 与 effectiveTimeRange 中的时间边界和字段类型，再调整入参重试，禁止未经核实直接回答 0。
             """;
     }
 
@@ -93,8 +94,19 @@ public class MetricQueryDataTool implements AiTool {
         Map<String, Object> timeRange = new LinkedHashMap<>();
         timeRange.put("type", "object");
         Map<String, Object> timeProps = new LinkedHashMap<>();
-        timeProps.put("start", Map.of("type", "string", "description", "起始日期，yyyy-MM-dd"));
-        timeProps.put("end", Map.of("type", "string", "description", "结束日期，yyyy-MM-dd"));
+        timeProps.put(
+            "start",
+            Map.of("type", "string", "description", "起始时间；自然日用 yyyy-MM-dd，细分截断用 yyyy-MM-dd HH:mm:ss")
+        );
+        timeProps.put(
+            "end",
+            Map.of(
+                "type",
+                "string",
+                "description",
+                "结束时间；自然日用 yyyy-MM-dd（服务端补齐至当日末尾），细分截断用 yyyy-MM-dd HH:mm:ss"
+            )
+        );
         timeRange.put("properties", timeProps);
         props.put("timeRange", timeRange);
 
@@ -175,9 +187,16 @@ public class MetricQueryDataTool implements AiTool {
             result.put("truncated", true);
         }
         result.put("sql", queryResult.get("sql"));
+        if (queryResult.containsKey("effectiveTimeRange")) {
+            result.put("effectiveTimeRange", queryResult.get("effectiveTimeRange"));
+        }
         result.put("parsed", parsedRequest(dto));
         if (rows.isEmpty()) {
-            result.put("hint", "查询结果为空，请核对业务限定取值或时间范围是否正确");
+            result.put(
+                "hint",
+                "查询结果为空，请核对业务限定取值与 sql/effectiveTimeRange 中的时间边界；" +
+                "若时间字段为 DATETIME/TIMESTAMP，可检查纯日期 end 是否只覆盖当日零点，并改用次日 end 或带时分秒的区间探测"
+            );
         }
         return result;
     }

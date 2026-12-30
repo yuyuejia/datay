@@ -356,10 +356,61 @@ public class PrepareMetricDatasetTool implements AiTool {
         if (existingEmpty) {
             return true;
         }
-        if (!isBlank(requestedStart) && (isBlank(existingStart) || existingStart.compareTo(requestedStart) > 0)) {
+        String normalizedExistingStart = normalizeBoundary(existingStart, true);
+        String normalizedExistingEnd = normalizeBoundary(existingEnd, false);
+        String normalizedRequestedStart = normalizeBoundary(requestedStart, true);
+        String normalizedRequestedEnd = normalizeBoundary(requestedEnd, false);
+        if (
+            (!isBlank(existingStart) && normalizedExistingStart == null) ||
+            (!isBlank(existingEnd) && normalizedExistingEnd == null) ||
+            (!isBlank(requestedStart) && normalizedRequestedStart == null) ||
+            (!isBlank(requestedEnd) && normalizedRequestedEnd == null)
+        ) {
+            // 无法可靠比较时间精度时保守不复用，避免半天数据集回答全天问题。
             return false;
         }
-        return isBlank(requestedEnd) || (!isBlank(existingEnd) && existingEnd.compareTo(requestedEnd) >= 0);
+        if (!isBlank(requestedStart) && (isBlank(existingStart) || normalizedExistingStart.compareTo(normalizedRequestedStart) > 0)) {
+            return false;
+        }
+        return (
+            isBlank(requestedEnd) ||
+            (!isBlank(existingEnd) && normalizedExistingEnd.compareTo(normalizedRequestedEnd) >= 0)
+        );
+    }
+
+    /**
+     * 把时间端点归一化到可比较粒度：纯日期 start 取当日起点，end 取当日末尾。
+     * 无法识别的格式返回 null，由调用方保守判定为不覆盖。
+     */
+    private String normalizeBoundary(String value, boolean start) {
+        if (isBlank(value)) {
+            return null;
+        }
+        String normalized = value.trim().replace('T', ' ');
+        if (normalized.matches("\\d{8}")) {
+            normalized = normalized.substring(0, 4) + "-" + normalized.substring(4, 6) + "-" + normalized.substring(6, 8);
+        }
+        if (normalized.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return normalized + (start ? " 00:00:00" : " 23:59:59.999999");
+        }
+        if (normalized.matches("\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,9})?)?")) {
+            if (normalized.length() == 16) {
+                normalized = normalized + ":00";
+            }
+            String date = normalized.substring(0, 10);
+            String time = normalized.substring(11);
+            int fractionIndex = time.indexOf('.');
+            String fraction = fractionIndex >= 0 ? time.substring(fractionIndex + 1) : "";
+            String core = fractionIndex >= 0 ? time.substring(0, fractionIndex) : time;
+            if (core.length() == 5) {
+                core = core + ":00";
+            }
+            if (fraction.length() < 6) {
+                fraction = fraction + "0".repeat(6 - fraction.length());
+            }
+            return date + " " + core + "." + fraction;
+        }
+        return null;
     }
 
     private static boolean isBlank(String value) {

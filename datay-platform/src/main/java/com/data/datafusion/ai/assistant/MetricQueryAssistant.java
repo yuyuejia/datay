@@ -101,8 +101,10 @@ public class MetricQueryAssistant implements AiAssistant {
         sb.append("   优先使用 retrieve_metric_context 返回的 members 候选确定所属维度与字段；\n");
         sb.append("   若仍不确定该值属于哪个字段（城市/省份/大区），用 sample_dimension_values 抽样确认；\n");
         sb.append("   同一字段的多个取值优先用 IN（英文逗号分隔），单值用 EQ。\n");
-        sb.append("5. 识别整体时间范围：把「最近一周/上个月/近30天/今年/本季度」等换算为 yyyy-MM-dd 的 start/end，作为 timeRange 限定整体区间；\n");
-        sb.append("   「最近一周」指含今天在内的最近 7 天。若用户未提时间或要求「全部/历史」，可不传 timeRange。\n");
+        sb.append("5. 识别整体时间范围：无时分限定时优先用 yyyy-MM-dd 的 start/end 表示自然日区间；\n");
+        sb.append("   「最近一周/上个月/近30天/今年/本季度」等按自然日换算，「最近一周」指含今天在内的最近 7 天；\n");
+        sb.append("   仅当问法含「X 点之前/截至 X 点/最近 2 小时」等时分截断时，再细化为 yyyy-MM-dd HH:mm:ss。\n");
+        sb.append("   若用户未提时间或要求「全部/历史」，可不传 timeRange。查询结果为空时先核对 sql/effectiveTimeRange 的时间边界，禁止未经核实直接回答 0。\n");
         sb.append("6. 用 query_metric_data 执行查询获取数据。\n\n");
         sb.append("硬性约束：\n");
         sb.append("- 所有指标编码、维度编码、字段名必须来自工具返回的真实元数据，严禁编造。\n");

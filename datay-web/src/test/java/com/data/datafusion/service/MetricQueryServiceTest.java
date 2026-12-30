@@ -275,6 +275,115 @@ class MetricQueryServiceTest {
     }
 
     @Test
+    void shouldExpandPureDateRangeForDatetimeField() {
+        DataModel datetimeFact = new DataModel();
+        datetimeFact.setId("3101");
+        datetimeFact.setModelType("DWD");
+        datetimeFact.setSchemaName("main");
+        datetimeFact.setTableName("fact_sales_order_item");
+        datetimeFact.setTimeFieldName("created_at");
+        when(dataModelRepository.findById("3101")).thenReturn(Optional.of(datetimeFact));
+
+        ModelField createdAt = new ModelField();
+        createdAt.setFieldName("created_at");
+        createdAt.setFieldType("DATETIME");
+        when(modelFieldRepository.findByModelIdOrderBySortOrderAsc("3101")).thenReturn(List.of(createdAt));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+        MetricQueryTimeRangeDTO timeRange = new MetricQueryTimeRangeDTO();
+        timeRange.setStart("2026-12-29");
+        timeRange.setEnd("2026-12-29");
+        dto.setTimeRange(timeRange);
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains(
+            "f.created_at BETWEEN '2026-12-29 00:00:00' AND '2026-12-29 23:59:59.999999'"
+        );
+    }
+
+    @Test
+    void shouldExpandOnlyEndRangeForDatetimeField() {
+        DataModel datetimeFact = new DataModel();
+        datetimeFact.setId("3101");
+        datetimeFact.setModelType("DWD");
+        datetimeFact.setSchemaName("main");
+        datetimeFact.setTableName("fact_sales_order_item");
+        datetimeFact.setTimeFieldName("created_at");
+        when(dataModelRepository.findById("3101")).thenReturn(Optional.of(datetimeFact));
+
+        ModelField createdAt = new ModelField();
+        createdAt.setFieldName("created_at");
+        createdAt.setFieldType("TIMESTAMP");
+        when(modelFieldRepository.findByModelIdOrderBySortOrderAsc("3101")).thenReturn(List.of(createdAt));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+        MetricQueryTimeRangeDTO timeRange = new MetricQueryTimeRangeDTO();
+        timeRange.setEnd("2026-12-29");
+        dto.setTimeRange(timeRange);
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains("f.created_at <= '2026-12-29 23:59:59.999999'");
+    }
+
+    @Test
+    void shouldKeepExplicitTimestampEndForDatetimeField() {
+        DataModel datetimeFact = new DataModel();
+        datetimeFact.setId("3101");
+        datetimeFact.setModelType("DWD");
+        datetimeFact.setSchemaName("main");
+        datetimeFact.setTableName("fact_sales_order_item");
+        datetimeFact.setTimeFieldName("created_at");
+        when(dataModelRepository.findById("3101")).thenReturn(Optional.of(datetimeFact));
+
+        ModelField createdAt = new ModelField();
+        createdAt.setFieldName("created_at");
+        createdAt.setFieldType("DATETIME");
+        when(modelFieldRepository.findByModelIdOrderBySortOrderAsc("3101")).thenReturn(List.of(createdAt));
+
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+        MetricQueryTimeRangeDTO timeRange = new MetricQueryTimeRangeDTO();
+        timeRange.setStart("2026-12-29");
+        timeRange.setEnd("2026-12-29 17:30:00");
+        dto.setTimeRange(timeRange);
+
+        String sql = metricQueryService.buildSqlFor(dto);
+        assertThat(sql).contains(
+            "f.created_at BETWEEN '2026-12-29 00:00:00' AND '2026-12-29 17:30:00'"
+        );
+    }
+
+    @Test
+    void shouldRejectInvertedTimeRange() {
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+        MetricQueryTimeRangeDTO timeRange = new MetricQueryTimeRangeDTO();
+        timeRange.setStart("2024-12-31");
+        timeRange.setEnd("2024-01-01");
+        dto.setTimeRange(timeRange);
+
+        assertThatThrownBy(() -> metricQueryService.buildSqlFor(dto))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("起始时间不能晚于结束时间");
+    }
+
+    @Test
+    void shouldRejectMalformedTimeRange() {
+        MetricQueryDTO dto = new MetricQueryDTO();
+        dto.setMetricCodes(List.of("sales_amount"));
+        MetricQueryTimeRangeDTO timeRange = new MetricQueryTimeRangeDTO();
+        timeRange.setStart("not-a-date");
+        timeRange.setEnd("2024-01-01");
+        dto.setTimeRange(timeRange);
+
+        assertThatThrownBy(() -> metricQueryService.buildSqlFor(dto))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("时间范围start格式错误");
+    }
+
+    @Test
     void shouldBuildMultiFactSqlWithCommonDimensions() {
         DataModel orderFact = new DataModel();
         orderFact.setId("3100");
