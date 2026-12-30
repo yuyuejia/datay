@@ -33,11 +33,20 @@ import java.util.jar.JarFile;
  */
 public class JavaScriptEngine {
 
+    // 缓存随应用类加载器释放，执行路径以外的显式编译和校验不使用缓存。
+    private static final ScriptBytecodeCache SHARED_CACHE = new ScriptBytecodeCache(128, 8L * 1024 * 1024);
+
+    private final ScriptBytecodeCache bytecodeCache;
     private final ClassLoader parentClassLoader;
 
     private volatile ScriptBinding scriptBinding;
 
     public JavaScriptEngine() {
+        this(SHARED_CACHE);
+    }
+
+    JavaScriptEngine(ScriptBytecodeCache bytecodeCache) {
+        this.bytecodeCache = bytecodeCache;
         // 使用FlowFile的类加载器作为父类加载器，确保类可见性
         this.parentClassLoader = FlowFile.class.getClassLoader();
     }
@@ -72,8 +81,15 @@ public class JavaScriptEngine {
         }
 
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-        MemoryFileManager fileManager = new MemoryFileManager(compiler.getStandardFileManager(diagnostics, null, null), parentClassLoader);
+        try (MemoryFileManager fileManager = new MemoryFileManager(
+                compiler.getStandardFileManager(diagnostics, null, null), parentClassLoader)) {
+            return compile(compiler, fileManager, diagnostics, className, javaCode);
+        }
+    }
 
+    private Map<String, byte[]> compile(JavaCompiler compiler, MemoryFileManager fileManager,
+                                        DiagnosticCollector<JavaFileObject> diagnostics,
+                                        String className, String javaCode) throws CompilationException {
         // 创建源代码对象
         JavaFileObject sourceFile = new MemoryJavaFileObject(className, javaCode);
 
@@ -134,9 +150,10 @@ public class JavaScriptEngine {
         synchronized (this) {
             binding = scriptBinding;
             if (binding == null) {
-                Map<String, byte[]> classBytes = compileScriptClasses(className, javaCode);
-                ScriptClassLoader classLoader = new ScriptClassLoader(parentClassLoader);
-                Class<?> scriptClass = classLoader.loadClass(className, classBytes);
+                Map<String, byte[]> classBytes = bytecodeCache.getOrCompile(className, javaCode,
+                        () -> compileScriptClasses(className, javaCode));
+                ScriptClassLoader classLoader = new ScriptClassLoader(parentClassLoader, classBytes);
+                Class<?> scriptClass = classLoader.loadClass(className);
                 Object instance = scriptClass.getDeclaredConstructor().newInstance();
                 Method method = scriptClass.getMethod("process", FlowFile.class, Map.class);
 
@@ -437,14 +454,9 @@ public class JavaScriptEngine {
 
         private final Map<String, byte[]> classBytes;
 
-        public ScriptClassLoader(ClassLoader parent) {
+        ScriptClassLoader(ClassLoader parent, Map<String, byte[]> classBytes) {
             super(parent);
-            this.classBytes = new HashMap<>();
-        }
-
-        public Class<?> loadClass(String name, Map<String, byte[]> bytes) throws ClassNotFoundException {
-            classBytes.putAll(bytes);
-            return loadClass(name);
+            this.classBytes = classBytes;
         }
 
         @Override
