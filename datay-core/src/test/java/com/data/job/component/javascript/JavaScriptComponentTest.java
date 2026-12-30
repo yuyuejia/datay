@@ -147,7 +147,7 @@ public class JavaScriptComponentTest {
     @Timeout(60)
     public void testConcurrentFirstExecutionCompilesOnceAndRunsInParallel() throws Exception {
         AtomicInteger compilations = new AtomicInteger();
-        JavaScriptEngine engine = new JavaScriptEngine() {
+        JavaScriptEngine engine = new JavaScriptEngine(new ScriptBytecodeCache(1, 65536)) {
             @Override
             public Map<String, byte[]> compileScriptClasses(String className, String javaCode) throws Exception {
                 compilations.incrementAndGet();
@@ -200,6 +200,78 @@ public class JavaScriptComponentTest {
         } finally {
             workers.shutdownNow();
         }
+    }
+
+    @Test
+    @Timeout(60)
+    public void testConcurrentEnginesReuseBytecodeButIsolateScriptState() throws Exception {
+        ScriptBytecodeCache cache = new ScriptBytecodeCache(1, 65536);
+        AtomicInteger compilations = new AtomicInteger();
+        class Engine extends JavaScriptEngine {
+            Engine() {
+                super(cache);
+            }
+
+            @Override
+            public Map<String, byte[]> compileScriptClasses(String name, String source) throws Exception {
+                compilations.incrementAndGet();
+                return super.compileScriptClasses(name, source);
+            }
+        }
+        String source = """
+            import com.data.job.FlowFile;
+            import java.util.Map;
+            public class UserScript {
+                private static int shared;
+                private int local;
+                static class Helper { static String value() { return "old"; } }
+                public FlowFile process(FlowFile f, Map<String, Object> ctx) {
+                    f.setAttribute("state", (++shared) + "/" + (++local));
+                    if (local > 1) f.setAttribute("late", Helper.value());
+                    return f;
+                }
+            }
+            """;
+        Engine first = new Engine();
+        Engine second = new Engine();
+        CyclicBarrier start = new CyclicBarrier(2);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<FlowFile>> results = new ArrayList<>();
+            for (Engine engine : List.of(first, second)) {
+                results.add(workers.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    return runScript(engine, source);
+                }));
+            }
+            for (Future<FlowFile> result : results) {
+                assertEquals("1/1", result.get().getAttribute("state"));
+            }
+        } finally {
+            workers.shutdownNow();
+        }
+        assertEquals("1/1", runScript(new Engine(), source).getAttribute("state"));
+        assertEquals(1, compilations.get());
+
+        // 显式编译不读写运行缓存，其返回值也不能修改已缓存的字节码。
+        new Engine().compileScript("UserScript", source)[0] = 0;
+        assertEquals("1/1", runScript(new Engine(), source).getAttribute("state"));
+        assertEquals(2, compilations.get());
+
+        // 更新脚本淘汰旧版本后，正在运行的引擎仍可首次加载旧版本的辅助类。
+        String updated = source.replace("old", "new");
+        Engine next = new Engine();
+        runScript(next, updated);
+        assertEquals("new", runScript(next, updated).getAttribute("late"));
+        FlowFile previous = runScript(first, source);
+        assertEquals("2/2", previous.getAttribute("state"));
+        assertEquals("old", previous.getAttribute("late"));
+        assertEquals(3, compilations.get());
+    }
+
+    private FlowFile runScript(JavaScriptEngine engine, String source) throws Exception {
+        FlowFile input = new FlowFile();
+        return engine.executeScript("UserScript", source, input, new ScriptContext(input, component));
     }
 
     @Test
