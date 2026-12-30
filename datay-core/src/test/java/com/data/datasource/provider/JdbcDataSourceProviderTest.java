@@ -13,6 +13,7 @@ import com.data.metadata.DBType;
 import com.data.metadata.TypeConverter;
 import java.util.List;
 import java.util.Map;
+import javax.sql.rowset.serial.SerialClob;
 import org.junit.jupiter.api.Test;
 
 class JdbcDataSourceProviderTest {
@@ -66,6 +67,16 @@ class JdbcDataSourceProviderTest {
     void postgresRewritesBatchedInsertsByDefault() {
         Map<String, String> props = new PostgresqlDataSourceProvider().dataSourceProperties();
         assertEquals("true", props.get("reWriteBatchedInserts"));
+    }
+
+    @Test
+    void dmClobReadValueIsNormalizedToText() throws Exception {
+        String text = "大文本-中文\n'引号' \"双引号\"\t反斜杠\\" + "x".repeat(100_000);
+        SerialClob clob = new SerialClob(text.toCharArray());
+        DmDataSourceProvider provider = new DmDataSourceProvider();
+        assertEquals(text, provider.normalizeReadValue(null, clob));
+        assertEquals("", provider.normalizeReadValue(null, new SerialClob(new char[0])));
+        assertEquals(null, provider.normalizeReadValue(null, null));
     }
 
     @Test
