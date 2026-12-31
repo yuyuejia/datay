@@ -171,9 +171,16 @@ const initializeValues = () => {
   for (const field of props.fields || []) {
     values[field.key] = parseValue(field, config[field.key]);
   }
-  // 保留数据源选择器回写的 schema 等辅助配置项
-  if (config.schema !== undefined && values.schema === undefined) {
-    values.schema = config.schema;
+  // 保留数据源/表选择器回写的辅助配置项（例如没有独立字段、但被 schemaField 引用的 schema）
+  for (const field of props.fields || []) {
+    const schemaKey = field.schemaField || 'schema';
+    if (config[schemaKey] !== undefined && values[schemaKey] === undefined) {
+      values[schemaKey] = config[schemaKey];
+    }
+    const tableKey = field.tableField || 'table';
+    if (config[tableKey] !== undefined && values[tableKey] === undefined) {
+      values[tableKey] = config[tableKey];
+    }
   }
 };
 

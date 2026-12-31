@@ -203,6 +203,52 @@ describe('DynamicComponentForm', () => {
     expect(saved.schema).toBe('default');
   });
 
+  it('初始化时从配置恢复未单独成字段的隐藏 schema', async () => {
+    const linkedFields: IETLComponentField[] = [
+      {
+        key: 'sourceId',
+        label: '数据源',
+        type: 'DATASOURCE',
+        group: '基础配置',
+        order: 10,
+        schemaField: 'sourceSchema',
+      },
+      {
+        key: 'sourceTable',
+        label: '源表',
+        type: 'TABLE',
+        group: '基础配置',
+        order: 20,
+        schemaField: 'sourceSchema',
+      },
+    ];
+    const wrapper = mount(DynamicComponentForm, {
+      props: {
+        node: {
+          data: {
+            config: { sourceId: 'ds1', sourceSchema: 'public', sourceTable: 't1' },
+          },
+        },
+        fields: linkedFields,
+      },
+      global: {
+        stubs: {
+          DynamicField: DynamicFieldStub,
+        },
+      },
+    });
+    await nextTick();
+
+    const fieldComponents = wrapper.findAllComponents(DynamicFieldStub);
+    expect(fieldComponents[0].props('formValues').sourceSchema).toBe('public');
+    expect(fieldComponents[1].props('formValues').sourceSchema).toBe('public');
+
+    await (wrapper.vm as any).saveConfig();
+    const saved = wrapper.emitted('save')?.[0]?.[0] as Record<string, any>;
+    expect(saved.schema).toBeUndefined();
+    expect(saved.sourceSchema).toBe('public');
+  });
+
   it('INFO 字段仅展示说明且保存配置时不写入', async () => {
     const infoFields: IETLComponentField[] = [
       {

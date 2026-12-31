@@ -50,6 +50,7 @@
 - **ETL 组件介绍**
   - [组件总览](components/README.md)
   - [StreamJdbcInput 输入](components/StreamJdbcInput.md)
+  - [ChangeDataCompareInput 变化量比对](components/ChangeDataCompareInput.md)
   - [DorisArrowFlightInput Doris读取](components/DorisArrowFlightInput.md)
   - [MySQLBinlogInput CDC](components/MySQLBinlogInput.md)
   - [PostgresCDCInput CDC](components/PostgresCDCInput.md)

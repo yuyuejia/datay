@@ -43,6 +43,7 @@ datay/
 - 支持 MySQL / PostgreSQL / Oracle / 人大金仓 KingbaseES / SAP HANA / TDengine / Apache IoTDB / Doris / ClickHouse / DuckDB 等二十余种数据源，并可通过 Apache Polaris 读写 Iceberg 数据湖
 - 可视化拖拽画布编排 ETL 数据流，也可 JSON 配置文件一键跑任务
 - 支持全量同步、增量同步、MySQL CDC / PostgreSQL CDC / Oracle CDC / 达梦 CDC / SQL Server CDC 实时同步
+- 支持变化量比对: 将源/目标筛选范围内的数据装载到本地 DuckDB，按主键计算差异并输出 CDC 格式的 INSERT / UPDATE / DELETE；支持 MySQL/PostgreSQL/Oracle/DM/SQL Server 等目标方言的 DDL 结构比对并自动执行；源表为空时可对所选 Schema 下所有基表整库比对，可配合目标端写入组件做周期性对账补偿
 - 自动建表（DDL 转换），源表改字段自动同步到目标
 - 支持跨库数据比对：按主键关联两侧表，DuckDB SQL 计算差异，结果文件写入本地或 MinIO
 
