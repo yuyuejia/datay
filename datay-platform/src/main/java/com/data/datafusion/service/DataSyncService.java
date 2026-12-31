@@ -929,7 +929,8 @@ public class DataSyncService {
         Map<String, String> tableMapping = new LinkedHashMap<>();
         Map<String, List<Map<String, Object>>> tableHeaderMap = new LinkedHashMap<>();
         IdentifierCaseStrategy namingStrategy = IdentifierCaseStrategy.from(dataSyncDTO.getNamingStrategy());
-        boolean overwrite = "FULL_SYNC".equals(dataSyncDTO.getType()) || "DATA_ONLY".equals(dataSyncDTO.getType());
+        boolean dataOnly = "DATA_ONLY".equals(dataSyncDTO.getType());
+        boolean overwrite = "FULL_SYNC".equals(dataSyncDTO.getType()) || dataOnly;
         for (DataSyncTableConfigDTO tableConfigDTO : selectedTables) {
             if (!hasText(tableConfigDTO.getSrcTableName())) {
                 continue;
@@ -1040,6 +1041,10 @@ public class DataSyncService {
             }
             if (overwrite) {
                 outputNode.put("model", "overwrite");
+            }
+            if (dataOnly) {
+                // 仅同步数据时不自动建表，目标表必须已存在
+                outputNode.put("createIfTableNotExists", false);
             }
         } else {
             // 非 JDBC 目标：显式配置的目标表名作为索引名，缺省回退到上游表名

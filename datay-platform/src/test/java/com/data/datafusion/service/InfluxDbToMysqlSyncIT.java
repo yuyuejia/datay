@@ -122,10 +122,14 @@ class InfluxDbToMysqlSyncIT {
         assertEquals(2, count("cpu"));
         assertEquals(1, count("mem"));
 
-        // DATA_ONLY：目标表不存在时由 StreamJdbcOutput 根据上游表元数据自动建表并写入
+        // DATA_ONLY：仅同步数据，生成的任务关闭自动建表；目标表需预先存在
         dropMysqlTables();
         DataSyncDTO dataOnly = syncTask("DATA_ONLY", database);
+        service.syncTablesDDL(dataOnly);
         String dataOnlyJob = service.generateETLJobJson(dataOnly);
+        JSONArray dataOnlyUnits = JSONObject.parseObject(dataOnlyJob).getJSONArray("units");
+        JSONObject dataOnlyOutput = dataOnlyUnits.getJSONObject(dataOnlyUnits.size() - 1);
+        assertEquals(Boolean.FALSE, dataOnlyOutput.getBoolean("createIfTableNotExists"));
         runJob(dataOnlyJob);
         assertEquals(2, count("cpu"));
         assertEquals(1, count("mem"));
