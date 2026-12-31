@@ -50,6 +50,7 @@ public class StreamJdbcOutput extends FlowComponent {
     private String model; // 写入模式：append, update, replace
     private Boolean skipIfTableExists; // 当目标表已存在时是否跳过数据导入
     private Boolean dropIfTableExists; // 当目标表已存在时是否先删除
+    private Boolean createIfTableNotExists = true; // 当目标表不存在时是否自动创建
     private Boolean ignoreError = false;
 
     /**
@@ -366,6 +367,12 @@ public class StreamJdbcOutput extends FlowComponent {
                 
                 String catalog = targetCatalog();
                 if (!tableExists) {
+                    if (Boolean.FALSE.equals(this.createIfTableNotExists)) {
+                        String message = "目标表 " + schema + "." + table
+                            + " 不存在，且 createIfTableNotExists=false，仅允许写入已存在表";
+                        logError(message);
+                        throw new IllegalArgumentException(message);
+                    }
                     String targetDbType = DBUtils.getDBType(this.datasource.getType(), this.datasource.getUrl());
                     if (flowFile.getAttribute(FlowFile.ATTRIBUTE_TABLE_METADATA) != null) {
                         logInfo("表 " + schema + "." + table + " 不存在，从flowfile属性获取表元数据");
@@ -1479,6 +1486,14 @@ public class StreamJdbcOutput extends FlowComponent {
 
     public void setDropIfTableExists(Boolean dropIfTableExists) {
         this.dropIfTableExists = dropIfTableExists;
+    }
+
+    public Boolean getCreateIfTableNotExists() {
+        return createIfTableNotExists;
+    }
+
+    public void setCreateIfTableNotExists(Boolean createIfTableNotExists) {
+        this.createIfTableNotExists = createIfTableNotExists;
     }
 
     public void setIgnoreError(Boolean ignoreError) {

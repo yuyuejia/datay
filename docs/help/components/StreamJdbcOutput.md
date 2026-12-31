@@ -40,6 +40,8 @@ StreamJdbcOutput 是一个JDBC输出组件，用于将数据写入到关系型�
 | `table` | String | 否 | - | 目标表名，未配置时从flowfile属性获取 |
 | `tableMapping` | Map | 否 | - | 目标表重命名映射（源表名 → 目标表名），未命中时沿用上游表名；可在设计器「目标表名映射」中配置，数据同步任务的目标表重命名也会写入该参数 |
 | `model` | String | 是 | - | 写入模式：append/update/replace/overwrite/auto |
+| `dropIfTableExists` | Boolean | 否 | `false` | 仅 `overwrite` 模式且为 `true` 时先 DROP 目标表再重建 |
+| `createIfTableNotExists` | Boolean | 否 | `true` | 目标表不存在时是否自动建表；为 `false` 时目标表必须已存在，否则报错退出 |
 | `header_map` | Array | 否 | - | 字段映射，元素为 `{ "source": "源字段", "target": "目标字段" }`；未配置时按同名字段自动映射。字段匹配均忽略大小写 |
 
 ## 字段映射
@@ -127,14 +129,15 @@ StreamJdbcOutput 是一个JDBC输出组件，用于将数据写入到关系型�
 
 ## 自动表创建功能
 
-当目标表不存在时，组件会自动创建表
+当目标表不存在时，组件默认会自动创建表；如果显式配置 `createIfTableNotExists = false`，目标表不存在时会报错并终止当前任务，不会自动建表。
 
 ### 创建策略
 1. 检查目标表是否存在
-2. 如果不存在，尝试从flowfile的`_table_metadata`属性获取源表结构
-3. 使用`DatabaseConverter`转换表结构到目标数据库类型
-4. 执行生成的DDL语句创建表
-5. 如果`model`为`overwrite`，清空表数据
+2. 如果不存在且 `createIfTableNotExists=false`，抛出异常提示目标表不存在
+3. 否则从flowfile的`_table_metadata`属性获取源表结构
+4. 使用`DatabaseConverter`转换表结构到目标数据库类型
+5. 执行生成的DDL语句创建表
+6. 如果`model`为`overwrite`，清空表数据
 
 ### 表结构转换
 - 支持不同数据库类型之间的表结构转换
