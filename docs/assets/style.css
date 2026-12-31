@@ -611,6 +611,181 @@ a {
   white-space: pre;
 }
 
+/* Customer cases */
+.customers {
+  border-top: 1px solid var(--border);
+}
+
+.customers-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.customer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 26px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 18px rgba(20, 40, 90, 0.04);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.customer-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
+
+.customer-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.customer-mark {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #eaf0ff, #dbe6ff);
+  color: var(--brand-dark);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.customer-name {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+.customer-modules {
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px dashed var(--border);
+}
+
+.customer-modules-label {
+  display: block;
+  margin-bottom: 10px;
+  color: #9aa6b8;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.customer-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.customer-tag {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(47, 107, 255, 0.08);
+  color: var(--brand-dark);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Editions */
+.editions {
+  border-top: 1px solid var(--border);
+}
+
+.edition-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: 0 6px 22px rgba(20, 40, 90, 0.06);
+}
+
+.edition-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 15px;
+}
+
+.edition-table th,
+.edition-table td {
+  padding: 18px 22px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.edition-table thead th {
+  background: #f8faff;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.edition-table thead th:first-child {
+  width: 24%;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.edition-table thead th:last-child {
+  background: rgba(47, 107, 255, 0.07);
+}
+
+.edition-table tbody tr + tr {
+  border-top: 1px solid var(--border);
+}
+
+.edition-table tbody th {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.edition-table tbody td {
+  color: var(--ink);
+}
+
+.edition-table tbody td:last-child {
+  background: rgba(47, 107, 255, 0.03);
+}
+
+.edition-muted {
+  color: var(--muted);
+}
+
+.edition-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 22px;
+}
+
+.edition-note p {
+  max-width: 660px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.edition-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 /* Contact */
 .contact {
   display: grid;
@@ -761,13 +936,14 @@ a {
 
   .compare,
   .showcase,
+  .customers-grid,
   .contact,
   .quickstart {
     grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 940px) {
   .nav {
     position: absolute;
     top: 64px;
@@ -828,5 +1004,78 @@ a {
 
   .pipe-node {
     width: 100%;
+  }
+
+  .edition-table-wrap {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .edition-table {
+    display: block;
+    border-collapse: separate;
+    table-layout: auto;
+  }
+
+  .edition-table thead {
+    display: none;
+  }
+
+  .edition-table tbody {
+    display: grid;
+    gap: 14px;
+  }
+
+  .edition-table tbody tr {
+    display: block;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: #fff;
+  }
+
+  .edition-table tbody tr + tr {
+    border-top: 1px solid var(--border);
+  }
+
+  .edition-table tbody th,
+  .edition-table tbody td {
+    display: flex;
+    gap: 12px;
+    padding: 12px 18px;
+    width: 100%;
+  }
+
+  .edition-table tbody th {
+    background: var(--bg-alt);
+    font-size: 15px;
+  }
+
+  .edition-table tbody td {
+    background: #fff;
+  }
+
+  .edition-table tbody td + td {
+    border-top: 1px dashed var(--border);
+  }
+
+  .edition-table tbody td::before {
+    content: attr(data-label);
+    flex: 0 0 52px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .edition-table tbody td:last-child {
+    background: #fff;
+  }
+
+  .edition-cell {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 }

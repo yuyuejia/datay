@@ -20,7 +20,8 @@
         </a>
         <nav class="nav" id="nav">
           <a href="#capabilities">功能介绍</a>
-          <a href="templates.html">集成模板市场</a>
+          <a href="#customers">客户案例</a>
+          <a href="#editions">版本对比</a>
           <a href="#contact">联系我们</a>
           <a class="nav-doc" href="help">帮助文档</a>
         </nav>
@@ -127,7 +128,7 @@
               <h3>数据集成</h3>
               <p class="cap-sub">Data Integration</p>
               <ul>
-                <li>支持 MySQL / PostgreSQL / Oracle / Doris / ClickHouse / DuckDB 等十余种数据源</li>
+                <li>支持 MySQL / PostgreSQL / Oracle / 达梦 / Doris / ClickHouse / DuckDB / DuckLake / Polaris 等 30+ 数据源</li>
                 <li>可视化拖拽画布编排 ETL 数据流，也可 JSON 配置文件一键跑任务</li>
                 <li>全量同步、增量同步、MySQL CDC / PostgreSQL CDC 实时同步</li>
                 <li>自动建表（DDL 转换），源表改字段自动同步到目标</li>
@@ -275,6 +276,179 @@
         </div>
       </section>
 
+      <section class="section customers" id="customers">
+        <div class="container">
+          <div class="section-head">
+            <h2>客户案例</h2>
+            <p>以下客户正在使用 DataY，覆盖数据集成、数据开发、数据建模、分析看板与 API 服务等模块。</p>
+          </div>
+          <div class="customers-grid">
+            <article class="customer-card">
+              <div class="customer-head">
+                <span class="customer-mark" aria-hidden="true">云</span>
+                <h3 class="customer-name">贵州云奕创科技服务有限公司</h3>
+              </div>
+              <div class="customer-modules">
+                <span class="customer-modules-label">使用模块</span>
+                <ul class="customer-tags">
+                  <li class="customer-tag">数据集成</li>
+                  <li class="customer-tag">数据开发</li>
+                  <li class="customer-tag">数据建模</li>
+                  <li class="customer-tag">分析看板</li>
+                  <li class="customer-tag">API 服务</li>
+                </ul>
+              </div>
+            </article>
+            <article class="customer-card">
+              <div class="customer-head">
+                <span class="customer-mark" aria-hidden="true">鑫</span>
+                <h3 class="customer-name">广安鑫瑞商贸有限公司</h3>
+              </div>
+              <div class="customer-modules">
+                <span class="customer-modules-label">使用模块</span>
+                <ul class="customer-tags">
+                  <li class="customer-tag">数据集成</li>
+                </ul>
+              </div>
+            </article>
+            <article class="customer-card">
+              <div class="customer-head">
+                <span class="customer-mark" aria-hidden="true">泛</span>
+                <h3 class="customer-name">厦门泛卓信息科技有限公司</h3>
+              </div>
+              <div class="customer-modules">
+                <span class="customer-modules-label">使用模块</span>
+                <ul class="customer-tags">
+                  <li class="customer-tag">数据集成</li>
+                </ul>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section editions" id="editions">
+        <div class="container">
+          <div class="section-head">
+            <h2>社区版 vs 企业版</h2>
+            <p>社区版开源免费，覆盖数据集成、数据开发、数据治理与数据服务的完整链路；企业版在社区版之上，增加元数据管理、数据安全、多租户与信创适配能力。</p>
+          </div>
+
+          <div class="edition-table-wrap">
+            <table class="edition-table" aria-label="DataY 社区版与企业版功能对比">
+              <thead>
+                <tr>
+                  <th scope="col">一级菜单 / 功能模块</th>
+                  <th scope="col">社区版</th>
+                  <th scope="col">企业版</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">数据源</th>
+                  <td data-label="社区版">
+                    <span class="edition-cell"
+                      >数据源管理、文件管理；支持关系型、时序、分析、数据湖等 30+ 数据源（MySQL、Oracle、达梦、Doris、DuckDB、DuckLake、
+                      Polaris 等）。</span
+                    >
+                  </td>
+                  <td data-label="企业版"><span class="edition-cell edition-muted">同社区版</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">数据集成</th>
+                  <td data-label="社区版">
+                    <span class="edition-cell">批量任务、实时任务、数据迁移、数据比对；支持全量 / 增量同步与 CDC。</span>
+                  </td>
+                  <td data-label="企业版"><span class="edition-cell edition-muted">同社区版</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">数据模型</th>
+                  <td data-label="社区版"><span class="edition-cell">维度建模、指标管理、分析数据集。</span></td>
+                  <td data-label="企业版"><span class="edition-cell edition-muted">同社区版</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">数据开发</th>
+                  <td data-label="社区版"><span class="edition-cell">SQL 任务、任务编排、Shell 任务。</span></td>
+                  <td data-label="企业版"><span class="edition-cell edition-muted">同社区版</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">任务运维</th>
+                  <td data-label="社区版"><span class="edition-cell">任务实例、告警中心、集群管理。</span></td>
+                  <td data-label="企业版"><span class="edition-cell edition-muted">同社区版</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">数据资产</th>
+                  <td data-label="社区版"><span class="edition-cell">数据地图、资产目录、资产标签。</span></td>
+                  <td data-label="企业版"><span class="edition-cell edition-muted">同社区版</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">数据质量</th>
+                  <td data-label="社区版"><span class="edition-cell">质量规则、质量检核、质量报告、质量工单。</span></td>
+                  <td data-label="企业版"><span class="edition-cell edition-muted">同社区版</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">数据分析</th>
+                  <td data-label="社区版"><span class="edition-cell">分析看板、大屏。</span></td>
+                  <td data-label="企业版"><span class="edition-cell edition-muted">同社区版</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">数据服务</th>
+                  <td data-label="社区版"><span class="edition-cell">支持 SQL、表、指标发布成 API 服务。</span></td>
+                  <td data-label="企业版"><span class="edition-cell edition-muted">同社区版</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">元数据管理</th>
+                  <td data-label="社区版"><span class="edition-cell edition-muted">—</span></td>
+                  <td data-label="企业版">
+                    <span class="edition-cell"
+                      >元数据目录（探索）、元数据采集、版本比对；支持表 / 字段注释与业务属性补录。</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">数据安全</th>
+                  <td data-label="社区版">
+                    <span class="edition-cell"
+                      >基础认证与角色权限；不含敏感数据识别、分级分类、动态脱敏与统一审计。</span
+                    >
+                  </td>
+                  <td data-label="企业版">
+                    <span class="edition-cell"
+                      >敏感数据识别、识别规则、安全策略；字段级分级分类、L3 动态脱敏、L4 列裁剪；统一审计中心（登录 / 控制台 / 开放 API / MCP
+                      留痕）。</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">多租户</th>
+                  <td data-label="社区版"><span class="edition-cell">默认单系统租户。</span></td>
+                  <td data-label="企业版">
+                    <span class="edition-cell">租户新增、修改、删除及成员维护；默认租户设置与多租户切换。</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">信创适配</th>
+                  <td data-label="社区版"><span class="edition-cell">平台库仅支持 H2、MySQL 数据库。</span></td>
+                  <td data-label="企业版">
+                    <span class="edition-cell"
+                      >平台库支持达梦 8；达梦驱动内置；提供信创环境（国产操作系统、数据库、中间件）适配支持。</span
+                    >
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="edition-note">
+            <p>社区版遵循 Apache 2.0 开源协议；企业版为独立商业版本，具体授权与部署方式请联系咨询。</p>
+            <div class="edition-actions">
+              <a class="btn btn-outline" href="https://datay.yuyuejia.com.cn/download/datay-web.jar">下载社区版</a>
+              <a class="btn btn-primary" href="#contact">咨询企业版</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="section section-alt" id="quickstart">
         <div class="container quickstart">
           <div class="qs-copy">
@@ -355,7 +529,6 @@ java -jar datay-web/target/*.jar \
           <span>DataY · 轻量数据平台</span>
         </div>
         <div class="footer-links">
-          <a href="templates.html">集成模板市场</a>
           <a href="help">帮助文档</a>
           <a href="https://github.com/yuyuejia/datay" target="_blank" rel="noopener">GitHub</a>
           <a href="https://gitee.com/yuyuejia/datay" target="_blank" rel="noopener">Gitee</a>
