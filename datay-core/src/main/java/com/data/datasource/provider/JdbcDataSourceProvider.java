@@ -570,6 +570,16 @@ public abstract class JdbcDataSourceProvider implements DataSourceProvider {
     }
 
     /**
+     * 列出指定 schema 下包含指定字段名的表（字段名忽略大小写）。
+     *
+     * <p>默认基于标准 JDBC 元数据实现；库表数量较大的数据源可覆写为一次系统表查询，
+     * 避免逐表读取字段元数据。</p>
+     */
+    public List<String> getTableNamesWithColumn(Connection conn, String schema, String columnName) throws SQLException {
+        return JdbcMetadata.readTableNamesWithColumn(conn, null, schema, columnName);
+    }
+
+    /**
      * 读取表结构。默认以 {@code (schema, null, table)} 组合读取。
      */
     public TableMeta getTableMeta(Connection conn, String schema, String table) throws SQLException {

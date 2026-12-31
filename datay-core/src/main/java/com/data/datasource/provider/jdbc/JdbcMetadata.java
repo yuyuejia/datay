@@ -102,6 +102,32 @@ public final class JdbcMetadata {
     }
 
     /**
+     * 读取指定 catalog/schema 下包含指定字段名的表清单（字段名忽略大小写）。
+     * 这是标准 JDBC 元数据的通用实现；具体数据源可覆写为更高效的系统表查询。
+     */
+    public static List<String> readTableNamesWithColumn(Connection conn, String catalog, String schema, String columnName)
+        throws SQLException {
+        if (columnName == null || columnName.isBlank()) {
+            return new ArrayList<>();
+        }
+        Set<String> tables = new java.util.LinkedHashSet<>();
+        DatabaseMetaData metaData = conn.getMetaData();
+        try (ResultSet rs = metaData.getColumns(catalog, schema, "%", "%")) {
+            while (rs.next()) {
+                String name = rs.getString("COLUMN_NAME");
+                if (name == null || !columnName.equalsIgnoreCase(name)) {
+                    continue;
+                }
+                String table = rs.getString("TABLE_NAME");
+                if (table != null && !table.isEmpty()) {
+                    tables.add(table);
+                }
+            }
+        }
+        return new ArrayList<>(tables);
+    }
+
+    /**
      * 读取表结构（字段、主键、注释、默认值等）。
      */
     public static TableMeta readTableMeta(Connection conn, String catalog, String schema, String table) throws SQLException {

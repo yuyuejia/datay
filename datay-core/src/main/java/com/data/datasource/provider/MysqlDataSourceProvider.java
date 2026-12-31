@@ -174,6 +174,35 @@ public class MysqlDataSourceProvider extends JdbcDataSourceProvider {
         return JdbcMetadata.readTableList(conn, schema, null, new String[] { "TABLE", "VIEW" }, limit, search, false);
     }
 
+    /**
+     * 一次查询 information_schema 获取包含指定字段的基表，避免大库发现时逐表读取字段。
+     */
+    @Override
+    public List<String> getTableNamesWithColumn(Connection conn, String schema, String columnName) throws SQLException {
+        List<String> tables = new ArrayList<>();
+        if (schema == null || schema.isBlank() || columnName == null || columnName.isBlank()) {
+            return tables;
+        }
+        String sql =
+            "select distinct c.TABLE_NAME " +
+            "from information_schema.COLUMNS c " +
+            "join information_schema.TABLES t " +
+            "  on t.TABLE_SCHEMA = c.TABLE_SCHEMA and t.TABLE_NAME = c.TABLE_NAME " +
+            "where c.TABLE_SCHEMA = ? and lower(c.COLUMN_NAME) = lower(?) " +
+            "  and t.TABLE_TYPE = 'BASE TABLE' " +
+            "order by c.TABLE_NAME";
+        try (PreparedStatement statement = conn.prepareStatement(sql)) {
+            statement.setString(1, schema);
+            statement.setString(2, columnName);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    tables.add(rs.getString(1));
+                }
+            }
+        }
+        return tables;
+    }
+
     @Override
     public TableMeta getTableMeta(Connection conn, String schema, String table) throws SQLException {
         TableMeta tableMeta = JdbcMetadata.readTableMeta(conn, schema, null, table);

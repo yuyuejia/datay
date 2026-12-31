@@ -1281,6 +1281,19 @@ public class DBUtils {
         return baseTables;
     }
 
+    /**
+     * 获取指定 schema 下包含指定字段名的表清单（字段名忽略大小写）。
+     * 具体数据源可覆写为更高效的实现。
+     */
+    public static List<String> getTableNamesWithColumn(Connection conn, String schema, String columnName)
+        throws SQLException {
+        JdbcDataSourceProvider provider = resolveJdbcProvider(conn);
+        if (provider != null) {
+            return provider.getTableNamesWithColumn(conn, schema, columnName);
+        }
+        return JdbcMetadata.readTableNamesWithColumn(conn, null, schema, columnName);
+    }
+
     public static TableMeta getTableMetaData(Connection conn, String schema, String table) throws SQLException {
         JdbcDataSourceProvider provider = resolveJdbcProvider(conn);
         if (provider != null) {
