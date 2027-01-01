@@ -49,7 +49,7 @@
         </el-col>
       </el-row>
 
-      <el-form-item label="描述">
+      <el-form-item v-if="showDescription" label="描述">
         <el-input v-model="form.description" type="textarea" :rows="2" placeholder="资产用途、范围等描述" />
       </el-form-item>
 
@@ -181,12 +181,14 @@ const props = withDefaults(
     attributes?: AssetCatalogAttribute | null;
     meta?: AssetCatalogMeta | null;
     editable?: boolean;
+    showDescription?: boolean;
   }>(),
   {
     assetType: '',
     attributes: null,
     meta: null,
     editable: false,
+    showDescription: true,
   },
 );
 
